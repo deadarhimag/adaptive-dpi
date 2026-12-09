@@ -1,0 +1,554 @@
+{
+  "scope": "Descriptive host measurements from retained receipts; setup samples are phase-specific",
+  "qualifiedRows": 24,
+  "byArm": {
+    "blocking": {
+      "windows": 8,
+      "statistics": {
+        "windowMs": {
+          "median": 2530.0426905,
+          "min": 2507.354715,
+          "max": 2571.109826
+        },
+        "jvmWallMs": {
+          "median": 2012.3347085,
+          "min": 1984.958409,
+          "max": 2055.887394
+        },
+        "jvmOpenMs": {
+          "median": 17.069403,
+          "min": 15.586319,
+          "max": 20.65688
+        },
+        "jvmCpuMs": {
+          "median": 160.0,
+          "min": 150.0,
+          "max": 170.0
+        },
+        "pythonSetupMs": {
+          "median": 26.352184,
+          "min": 22.06518,
+          "max": 28.902256
+        }
+      }
+    },
+    "nio": {
+      "windows": 8,
+      "statistics": {
+        "windowMs": {
+          "median": 2487.2706915,
+          "min": 2477.229564,
+          "max": 2514.056726
+        },
+        "jvmWallMs": {
+          "median": 2028.4286415000001,
+          "min": 2017.973303,
+          "max": 2058.51617
+        },
+        "jvmOpenMs": {
+          "median": 5.377357999999999,
+          "min": 4.95982,
+          "max": 6.567672
+        },
+        "jvmCpuMs": {
+          "median": 175.0,
+          "min": 160.0,
+          "max": 180.0
+        },
+        "pythonSetupMs": {
+          "median": 12.0747415,
+          "min": 10.560011,
+          "max": 12.672425
+        }
+      }
+    },
+    "wrapper": {
+      "windows": 8,
+      "statistics": {
+        "windowMs": {
+          "median": 2471.3042655,
+          "min": 2442.776158,
+          "max": 2558.342082
+        },
+        "jvmWallMs": {
+          "median": 2029.7390405,
+          "min": 1995.646397,
+          "max": 2115.76422
+        },
+        "jvmOpenMs": {
+          "median": 0.5478005,
+          "min": 0.494709,
+          "max": 0.591192
+        },
+        "jvmCpuMs": {
+          "median": 140.0,
+          "min": 130.0,
+          "max": 150.0
+        },
+        "pythonSetupMs": {
+          "median": 7.375697000000001,
+          "min": 6.264936,
+          "max": 8.604871
+        }
+      }
+    }
+  },
+  "rows": [
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-01",
+      "family": "IPv4",
+      "round": 1,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-01/tun/adapted-IPv4-1.json",
+      "groupPassed": true,
+      "windowMs": 2471.124887,
+      "jvmWallMs": 2029.724101,
+      "jvmOpenMs": 0.565413,
+      "jvmCpuMs": 140.0,
+      "pythonSetupMs": 6.932386,
+      "javaSetupSample": {
+        "rssKiB": 44428,
+        "threads": 27,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-01",
+      "family": "IPv4",
+      "round": 2,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-01/tun/adapted-IPv4-2.json",
+      "groupPassed": true,
+      "windowMs": 2487.454215,
+      "jvmWallMs": 2043.262762,
+      "jvmOpenMs": 0.556768,
+      "jvmCpuMs": 130.0,
+      "pythonSetupMs": 6.388782,
+      "javaSetupSample": {
+        "rssKiB": 44120,
+        "threads": 26,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-01",
+      "family": "IPv6",
+      "round": 1,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-01/tun/adapted-IPv6-1.json",
+      "groupPassed": true,
+      "windowMs": 2471.104551,
+      "jvmWallMs": 2027.693916,
+      "jvmOpenMs": 0.510669,
+      "jvmCpuMs": 150.0,
+      "pythonSetupMs": 7.819008,
+      "javaSetupSample": {
+        "rssKiB": 44220,
+        "threads": 26,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-01",
+      "family": "IPv6",
+      "round": 2,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-01/tun/adapted-IPv6-2.json",
+      "groupPassed": true,
+      "windowMs": 2470.509381,
+      "jvmWallMs": 2029.75398,
+      "jvmOpenMs": 0.494709,
+      "jvmCpuMs": 140.0,
+      "pythonSetupMs": 6.858368,
+      "javaSetupSample": {
+        "rssKiB": 44352,
+        "threads": 27,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-02",
+      "family": "IPv4",
+      "round": 1,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-02/tun/adapted-IPv4-1.json",
+      "groupPassed": true,
+      "windowMs": 2536.058415,
+      "jvmWallMs": 2014.728614,
+      "jvmOpenMs": 17.619575,
+      "jvmCpuMs": 160.0,
+      "pythonSetupMs": 28.902256,
+      "javaSetupSample": {
+        "rssKiB": 53828,
+        "threads": 35,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-02",
+      "family": "IPv4",
+      "round": 2,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-02/tun/adapted-IPv4-2.json",
+      "groupPassed": true,
+      "windowMs": 2521.100695,
+      "jvmWallMs": 2004.686768,
+      "jvmOpenMs": 15.586319,
+      "jvmCpuMs": 160.0,
+      "pythonSetupMs": 26.11403,
+      "javaSetupSample": {
+        "rssKiB": 54008,
+        "threads": 36,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-02",
+      "family": "IPv6",
+      "round": 1,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-02/tun/adapted-IPv6-1.json",
+      "groupPassed": true,
+      "windowMs": 2529.463225,
+      "jvmWallMs": 2012.788431,
+      "jvmOpenMs": 17.04244,
+      "jvmCpuMs": 160.0,
+      "pythonSetupMs": 26.662356,
+      "javaSetupSample": {
+        "rssKiB": 53756,
+        "threads": 35,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-02",
+      "family": "IPv6",
+      "round": 2,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-02/tun/adapted-IPv6-2.json",
+      "groupPassed": true,
+      "windowMs": 2530.622156,
+      "jvmWallMs": 2010.263364,
+      "jvmOpenMs": 17.096366,
+      "jvmCpuMs": 170.0,
+      "pythonSetupMs": 22.291922,
+      "javaSetupSample": {
+        "rssKiB": 53620,
+        "threads": 35,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-03",
+      "family": "IPv4",
+      "round": 1,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-03/tun/adapted-IPv4-1.json",
+      "groupPassed": true,
+      "windowMs": 2486.573913,
+      "jvmWallMs": 2028.542952,
+      "jvmOpenMs": 4.95982,
+      "jvmCpuMs": 180.0,
+      "pythonSetupMs": 12.202587,
+      "javaSetupSample": {
+        "rssKiB": 46604,
+        "threads": 28,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-03",
+      "family": "IPv4",
+      "round": 2,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-03/tun/adapted-IPv4-2.json",
+      "groupPassed": true,
+      "windowMs": 2477.229564,
+      "jvmWallMs": 2017.973303,
+      "jvmOpenMs": 5.187762,
+      "jvmCpuMs": 180.0,
+      "pythonSetupMs": 11.369244,
+      "javaSetupSample": {
+        "rssKiB": 46432,
+        "threads": 27,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-03",
+      "family": "IPv6",
+      "round": 1,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-03/tun/adapted-IPv6-1.json",
+      "groupPassed": true,
+      "windowMs": 2514.056726,
+      "jvmWallMs": 2058.51617,
+      "jvmOpenMs": 6.567672,
+      "jvmCpuMs": 180.0,
+      "pythonSetupMs": 12.035229,
+      "javaSetupSample": {
+        "rssKiB": 46428,
+        "threads": 27,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-03",
+      "family": "IPv6",
+      "round": 2,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-03/tun/adapted-IPv6-2.json",
+      "groupPassed": true,
+      "windowMs": 2487.96747,
+      "jvmWallMs": 2028.314331,
+      "jvmOpenMs": 5.410054,
+      "jvmCpuMs": 170.0,
+      "pythonSetupMs": 10.753009,
+      "javaSetupSample": {
+        "rssKiB": 46268,
+        "threads": 27,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-04",
+      "family": "IPv4",
+      "round": 1,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-04/tun/adapted-IPv4-1.json",
+      "groupPassed": true,
+      "windowMs": 2478.316769,
+      "jvmWallMs": 2018.355367,
+      "jvmOpenMs": 5.311946,
+      "jvmCpuMs": 160.0,
+      "pythonSetupMs": 12.114254,
+      "javaSetupSample": {
+        "rssKiB": 46560,
+        "threads": 27,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-04",
+      "family": "IPv4",
+      "round": 2,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-04/tun/adapted-IPv4-2.json",
+      "groupPassed": true,
+      "windowMs": 2483.722255,
+      "jvmWallMs": 2026.180114,
+      "jvmOpenMs": 5.344662,
+      "jvmCpuMs": 170.0,
+      "pythonSetupMs": 10.560011,
+      "javaSetupSample": {
+        "rssKiB": 46332,
+        "threads": 27,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-04",
+      "family": "IPv6",
+      "round": 1,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-04/tun/adapted-IPv6-1.json",
+      "groupPassed": true,
+      "windowMs": 2488.172601,
+      "jvmWallMs": 2029.272449,
+      "jvmOpenMs": 5.853415,
+      "jvmCpuMs": 170.0,
+      "pythonSetupMs": 12.672425,
+      "javaSetupSample": {
+        "rssKiB": 46888,
+        "threads": 27,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-04",
+      "family": "IPv6",
+      "round": 2,
+      "arm": "nio",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-04/tun/adapted-IPv6-2.json",
+      "groupPassed": true,
+      "windowMs": 2496.272359,
+      "jvmWallMs": 2033.852849,
+      "jvmOpenMs": 5.544118,
+      "jvmCpuMs": 180.0,
+      "pythonSetupMs": 12.59152,
+      "javaSetupSample": {
+        "rssKiB": 46572,
+        "threads": 28,
+        "fds": 28
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-05",
+      "family": "IPv4",
+      "round": 1,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-05/tun/adapted-IPv4-1.json",
+      "groupPassed": true,
+      "windowMs": 2565.314245,
+      "jvmWallMs": 2051.781383,
+      "jvmOpenMs": 16.366747,
+      "jvmCpuMs": 170.0,
+      "pythonSetupMs": 26.907184,
+      "javaSetupSample": {
+        "rssKiB": 54504,
+        "threads": 37,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-05",
+      "family": "IPv4",
+      "round": 2,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-05/tun/adapted-IPv4-2.json",
+      "groupPassed": true,
+      "windowMs": 2507.354715,
+      "jvmWallMs": 1984.958409,
+      "jvmOpenMs": 18.589881,
+      "jvmCpuMs": 150.0,
+      "pythonSetupMs": 22.916608,
+      "javaSetupSample": {
+        "rssKiB": 53196,
+        "threads": 34,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-05",
+      "family": "IPv6",
+      "round": 1,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-05/tun/adapted-IPv6-1.json",
+      "groupPassed": true,
+      "windowMs": 2525.504796,
+      "jvmWallMs": 2011.880986,
+      "jvmOpenMs": 16.302094,
+      "jvmCpuMs": 150.0,
+      "pythonSetupMs": 22.06518,
+      "javaSetupSample": {
+        "rssKiB": 53384,
+        "threads": 35,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-05",
+      "family": "IPv6",
+      "round": 2,
+      "arm": "blocking",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-05/tun/adapted-IPv6-2.json",
+      "groupPassed": true,
+      "windowMs": 2571.109826,
+      "jvmWallMs": 2055.887394,
+      "jvmOpenMs": 20.65688,
+      "jvmCpuMs": 170.0,
+      "pythonSetupMs": 26.590338,
+      "javaSetupSample": {
+        "rssKiB": 53820,
+        "threads": 34,
+        "fds": 26
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-06",
+      "family": "IPv4",
+      "round": 1,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-06/tun/adapted-IPv4-1.json",
+      "groupPassed": true,
+      "windowMs": 2442.776158,
+      "jvmWallMs": 1995.646397,
+      "jvmOpenMs": 0.557128,
+      "jvmCpuMs": 140.0,
+      "pythonSetupMs": 8.205091,
+      "javaSetupSample": {
+        "rssKiB": 44736,
+        "threads": 27,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-06",
+      "family": "IPv4",
+      "round": 2,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-06/tun/adapted-IPv4-2.json",
+      "groupPassed": true,
+      "windowMs": 2473.321234,
+      "jvmWallMs": 2030.122496,
+      "jvmOpenMs": 0.591192,
+      "jvmCpuMs": 140.0,
+      "pythonSetupMs": 8.604871,
+      "javaSetupSample": {
+        "rssKiB": 44612,
+        "threads": 27,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-06",
+      "family": "IPv6",
+      "round": 1,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-06/tun/adapted-IPv6-1.json",
+      "groupPassed": true,
+      "windowMs": 2558.342082,
+      "jvmWallMs": 2115.76422,
+      "jvmOpenMs": 0.538833,
+      "jvmCpuMs": 140.0,
+      "pythonSetupMs": 6.264936,
+      "javaSetupSample": {
+        "rssKiB": 44664,
+        "threads": 27,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    },
+    {
+      "group": "CHECK-TEST-LAB-HEV-JVM-06",
+      "family": "IPv6",
+      "round": 2,
+      "arm": "wrapper",
+      "source": "guest/results/CHECK-TEST-LAB-HEV-JVM-06/tun/adapted-IPv6-2.json",
+      "groupPassed": true,
+      "windowMs": 2471.483644,
+      "jvmWallMs": 2025.832954,
+      "jvmOpenMs": 0.529355,
+      "jvmCpuMs": 150.0,
+      "pythonSetupMs": 7.954374,
+      "javaSetupSample": {
+        "rssKiB": 44576,
+        "threads": 26,
+        "fds": 17
+      },
+      "samplePhase": "after-accept-before-series-join"
+    }
+  ]
+}

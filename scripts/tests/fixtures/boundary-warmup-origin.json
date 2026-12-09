@@ -1,0 +1,16 @@
+{
+  "revision": "c7926b90f12fb09ac2b3a997495721a8e7c52068",
+  "archiveSha256": "7b8a40ab547f7772884e115516dda436b1320cf14ca4c0296525662de1b1fc0e",
+  "exportedMemberBytes": {
+    "boundary-warmup-android.instrumentation.txt": {
+      "member": "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources-android.log",
+      "sha256": "0d115ab122df1662c51ca10b0340cec9e4ac6ba73f82e5e56f91a9198a1393b9",
+      "size": 8384
+    },
+    "boundary-warmup-fixture.instrumentation.txt": {
+      "member": "fixture.log",
+      "sha256": "03fa46dbd0fcc22ca7e8b42209b3810e2c153e0db4f0d66ea30b8dfbc4df2ca2",
+      "size": 4776
+    }
+  }
+}

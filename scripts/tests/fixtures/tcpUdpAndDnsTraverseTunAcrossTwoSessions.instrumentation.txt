@@ -1,0 +1,83 @@
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.TunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+org.adaptivedpi.android.TunTransportInstrumentedTest:
+INSTRUMENTATION_STATUS: test=tcpUdpAndDnsTraverseTunAcrossTwoSessions
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: transportPhase=Разрешение VPN уже выдано. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Проверка маршрута и доступности стенда до VPN. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запрашиваю запуск транспорта. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запуск, переход Starting. Состояние VPN: Starting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запуск, переход TransportStarting. Состояние VPN: TransportStarting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запуск, переход EngineRunning. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: движок запущен, проверяю маршрут TUN. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=TCP:5/5
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=UDP:5/5
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=DNS/UDP:30/46
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: TCP и UDP подтверждены открытыми перед Stop. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запрашиваю остановку. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: остановка, переход Stopping. Состояние VPN: Stopping
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: остановка, переход Idle. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: маршрут снят, активных соединений 0. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=closed
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запрашиваю запуск транспорта. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запуск, переход Starting. Состояние VPN: Starting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запуск, переход TransportStarting. Состояние VPN: TransportStarting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запуск, переход EngineRunning. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: движок запущен, проверяю маршрут TUN. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session2=TCP:5/5
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session2=UDP:5/5
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session2=DNS/UDP:30/46
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: TCP и UDP подтверждены открытыми перед Stop. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запрашиваю остановку. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: остановка, переход Stopping. Состояние VPN: Stopping
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: остановка, переход Idle. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: маршрут снят, активных соединений 0. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session2=closed
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.TunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=tcpUdpAndDnsTraverseTunAcrossTwoSessions
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 10.326
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

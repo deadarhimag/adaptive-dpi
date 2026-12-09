@@ -1,0 +1,3475 @@
+{
+  "schemaVersion": 3,
+  "origin": "local",
+  "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+  "runId": "37565251429548345747498167066033285033",
+  "startedAt": "2026-12-07T18:19:41.332755+00:00",
+  "revision": {
+    "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "status": "",
+    "branch": null,
+    "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+    "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+  },
+  "environment": {
+    "os": "Linux",
+    "osVersion": "#151-Ubuntu SMP PREEMPT_DYNAMIC Wed Nov 11 01:28:36 UTC 2026",
+    "kernel": "6.8.0-151-generic",
+    "privileged": false,
+    "tunDevice": true,
+    "abi": "x86_64",
+    "cpuCount": 4,
+    "tools": {
+      "python": {
+        "present": true,
+        "version": "3.12.3",
+        "ready": true
+      },
+      "git": {
+        "present": true,
+        "version": "git version 2.43.0",
+        "ready": true
+      },
+      "java": {
+        "present": true,
+        "version": "openjdk version \"17.0.20.1\" 2026-08-18",
+        "ready": true
+      },
+      "sdk": {
+        "present": true,
+        "version": "android-36",
+        "ready": true,
+        "platforms": [
+          "android-36"
+        ],
+        "ndkVersions": [
+          "28.2.13676358"
+        ],
+        "buildToolsVersions": [
+          "35.0.0"
+        ],
+        "compilePlatformRequired": "android-36",
+        "ndkRequired": "28.2.13676358",
+        "buildToolsRequired": "35.0.0"
+      },
+      "hev": {
+        "present": true,
+        "version": null,
+        "ready": true
+      },
+      "emulator": {
+        "present": false,
+        "version": null,
+        "ready": false,
+        "avdListingHasOutput": false,
+        "accelerationAndBoot": "not_checked"
+      },
+      "bash": {
+        "present": true,
+        "version": "GNU bash, version 5.2.21(1)-release (x86_64-pc-linux-gnu)",
+        "ready": true
+      },
+      "openssl": {
+        "present": true,
+        "version": "OpenSSL 3.0.13 30 Jan 2024 (Library: OpenSSL 3.0.13 30 Jan 2024)",
+        "ready": true
+      },
+      "quic": {
+        "present": true,
+        "version": null,
+        "ready": true
+      },
+      "pidfd": {
+        "present": true,
+        "version": null,
+        "ready": true
+      },
+      "cc": {
+        "present": true,
+        "version": "cc (Ubuntu 13.3.0-6ubuntu2~24.04.1) 13.3.0",
+        "ready": true
+      },
+      "ip": {
+        "present": true,
+        "version": "ip utility, iproute2-6.1.0, libbpf 1.3.0",
+        "ready": true
+      },
+      "ethtool": {
+        "present": true,
+        "version": "ethtool version 6.7",
+        "ready": true
+      },
+      "unshare": {
+        "present": true,
+        "version": "unshare from util-linux 2.39.3",
+        "ready": true
+      },
+      "make": {
+        "present": true,
+        "version": "GNU Make 4.3",
+        "ready": true
+      },
+      "go": {
+        "present": true,
+        "version": "go version go1.27.1 linux/amd64",
+        "ready": true
+      },
+      "cargo": {
+        "present": false,
+        "version": null,
+        "ready": false
+      },
+      "rustc": {
+        "present": false,
+        "version": null,
+        "ready": false
+      },
+      "goInputs": {
+        "present": true,
+        "version": null,
+        "ready": true
+      },
+      "rustInputs": {
+        "present": true,
+        "version": null,
+        "ready": false
+      },
+      "gradle": {
+        "present": true,
+        "version": "Gradle 8.13",
+        "ready": true,
+        "configuredVersion": "8.13",
+        "distributionCached": true,
+        "attempts": [
+          {
+            "timeoutSeconds": 12,
+            "exitCode": 0,
+            "versionMatch": true,
+            "status": "ready",
+            "elapsedMs": 538
+          }
+        ]
+      }
+    }
+  },
+  "checks": [
+    {
+      "id": "CHECK-1B-DNS-RESEARCH",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_dns_research.py",
+        "[REDACTED]/results/CHECK-1B-DNS-RESEARCH"
+      ],
+      "startedAt": "2026-12-07T18:20:28.447374+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-DNS-RESEARCH/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 8,
+        "ran": 8,
+        "outcomes": {
+          "passed": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:21:01.641656+00:00"
+    },
+    {
+      "id": "CHECK-1B-RUNNER",
+      "selected": true,
+      "status": "failed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "failed",
+        "exitCode": 1,
+        "problem": "primary process exited unsuccessfully; see process log"
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_test_runner.py",
+        "[REDACTED]/results/CHECK-1B-RUNNER"
+      ],
+      "startedAt": "2026-12-07T18:21:13.452406+00:00",
+      "exitCode": 1,
+      "log": "CHECK-1B-RUNNER/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": false,
+        "complete": true,
+        "expected": 86,
+        "ran": 86,
+        "outcomes": {
+          "passed": 85,
+          "failures": 0,
+          "errors": 1,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:21:58.431244+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-SOURCE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_lab_source.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-SOURCE"
+      ],
+      "startedAt": "2026-12-07T18:22:08.328395+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-SOURCE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 22,
+        "ran": 22,
+        "outcomes": {
+          "passed": 22,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:22:08.556415+00:00"
+    },
+    {
+      "id": "CHECK-1B-INFRA",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        ".github/scripts/test-stage1b-evidence.py",
+        "[REDACTED]/results/CHECK-1B-INFRA"
+      ],
+      "startedAt": "2026-12-07T18:22:18.377943+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-INFRA/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 45,
+        "ran": 45,
+        "outcomes": {
+          "passed": 45,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:22:19.087684+00:00"
+    },
+    {
+      "id": "CHECK-1B-HOST",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        ".github/scripts/test-vpn-process-recovery-host.py",
+        "[REDACTED]/results/CHECK-1B-HOST"
+      ],
+      "startedAt": "2026-12-07T18:22:28.942634+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-HOST/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 17,
+        "ran": 17,
+        "outcomes": {
+          "passed": 17,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:23:01.757182+00:00"
+    },
+    {
+      "id": "CHECK-1B-JVM",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null,
+        "gradleExitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test_runner.py",
+          "--jvm-collect",
+          "[REDACTED]/results/CHECK-1B-JVM",
+          "--local-snapshot-context",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"attempt\": \"1\"}"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--jvm-worker",
+        "[REDACTED]/results/CHECK-1B-JVM",
+        "--local-snapshot-context",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"attempt\": \"1\"}"
+      ],
+      "startedAt": "2026-12-07T18:23:13.123357+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-JVM/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "validation": "primary/jvm/validation.json",
+        "gradleExitCode": 0,
+        "modules": {
+          "engine": {
+            "execution": "passed",
+            "results": "complete",
+            "counts": {
+              "passed": 79,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0,
+              "missing": 0,
+              "duplicate": 0,
+              "unexpected": 0
+            }
+          },
+          "vpn": {
+            "execution": "passed",
+            "results": "complete",
+            "counts": {
+              "passed": 117,
+              "failures": 0,
+              "errors": 0,
+              "skipped": 0,
+              "missing": 0,
+              "duplicate": 0,
+              "unexpected": 0
+            }
+          }
+        }
+      },
+      "finishedAt": "2026-12-07T18:26:17.433918+00:00"
+    },
+    {
+      "id": "CHECK-1B-BUILD",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-1B-ANDROID-BUILD",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "sh",
+        "[REDACTED]/restored/source/gradlew",
+        "--offline",
+        "--no-daemon",
+        "--no-configuration-cache",
+        "--no-build-cache",
+        "--rerun-tasks",
+        "--continue",
+        "--max-workers=2",
+        "-Pkotlin.compiler.execution.strategy=in-process",
+        "--console=plain",
+        ":app:assembleDebug",
+        ":app:assembleRelease",
+        ":app:assembleDebugAndroidTest",
+        ":app:lintDebug",
+        ":app:lintRelease"
+      ],
+      "startedAt": "2026-12-07T18:26:27.715850+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-ANDROID-BUILD/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "gradleSuccess": true,
+        "policyPassed": true,
+        "artifactBase": "invocation",
+        "tasks": {
+          ":app:assembleDebug": {
+            "completed": true,
+            "taskSucceeded": true,
+            "source": "app/build/outputs/apk/debug/app-debug.apk",
+            "formatValid": true,
+            "policyPassed": true,
+            "artifact": "artifacts/dd8c1befdb85826603e4798435d2be081ed3bcd9ee685680c74e2fa631346c3b.apk",
+            "bytes": 25637842,
+            "sha256": "dd8c1befdb85826603e4798435d2be081ed3bcd9ee685680c74e2fa631346c3b",
+            "validationScope": "ZIP CRC and required entries",
+            "verified": true,
+            "contradiction": false
+          },
+          ":app:assembleRelease": {
+            "completed": true,
+            "taskSucceeded": true,
+            "source": "app/build/outputs/apk/release/app-release-unsigned.apk",
+            "formatValid": true,
+            "policyPassed": true,
+            "artifact": "artifacts/68736e40889c7672c0cb9c83b8afdb68c91e00ed0d7196a3618ab4876de33a5a.apk",
+            "bytes": 21587825,
+            "sha256": "68736e40889c7672c0cb9c83b8afdb68c91e00ed0d7196a3618ab4876de33a5a",
+            "validationScope": "ZIP CRC and required entries",
+            "verified": true,
+            "contradiction": false
+          },
+          ":app:assembleDebugAndroidTest": {
+            "completed": true,
+            "taskSucceeded": true,
+            "source": "app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk",
+            "formatValid": true,
+            "policyPassed": true,
+            "artifact": "artifacts/157d734bc1d19251e415bd6406a570b8bf8b41bc8a47ba27bd5ae7397f58c9c0.apk",
+            "bytes": 2736991,
+            "sha256": "157d734bc1d19251e415bd6406a570b8bf8b41bc8a47ba27bd5ae7397f58c9c0",
+            "validationScope": "ZIP CRC and required entries",
+            "verified": true,
+            "contradiction": false
+          },
+          ":app:lintDebug": {
+            "completed": true,
+            "taskSucceeded": true,
+            "source": "app/build/reports/lint-results-debug.xml",
+            "formatValid": true,
+            "policyPassed": true,
+            "artifact": "artifacts/e685505191f862b9a39430011bfcc502ceed5986b32b4967c85295dde6fb2cb2.xml",
+            "bytes": 2918,
+            "sha256": "e685505191f862b9a39430011bfcc502ceed5986b32b4967c85295dde6fb2cb2",
+            "issues": 3,
+            "severities": {
+              "Warning": 3
+            },
+            "verified": true,
+            "contradiction": false
+          },
+          ":app:lintRelease": {
+            "completed": true,
+            "taskSucceeded": true,
+            "source": "app/build/reports/lint-results-release.xml",
+            "formatValid": true,
+            "policyPassed": true,
+            "artifact": "artifacts/e685505191f862b9a39430011bfcc502ceed5986b32b4967c85295dde6fb2cb2.xml",
+            "bytes": 2918,
+            "sha256": "e685505191f862b9a39430011bfcc502ceed5986b32b4967c85295dde6fb2cb2",
+            "issues": 3,
+            "severities": {
+              "Warning": 3
+            },
+            "verified": true,
+            "contradiction": false
+          }
+        }
+      },
+      "finishedAt": "2026-12-07T18:29:11.445638+00:00"
+    },
+    {
+      "id": "CHECK-1B-DOMAIN",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_domain_research.py",
+        "[REDACTED]/results/CHECK-1B-DOMAIN"
+      ],
+      "startedAt": "2026-12-07T18:29:22.207228+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-DOMAIN/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 15,
+        "ran": 15,
+        "outcomes": {
+          "passed": 15,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:29:22.398593+00:00"
+    },
+    {
+      "id": "CHECK-1B-DOMAIN-ORACLE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_domain_batch_oracle.py",
+        "[REDACTED]/results/CHECK-1B-DOMAIN-ORACLE"
+      ],
+      "startedAt": "2026-12-07T18:29:33.732941+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-DOMAIN-ORACLE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 4,
+        "ran": 4,
+        "outcomes": {
+          "passed": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:29:33.860643+00:00"
+    },
+    {
+      "id": "CHECK-1B-CATALOG",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_catalog_update_research.py",
+        "[REDACTED]/results/CHECK-1B-CATALOG",
+        "scripts/tests/catalog-handoff-probe.py"
+      ],
+      "startedAt": "2026-12-07T18:29:45.168430+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-CATALOG/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 28,
+        "ran": 28,
+        "outcomes": {
+          "passed": 28,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:29:46.837299+00:00"
+    },
+    {
+      "id": "CHECK-1B-EXPORT",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_evidence_export.py",
+        "[REDACTED]/results/CHECK-1B-EXPORT"
+      ],
+      "startedAt": "2026-12-07T18:29:58.167721+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-EXPORT/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 11,
+        "ran": 11,
+        "outcomes": {
+          "passed": 11,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:29:58.280414+00:00"
+    },
+    {
+      "id": "CHECK-1B-NETWORK-MODEL",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_network_observation_research.py",
+        "[REDACTED]/results/CHECK-1B-NETWORK-MODEL"
+      ],
+      "startedAt": "2026-12-07T18:30:09.650070+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-NETWORK-MODEL/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 4,
+        "ran": 4,
+        "outcomes": {
+          "passed": 4,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:30:09.725875+00:00"
+    },
+    {
+      "id": "CHECK-PRIVACY",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_privacy_scan.py",
+        "[REDACTED]/results/CHECK-PRIVACY"
+      ],
+      "startedAt": "2026-12-07T18:30:21.002472+00:00",
+      "exitCode": 0,
+      "log": "CHECK-PRIVACY/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 20,
+        "ran": 20,
+        "outcomes": {
+          "passed": 20,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:30:21.269596+00:00"
+    },
+    {
+      "id": "CHECK-PRIVACY-WORKTREE",
+      "selected": true,
+      "status": "unavailable",
+      "reason": "requires project worktree and Git index",
+      "applicable": false,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "requires project worktree and Git index"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-PUBLICATION-RANGE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_publication_scan.py",
+        "[REDACTED]/results/CHECK-PUBLICATION-RANGE"
+      ],
+      "startedAt": "2026-12-07T18:30:32.596779+00:00",
+      "exitCode": 0,
+      "log": "CHECK-PUBLICATION-RANGE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 8,
+        "ran": 8,
+        "outcomes": {
+          "passed": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:30:33.255051+00:00"
+    },
+    {
+      "id": "CHECK-1B-TRANSPORT-PROGRESS",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_transport_progress.py",
+        "[REDACTED]/results/CHECK-1B-TRANSPORT-PROGRESS"
+      ],
+      "startedAt": "2026-12-07T18:30:44.547634+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-TRANSPORT-PROGRESS/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 14,
+        "ran": 14,
+        "outcomes": {
+          "passed": 14,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:30:46.592528+00:00"
+    },
+    {
+      "id": "CHECK-1B-TRANSPORT-CONTRACT",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_transport_contract_research.py",
+        "[REDACTED]/results/CHECK-1B-TRANSPORT-CONTRACT"
+      ],
+      "startedAt": "2026-12-07T18:30:57.906374+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-TRANSPORT-CONTRACT/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 17,
+        "ran": 17,
+        "outcomes": {
+          "passed": 17,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:30:58.149553+00:00"
+    },
+    {
+      "id": "CHECK-1B-PROVENANCE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_catalog_provenance_research.py",
+        "[REDACTED]/results/CHECK-1B-PROVENANCE"
+      ],
+      "startedAt": "2026-12-07T18:31:09.544763+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-PROVENANCE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 6,
+        "ran": 6,
+        "outcomes": {
+          "passed": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:31:09.634553+00:00"
+    },
+    {
+      "id": "CHECK-1B-ADAPTER-EVIDENCE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_transport_jvm_runner.py",
+        "[REDACTED]/results/CHECK-1B-ADAPTER-EVIDENCE"
+      ],
+      "startedAt": "2026-12-07T18:31:20.944913+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-ADAPTER-EVIDENCE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 17,
+        "ran": 17,
+        "outcomes": {
+          "passed": 17,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:31:21.275786+00:00"
+    },
+    {
+      "id": "CHECK-1B-DIAGNOSTIC-STATISTICS",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_diagnostic_statistics_research.py",
+        "[REDACTED]/results/CHECK-1B-DIAGNOSTIC-STATISTICS"
+      ],
+      "startedAt": "2026-12-07T18:31:32.541969+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-DIAGNOSTIC-STATISTICS/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 24,
+        "ran": 24,
+        "outcomes": {
+          "passed": 24,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:31:32.653798+00:00"
+    },
+    {
+      "id": "CHECK-1B-ARCHITECTURE-CONTRACT",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_architecture_contract.py",
+        "[REDACTED]/results/CHECK-1B-ARCHITECTURE-CONTRACT"
+      ],
+      "startedAt": "2026-12-07T18:31:43.985422+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-ARCHITECTURE-CONTRACT/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 7,
+        "ran": 7,
+        "outcomes": {
+          "passed": 7,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:31:44.130922+00:00"
+    },
+    {
+      "id": "CHECK-1B-DIAGNOSTIC-HISTORY",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_diagnostic_history_research.py",
+        "[REDACTED]/results/CHECK-1B-DIAGNOSTIC-HISTORY"
+      ],
+      "startedAt": "2026-12-07T18:31:55.458822+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-DIAGNOSTIC-HISTORY/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 15,
+        "ran": 15,
+        "outcomes": {
+          "passed": 15,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:31:55.550377+00:00"
+    },
+    {
+      "id": "CHECK-1C-PLATFORM",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_platform_jvm.py",
+        "[REDACTED]/results/CHECK-1C-PLATFORM"
+      ],
+      "startedAt": "2026-12-07T18:32:06.860665+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1C-PLATFORM/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 1,
+        "ran": 1,
+        "outcomes": {
+          "passed": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:32:13.497281+00:00"
+    },
+    {
+      "id": "CHECK-1B-PCAP",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-TEST-LAB-QWEN-ORACLE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_qwen_avd.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-QWEN-ORACLE"
+      ],
+      "startedAt": "2026-12-07T18:32:24.775065+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-QWEN-ORACLE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 34,
+        "ran": 34,
+        "outcomes": {
+          "passed": 34,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:32:25.367578+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-UPSTREAM-ORACLE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_transport_upstream.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-UPSTREAM-ORACLE"
+      ],
+      "startedAt": "2026-12-07T18:32:36.683320+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-UPSTREAM-ORACLE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 14,
+        "ran": 14,
+        "outcomes": {
+          "passed": 14,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:32:37.002578+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-NATIVE-ORACLE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_transport_native_oracle.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-NATIVE-ORACLE"
+      ],
+      "startedAt": "2026-12-07T18:32:48.383690+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-NATIVE-ORACLE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 10,
+        "ran": 10,
+        "outcomes": {
+          "passed": 10,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:32:49.550243+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-C-RELAY",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_transport_native_linux.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-C-RELAY"
+      ],
+      "startedAt": "2026-12-07T18:33:00.879725+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-C-RELAY/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 6,
+        "ran": 6,
+        "outcomes": {
+          "passed": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:33:03.725626+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-BUILD",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_hev_build_pair.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-BUILD"
+      ],
+      "startedAt": "2026-12-07T18:33:15.118097+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-BUILD/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 1,
+        "ran": 1,
+        "outcomes": {
+          "passed": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:33:32.866925+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-ORACLE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_hev_tun_contract.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-ORACLE",
+        "scripts/tests/test_udp_arm_comparison.py",
+        "scripts/tests/hev-comparison-local.py"
+      ],
+      "startedAt": "2026-12-07T18:33:44.267820+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-ORACLE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 46,
+        "ran": 46,
+        "outcomes": {
+          "passed": 46,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:35:19.288472+00:00"
+    },
+    {
+      "id": "CHECK-1B-CONTRACT-CLOSURE",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_contract_closure.py",
+        "[REDACTED]/results/CHECK-1B-CONTRACT-CLOSURE"
+      ],
+      "startedAt": "2026-12-07T18:35:30.588983+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-CONTRACT-CLOSURE/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 1,
+        "ran": 1,
+        "outcomes": {
+          "passed": 1,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:35:30.742593+00:00"
+    },
+    {
+      "id": "CHECK-1B-OBSERVATION-REPLAY",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/observation-controls.py",
+        "[REDACTED]/results/CHECK-1B-OBSERVATION-REPLAY"
+      ],
+      "startedAt": "2026-12-07T18:35:42.122269+00:00",
+      "exitCode": 0,
+      "log": "CHECK-1B-OBSERVATION-REPLAY/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 6,
+        "ran": 6,
+        "outcomes": {
+          "passed": 6,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:35:42.562122+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-PLAN",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null,
+        "problem": null
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test_runner.py",
+        "--unittest-worker",
+        "scripts/tests/test_hev_jvm_plan.py",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-PLAN"
+      ],
+      "startedAt": "2026-12-07T18:35:53.814651+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-PLAN/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "expected": 8,
+        "ran": 8,
+        "outcomes": {
+          "passed": 8,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "expectedFailures": 0,
+          "unexpectedSuccesses": 0
+        },
+        "results": "unittest.json",
+        "missing": [],
+        "unexpected": [],
+        "duplicate": []
+      },
+      "finishedAt": "2026-12-07T18:36:03.055735+00:00"
+    },
+    {
+      "id": "CHECK-TEST-LAB-PCAP",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/kernel-ops-pcap.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-PCAP/capture",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"74387353f8574baeb99dc01fa7603272\"}"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/kernel-ops-pcap.py",
+        "--user-namespace",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-PCAP/capture",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"74387353f8574baeb99dc01fa7603272\"}"
+      ],
+      "startedAt": "2026-12-07T18:36:14.363274+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-PCAP/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "captureIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "74387353f8574baeb99dc01fa7603272"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "capture/status.json"
+      },
+      "finishedAt": "2026-12-07T18:36:15.439738+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-TUN-OWNER",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/namespace-cleanup-probe.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-TUN-OWNER/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"7038aa9f1c324850a8dd1ef3da4ba724\"}",
+          "--candidate",
+          "native"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/namespace-cleanup-probe.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-TUN-OWNER/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"7038aa9f1c324850a8dd1ef3da4ba724\"}",
+        "--candidate",
+        "native"
+      ],
+      "startedAt": "2026-12-07T18:36:26.893874+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-TUN-OWNER/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "7038aa9f1c324850a8dd1ef3da4ba724"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:36:27.581308+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev_tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"66ea211886cb439b9a7cc14d578509cd\"}",
+          "--candidate",
+          "hev",
+          "--series"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev_tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"66ea211886cb439b9a7cc14d578509cd\"}",
+        "--candidate",
+        "hev",
+        "--series"
+      ],
+      "startedAt": "2026-12-07T18:36:39.129499+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "66ea211886cb439b9a7cc14d578509cd"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:37:21.421553+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-01",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-attempt",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-01/tun",
+          "--arm",
+          "wrapper",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"467dff48e4424926a60f99752e561106\", \"arm\": \"wrapper\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-01\"}",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev-jvm-series.py",
+        "--execute-reviewed",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-01/tun",
+        "--arm",
+        "wrapper",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"467dff48e4424926a60f99752e561106\", \"arm\": \"wrapper\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-01\"}",
+        "--snapshot",
+        "[REDACTED]/restored/source.zip",
+        "[REDACTED]/restored/source.manifest.json",
+        "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "--hev-build",
+        "[REDACTED]/sealed/built",
+        "--hev-build-sha256",
+        "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+        "--jvm-build",
+        "[REDACTED]/jvm-build",
+        "--jvm-build-sha256",
+        "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+      ],
+      "startedAt": "2026-12-07T18:37:33.074127+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-01/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "467dff48e4424926a60f99752e561106",
+        "arm": "wrapper",
+        "seriesPosition": "CHECK-TEST-LAB-HEV-JVM-01"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:37:49.067642+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-02",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-attempt",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-02/tun",
+          "--arm",
+          "blocking",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"65d4d22a2dd140298dc7c13c7558a6b4\", \"arm\": \"blocking\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-02\"}",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev-jvm-series.py",
+        "--execute-reviewed",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-02/tun",
+        "--arm",
+        "blocking",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"65d4d22a2dd140298dc7c13c7558a6b4\", \"arm\": \"blocking\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-02\"}",
+        "--snapshot",
+        "[REDACTED]/restored/source.zip",
+        "[REDACTED]/restored/source.manifest.json",
+        "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "--hev-build",
+        "[REDACTED]/sealed/built",
+        "--hev-build-sha256",
+        "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+        "--jvm-build",
+        "[REDACTED]/jvm-build",
+        "--jvm-build-sha256",
+        "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+      ],
+      "startedAt": "2026-12-07T18:38:00.736001+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-02/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "65d4d22a2dd140298dc7c13c7558a6b4",
+        "arm": "blocking",
+        "seriesPosition": "CHECK-TEST-LAB-HEV-JVM-02"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:38:16.931039+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-03",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-attempt",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-03/tun",
+          "--arm",
+          "nio",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"355ffe2e16204e2e86e17a9a9d1a424a\", \"arm\": \"nio\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-03\"}",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev-jvm-series.py",
+        "--execute-reviewed",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-03/tun",
+        "--arm",
+        "nio",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"355ffe2e16204e2e86e17a9a9d1a424a\", \"arm\": \"nio\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-03\"}",
+        "--snapshot",
+        "[REDACTED]/restored/source.zip",
+        "[REDACTED]/restored/source.manifest.json",
+        "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "--hev-build",
+        "[REDACTED]/sealed/built",
+        "--hev-build-sha256",
+        "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+        "--jvm-build",
+        "[REDACTED]/jvm-build",
+        "--jvm-build-sha256",
+        "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+      ],
+      "startedAt": "2026-12-07T18:38:28.541943+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-03/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "355ffe2e16204e2e86e17a9a9d1a424a",
+        "arm": "nio",
+        "seriesPosition": "CHECK-TEST-LAB-HEV-JVM-03"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:38:44.528549+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-04",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-attempt",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-04/tun",
+          "--arm",
+          "nio",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"317e0bf9f0204901880b988cbd99090e\", \"arm\": \"nio\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-04\"}",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev-jvm-series.py",
+        "--execute-reviewed",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-04/tun",
+        "--arm",
+        "nio",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"317e0bf9f0204901880b988cbd99090e\", \"arm\": \"nio\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-04\"}",
+        "--snapshot",
+        "[REDACTED]/restored/source.zip",
+        "[REDACTED]/restored/source.manifest.json",
+        "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "--hev-build",
+        "[REDACTED]/sealed/built",
+        "--hev-build-sha256",
+        "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+        "--jvm-build",
+        "[REDACTED]/jvm-build",
+        "--jvm-build-sha256",
+        "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+      ],
+      "startedAt": "2026-12-07T18:38:56.200598+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-04/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "317e0bf9f0204901880b988cbd99090e",
+        "arm": "nio",
+        "seriesPosition": "CHECK-TEST-LAB-HEV-JVM-04"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:39:12.200664+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-05",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-attempt",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-05/tun",
+          "--arm",
+          "blocking",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"3897d452936d4d4dbef521ece4daedda\", \"arm\": \"blocking\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-05\"}",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev-jvm-series.py",
+        "--execute-reviewed",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-05/tun",
+        "--arm",
+        "blocking",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"3897d452936d4d4dbef521ece4daedda\", \"arm\": \"blocking\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-05\"}",
+        "--snapshot",
+        "[REDACTED]/restored/source.zip",
+        "[REDACTED]/restored/source.manifest.json",
+        "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "--hev-build",
+        "[REDACTED]/sealed/built",
+        "--hev-build-sha256",
+        "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+        "--jvm-build",
+        "[REDACTED]/jvm-build",
+        "--jvm-build-sha256",
+        "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+      ],
+      "startedAt": "2026-12-07T18:39:23.907391+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-05/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "3897d452936d4d4dbef521ece4daedda",
+        "arm": "blocking",
+        "seriesPosition": "CHECK-TEST-LAB-HEV-JVM-05"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:39:40.144494+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-06",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-attempt",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-06/tun",
+          "--arm",
+          "wrapper",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"2a5f69b991a542a88ac31e76673adaf1\", \"arm\": \"wrapper\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-06\"}",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ],
+        "contrastCommand": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev-jvm-series.py",
+          "--verify-contrasts",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-01/tun",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-02/tun",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-03/tun",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-04/tun",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-05/tun",
+          "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-06/tun",
+          "--snapshot",
+          "[REDACTED]/restored/source.zip",
+          "[REDACTED]/restored/source.manifest.json",
+          "7d162d4e5b099b71cd570814910c91dec47c3a51",
+          "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+          "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+          "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+          "--hev-build",
+          "[REDACTED]/sealed/built",
+          "--hev-build-sha256",
+          "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+          "--jvm-build",
+          "[REDACTED]/jvm-build",
+          "--jvm-build-sha256",
+          "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev-jvm-series.py",
+        "--execute-reviewed",
+        "[REDACTED]/results/CHECK-TEST-LAB-HEV-JVM-06/tun",
+        "--arm",
+        "wrapper",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"2a5f69b991a542a88ac31e76673adaf1\", \"arm\": \"wrapper\", \"seriesPosition\": \"CHECK-TEST-LAB-HEV-JVM-06\"}",
+        "--snapshot",
+        "[REDACTED]/restored/source.zip",
+        "[REDACTED]/restored/source.manifest.json",
+        "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "--hev-build",
+        "[REDACTED]/sealed/built",
+        "--hev-build-sha256",
+        "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+        "--jvm-build",
+        "[REDACTED]/jvm-build",
+        "--jvm-build-sha256",
+        "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04"
+      ],
+      "startedAt": "2026-12-07T18:39:51.806897+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-HEV-JVM-06/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "2a5f69b991a542a88ac31e76673adaf1",
+        "arm": "wrapper",
+        "seriesPosition": "CHECK-TEST-LAB-HEV-JVM-06"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:40:08.145353+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-GO-TUN",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev_tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-GO-TUN/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"e073f672fe6c43bbab5d9f06fd37e9d1\"}",
+          "--candidate",
+          "go",
+          "--series"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev_tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-GO-TUN/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"e073f672fe6c43bbab5d9f06fd37e9d1\"}",
+        "--candidate",
+        "go",
+        "--series"
+      ],
+      "startedAt": "2026-12-07T18:40:19.684076+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-GO-TUN/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "e073f672fe6c43bbab5d9f06fd37e9d1"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:41:04.364817+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-RUST-TUN",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-TEST-LAB-STABILITY",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev_tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-STABILITY/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"3382a032d4634b898da53c1763028932\"}",
+          "--candidate",
+          "hev",
+          "--series",
+          "--long"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev_tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-STABILITY/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"3382a032d4634b898da53c1763028932\"}",
+        "--candidate",
+        "hev",
+        "--series",
+        "--long"
+      ],
+      "startedAt": "2026-12-07T18:41:15.949182+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-STABILITY/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "3382a032d4634b898da53c1763028932"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:47:12.199277+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-STABILITY-GO",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/hev_tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-STABILITY-GO/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"956368a7fe794976ac67eac1a04c8a48\"}",
+          "--candidate",
+          "go",
+          "--series",
+          "--long"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/hev_tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-STABILITY-GO/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"956368a7fe794976ac67eac1a04c8a48\"}",
+        "--candidate",
+        "go",
+        "--series",
+        "--long"
+      ],
+      "startedAt": "2026-12-07T18:47:23.756619+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-STABILITY-GO/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "956368a7fe794976ac67eac1a04c8a48"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:51:10.084093+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-STABILITY-RUST",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-TEST-LAB-LWIP",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/lwip-direct.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-LWIP/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"61aa36ce7d08482a85a9844c05e89d58\"}",
+          "--candidate",
+          "native"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/lwip-direct.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-LWIP/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"61aa36ce7d08482a85a9844c05e89d58\"}",
+        "--candidate",
+        "native"
+      ],
+      "startedAt": "2026-12-07T18:51:21.551820+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-LWIP/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "61aa36ce7d08482a85a9844c05e89d58"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:52:01.238094+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-DIRECT",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/quic-loopback.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-QUIC-DIRECT/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"5b0c4cff04b5495bbf9ce3095997e39d\"}",
+          "--candidate",
+          "native"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/quic-loopback.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-QUIC-DIRECT/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"5b0c4cff04b5495bbf9ce3095997e39d\"}",
+        "--candidate",
+        "native"
+      ],
+      "startedAt": "2026-12-07T18:52:12.820466+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-QUIC-DIRECT/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "5b0c4cff04b5495bbf9ce3095997e39d"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:52:13.993796+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-HEV",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/quic-tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-QUIC-HEV/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"4586e0d288364a98a190c45968be8135\"}",
+          "--candidate",
+          "hev"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/quic-tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-QUIC-HEV/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"4586e0d288364a98a190c45968be8135\"}",
+        "--candidate",
+        "hev"
+      ],
+      "startedAt": "2026-12-07T18:52:25.511100+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-QUIC-HEV/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "4586e0d288364a98a190c45968be8135"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:52:46.373977+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-GO",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/quic-tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-QUIC-GO/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"1dc810b376714709ba33294fec5acadb\"}",
+          "--candidate",
+          "go"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/quic-tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-QUIC-GO/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"1dc810b376714709ba33294fec5acadb\"}",
+        "--candidate",
+        "go"
+      ],
+      "startedAt": "2026-12-07T18:52:56.585705+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-QUIC-GO/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "1dc810b376714709ba33294fec5acadb"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:53:35.662811+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-RUST",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-LWIP",
+      "selected": true,
+      "status": "passed",
+      "reason": null,
+      "applicable": true,
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "problem": null
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0,
+        "problem": null,
+        "command": [
+          "[REDACTED]/quic/venv/bin/python3",
+          "-B",
+          "scripts/test-lab/quic-tun.py",
+          "--verify",
+          "[REDACTED]/results/CHECK-TEST-LAB-QUIC-LWIP/tun",
+          "--identity",
+          "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"2a712ff5a9d943eba25b9da05d70821a\"}",
+          "--candidate",
+          "lwip"
+        ]
+      },
+      "command": [
+        "[REDACTED]/quic/venv/bin/python3",
+        "-B",
+        "scripts/test-lab/quic-tun.py",
+        "--output",
+        "[REDACTED]/results/CHECK-TEST-LAB-QUIC-LWIP/tun",
+        "--identity",
+        "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"experimentId\": \"1c42cde3f60a4c969ad0e7fd442267a9\", \"checkpointAttempt\": \"2a712ff5a9d943eba25b9da05d70821a\"}",
+        "--candidate",
+        "lwip"
+      ],
+      "startedAt": "2026-12-07T18:53:45.919931+00:00",
+      "exitCode": 0,
+      "log": "CHECK-TEST-LAB-QUIC-LWIP/process.log",
+      "origin": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+      },
+      "transportIdentity": {
+        "runId": "37565251429548345747498167066033285033",
+        "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+        "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+        "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+        "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716",
+        "experimentId": "1c42cde3f60a4c969ad0e7fd442267a9",
+        "checkpointAttempt": "2a712ff5a9d943eba25b9da05d70821a"
+      },
+      "evidence": {
+        "success": true,
+        "complete": true,
+        "statusRecord": "tun/status.json"
+      },
+      "finishedAt": "2026-12-07T18:54:05.145432+00:00",
+      "cleanup": "released"
+    },
+    {
+      "id": "CHECK-TEST-LAB-ANDROID-INTEGRATION",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-TEST-LAB-ANDROID-QUALIFICATION",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-1B-AVD",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-1B-CI",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    },
+    {
+      "id": "CHECK-1G-PHYSICAL",
+      "selected": false,
+      "status": "skipped",
+      "reason": "not selected",
+      "applicable": true,
+      "execution": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": "not selected"
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null,
+        "problem": null
+      }
+    }
+  ],
+  "labProfile": "host",
+  "labPermissions": {
+    "isolatedPcapWorker": true,
+    "isolatedTunWorker": true
+  },
+  "counts": {
+    "failed": 1,
+    "passed": 47,
+    "skipped": 10,
+    "unavailable": 1
+  },
+  "success": false,
+  "endRevision": {
+    "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "status": "",
+    "branch": null,
+    "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+    "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+  },
+  "finishedAt": "2026-12-07T18:54:16.641160+00:00"
+}

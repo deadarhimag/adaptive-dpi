@@ -1,4 +1,4 @@
-name: android-physical
+name: Физическая проверка Android
 
 # Ручной запуск с main. Требуется внешнее ограничение доступа к раннеру и явное включение владельцем.
 on:
@@ -13,14 +13,6 @@ on:
           - transport
           - wifi-cycle
           - capabilities
-      transport_target:
-        description: Частный IPv4 компьютера для сценария transport
-        required: false
-        type: string
-      serial:
-        description: Serial телефона из adb devices, если подключено несколько устройств
-        required: false
-        type: string
 
 permissions:
   contents: read
@@ -32,6 +24,8 @@ concurrency:
 
 jobs:
   android-physical:
+    # Keep physical runs disabled during migration. Restore the reviewed gate only after explicit authorization.
+    # if: github.repository == 'deadarhimag/adaptive-dpi' && github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.PHYSICAL_ANDROID_RUNNER_ISOLATED == 'true'
     if: ${{ false }}
     runs-on: [self-hosted, android-physical]
     timeout-minutes: 45
@@ -46,11 +40,26 @@ jobs:
 
       - name: Подготовить отдельные пути запуска
         run: |
-          $root = Join-Path $env:RUNNER_TEMP "android-physical-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
-          New-Item -ItemType Directory -Path $root -ErrorAction Stop | Out-Null
-          "STATE_FILE=$(Join-Path $root 'state.json')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "LOG_DIRECTORY=$(Join-Path $root 'logs')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          "ARTIFACT_DIRECTORY=$(Join-Path $root 'artifact')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          if (-not $env:ADAPTIVE_DPI_PRIVATE_RESULTS -or -not $env:ADAPTIVE_DPI_TEST_PROFILE -or -not $env:ADAPTIVE_DPI_PRIVACY_PROFILE) {
+            throw 'Нужны закрытое хранилище первичных материалов и локальные профили устройства и конфиденциальности.'
+          }
+          $key = "physical-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          try {
+            $privateRoot = (Resolve-Path -LiteralPath $env:ADAPTIVE_DPI_PRIVATE_RESULTS -ErrorAction Stop).Path
+            $privacyProfile = (Resolve-Path -LiteralPath $env:ADAPTIVE_DPI_PRIVACY_PROFILE -ErrorAction Stop).Path
+            $checkout = (Get-Location).Path.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar
+            if (($privateRoot.TrimEnd('\', '/') + [IO.Path]::DirectorySeparatorChar).StartsWith($checkout, [StringComparison]::OrdinalIgnoreCase) -or
+                $privacyProfile.StartsWith($checkout, [StringComparison]::OrdinalIgnoreCase)) {
+              throw 'Closed evidence and privacy profile must be outside checkout.'
+            }
+            & py -3 -B scripts/privacy_scan.py --worktree --require-private-profile --private-profile $privacyProfile *> $null
+            if ($LASTEXITCODE -ne 0) { throw 'Проверка закрытого профиля и checkout не пройдена.' }
+            New-Item -ItemType Directory -Path (Join-Path $privateRoot $key) -ErrorAction Stop | Out-Null
+          } catch {
+            throw 'Не удалось подготовить отдельный закрытый каталог запуска.'
+          }
+          "PHYSICAL_RUN_KEY=$key" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ARTIFACT_DIRECTORY=build/$key/artifact" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
 
       - name: Найти успешную сборку этого коммита
         id: build
@@ -93,57 +102,107 @@ jobs:
             }
           }
 
-      - name: Снять состояние телефона и проверить условия
-        env:
-          INPUT_SERIAL: ${{ inputs.serial }}
+      - name: Снять состояние устройства и проверить условия
         run: |
-          New-Item -ItemType Directory -Path $env:LOG_DIRECTORY -Force | Out-Null
-          $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\scripts\physical-device-session.ps1', '-Action', 'Snapshot', '-StateFile', $env:STATE_FILE)
-          if ($env:INPUT_SERIAL) { $arguments += @('-Serial', $env:INPUT_SERIAL) }
-          powershell @arguments
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            $root = Join-Path $env:ADAPTIVE_DPI_PRIVATE_RESULTS $env:PHYSICAL_RUN_KEY
+            $profile = & .\scripts\physical-test-profile.ps1 -Configuration $env:ADAPTIVE_DPI_TEST_PROFILE -DeviceProfile DEVICE-ANDROID-A
+            $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\scripts\physical-device-session.ps1',
+              '-Action', 'Snapshot', '-StateFile', (Join-Path $root 'state.json'), '-ExpectedModel', $profile.Model)
+            if ($profile.Serial) { $arguments += @('-Serial', $profile.Serial) }
+            powershell @arguments *> (Join-Path $root 'snapshot.local.log')
+            if ($LASTEXITCODE -ne 0) { throw 'Предусловия физической проверки не выполнены.' }
+          } catch {
+            throw 'Физический шаг завершился ошибкой. Доступные первичные сведения хранятся на стенде.'
+          }
 
       - name: Сценарий transport
         if: inputs.scenario == 'transport'
-        env:
-          INPUT_TARGET: ${{ inputs.transport_target }}
         run: |
-          if (-not $env:INPUT_TARGET) { throw 'Для сценария transport укажите transport_target.' }
-          $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\scripts\test-physical-android.ps1',
-            '-TransportTarget', $env:INPUT_TARGET, '-ArtifactDirectory', $env:ARTIFACT_DIRECTORY, '-LogDirectory', (Join-Path $env:LOG_DIRECTORY 'transport'))
-          $selected = (Get-Content -LiteralPath $env:STATE_FILE -Raw | ConvertFrom-Json).serial
-          $arguments += @('-Serial', $selected)
-          powershell @arguments
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            $root = Join-Path $env:ADAPTIVE_DPI_PRIVATE_RESULTS $env:PHYSICAL_RUN_KEY
+            $profile = & .\scripts\physical-test-profile.ps1 -Configuration $env:ADAPTIVE_DPI_TEST_PROFILE -DeviceProfile DEVICE-ANDROID-A
+            if (-not $profile.Target) { throw 'Для transport нужна цель в локальном профиле.' }
+            $selected = (Get-Content -LiteralPath (Join-Path $root 'state.json') -Raw | ConvertFrom-Json).serial
+            $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\scripts\test-physical-android.ps1',
+              '-TransportTarget', $profile.Target, '-ExpectedModel', $profile.Model, '-Serial', $selected,
+              '-ArtifactDirectory', $env:ARTIFACT_DIRECTORY, '-LogDirectory', (Join-Path $root 'transport'))
+            powershell @arguments *> (Join-Path $root 'transport.local.log')
+            if ($LASTEXITCODE -ne 0) { throw 'Сценарий transport завершился ошибкой. Первичные журналы сохранены на стенде.' }
+          } catch {
+            throw 'Физический шаг завершился ошибкой. Доступные первичные сведения хранятся на стенде.'
+          }
 
       - name: Сценарий wifi-cycle
         if: inputs.scenario == 'wifi-cycle'
         run: |
-          $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\scripts\physical-device-session.ps1', '-Action', 'WifiCycle', '-StateFile', $env:STATE_FILE)
-          powershell @arguments
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            $root = Join-Path $env:ADAPTIVE_DPI_PRIVATE_RESULTS $env:PHYSICAL_RUN_KEY
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\physical-device-session.ps1 -Action WifiCycle -StateFile (Join-Path $root 'state.json') *> (Join-Path $root 'wifi-cycle.local.log')
+            if ($LASTEXITCODE -ne 0) { throw 'Сценарий wifi-cycle завершился ошибкой. Первичный журнал сохранён на стенде.' }
+          } catch {
+            throw 'Физический шаг завершился ошибкой. Доступные первичные сведения хранятся на стенде.'
+          }
 
       - name: Сценарий capabilities
         if: inputs.scenario == 'capabilities'
         run: |
-          $arguments = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.\scripts\physical-device-session.ps1', '-Action', 'Capabilities', '-StateFile', $env:STATE_FILE,
-            '-LogDirectory', (Join-Path $env:LOG_DIRECTORY 'capabilities'), '-ArtifactDirectory', $env:ARTIFACT_DIRECTORY)
-          powershell @arguments
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Собрать журналы телефона
-        if: always()
-        run: |
-          if ($env:STATE_FILE -and (Test-Path -LiteralPath $env:STATE_FILE)) {
-            powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\physical-device-session.ps1 -Action Collect -StateFile $env:STATE_FILE -LogDirectory (Join-Path $env:LOG_DIRECTORY 'device')
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            $root = Join-Path $env:ADAPTIVE_DPI_PRIVATE_RESULTS $env:PHYSICAL_RUN_KEY
+            powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\physical-device-session.ps1 -Action Capabilities -StateFile (Join-Path $root 'state.json') -LogDirectory (Join-Path $root 'capabilities') -ArtifactDirectory $env:ARTIFACT_DIRECTORY *> (Join-Path $root 'capabilities.local.log')
+            if ($LASTEXITCODE -ne 0) { throw 'Сценарий capabilities завершился ошибкой. Первичные журналы сохранены на стенде.' }
+          } catch {
+            throw 'Физический шаг завершился ошибкой. Доступные первичные сведения хранятся на стенде.'
           }
 
-      - name: Вернуть исходное состояние телефона
-        if: always()
+      - name: Сохранить первичные журналы локально
+        if: always() && env.PHYSICAL_RUN_KEY != ''
         run: |
-          if ($env:STATE_FILE -and (Test-Path -LiteralPath $env:STATE_FILE)) {
-            powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\physical-device-session.ps1 -Action Restore -StateFile $env:STATE_FILE
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          try {
+            $root = Join-Path $env:ADAPTIVE_DPI_PRIVATE_RESULTS $env:PHYSICAL_RUN_KEY
+            $state = Join-Path $root 'state.json'
+            if (Test-Path -LiteralPath $state) {
+              powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\physical-device-session.ps1 -Action Collect -StateFile $state -LogDirectory (Join-Path $root 'device') *> (Join-Path $root 'collect.local.log')
+              if ($LASTEXITCODE -ne 0) { throw 'Не удалось собрать весь комплект локальных данных.' }
+            }
+          } catch {
+            throw 'Физический шаг завершился ошибкой. Доступные первичные сведения хранятся на стенде.'
           }
 
+      - name: Вернуть исходное состояние устройства
+        if: always() && env.PHYSICAL_RUN_KEY != ''
+        run: |
+          try {
+            $root = Join-Path $env:ADAPTIVE_DPI_PRIVATE_RESULTS $env:PHYSICAL_RUN_KEY
+            $state = Join-Path $root 'state.json'
+            if (Test-Path -LiteralPath $state) {
+              powershell -NoProfile -ExecutionPolicy Bypass -File .\scripts\physical-device-session.ps1 -Action Restore -StateFile $state *> (Join-Path $root 'restore.local.log')
+              if ($LASTEXITCODE -ne 0) { throw 'Исходное состояние устройства восстановлено не полностью.' }
+            }
+          } catch {
+            throw 'Физический шаг завершился ошибкой. Доступные первичные сведения хранятся на стенде.'
+          }
+
+      - name: Подготовить обезличенную сводку
+        id: privacy-export
+        if: always() && env.PHYSICAL_RUN_KEY != ''
+        env:
+          PHYSICAL_SCENARIO: ${{ inputs.scenario }}
+          PHYSICAL_STATUS: ${{ job.status }}
+        run: |
+          $folder = 'build/physical-export'
+          New-Item -ItemType Directory -Path $folder -Force -ErrorAction Stop | Out-Null
+          @{
+            schemaVersion = 1; deviceProfile = 'DEVICE-ANDROID-A'; scenario = $env:PHYSICAL_SCENARIO
+            revision = $env:GITHUB_SHA; status = $env:PHYSICAL_STATUS; primaryEvidence = 'runner-local'
+          } | ConvertTo-Json | Set-Content -Encoding UTF8 (Join-Path $folder 'summary.json')
+          & py -3 -B scripts/privacy_scan.py --require-private-profile --private-profile $env:ADAPTIVE_DPI_PRIVACY_PROFILE --candidate (Join-Path $folder 'summary.json')
+          if ($LASTEXITCODE -ne 0) { throw 'Сводка не прошла проверку конфиденциальности.' }
+
+      - name: Опубликовать проверенную сводку
+        if: always() && steps.privacy-export.outcome == 'success'
+        uses: actions/upload-artifact@v7
+        with:
+          name: physical-summary-${{ github.run_number }}.${{ github.run_attempt }}
+          path: build/physical-export/summary.json
+          if-no-files-found: error

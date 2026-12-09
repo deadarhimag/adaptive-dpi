@@ -107,13 +107,18 @@ def verify(results, consent_log):
             "systemVpnConsent": 1, "classes": dict(sorted({**counts, CONSENT_CLASS: 1}.items()))}
 
 
+def selected_methods():
+    return [f"{class_name}#{method}" for class_name, methods in
+            {**CLASSES, DIAGNOSTICS_CLASS: DIAGNOSTICS_METHODS}.items() for method in methods]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--filter", action="store_true")
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
     if args.filter:
-        print(",".join((*CLASSES, *(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS))))
+        print(",".join(selected_methods()))
         return
     if len(args.paths) != 3:
         parser.error("Укажите каталог отчётов, протокол согласия и путь итогового JSON")

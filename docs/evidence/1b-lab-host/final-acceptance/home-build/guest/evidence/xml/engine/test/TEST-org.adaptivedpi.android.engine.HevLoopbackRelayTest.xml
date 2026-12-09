@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.engine.HevLoopbackRelayTest" tests="31" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:17:11.474Z" hostname="[LOCAL_HOST]" time="125.167">
+  <properties/>
+  <testcase name="hevUdpFramesGoThroughRealDatagramSocketWithoutChangingContents" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.177"/>
+  <testcase name="clientScopeAttemptsAllClosesAndPreservesOriginalFailure" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.004"/>
+  <testcase name="oversizedOutboundUdpFrameIsDroppedAndSameAssociationStillExchangesData" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.254"/>
+  <testcase name="activeDownloadSurvivesSixtySecondsOfSilenceInRequestDirection" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="65.094"/>
+  <testcase name="clientScopeClosesSocketsWhenRegistrationOrAssertionFails" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.002"/>
+  <testcase name="mixedTcpAndUdpChurnKeepsBothDirectionsAndReleasesWorkersOnEveryStop" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="3.253"/>
+  <testcase name="wrongCredentialAndOtherDestinationNeverOpenOutboundSockets" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.086"/>
+  <testcase name="peerCountDropsAfterConfirmedCloseEvenWhenCloseThrowsAfterward" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.097"/>
+  <testcase name="drainRetriesListenerCloseBeforeJoiningAcceptThread" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.095"/>
+  <testcase name="applicationRelayRejectsLoopbackMulticastAndIpv6BeforeOpeningSockets" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.335"/>
+  <testcase name="udpKeepsForwardingOneWayTrafficBeyondReceiveTimeout" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.496"/>
+  <testcase name="auditMixedLoopbackTrafficTransfersOneThousandTcpAndUdpAndFiveHundredDnsExchanges" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="49.767"/>
+  <testcase name="oversizedUdpReplyIsDroppedAndFollowingLargeValidReplyKeepsAssociation" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.17"/>
+  <testcase name="silentClientsDoNotBlockAuthenticationOfLegitimateClient" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.057"/>
+  <testcase name="clientScopeClosesSocketsWhenAnyConnectionFails" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.003"/>
+  <testcase name="stopClosesActiveTcpAndUdpAndDrainsBothPools" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.211"/>
+  <testcase name="drainReportsPermanentListenerFailureWithoutWaitingForAnImpossibleJoin" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.053"/>
+  <testcase name="incomingUdpKeepsAssociationThenStopRecordsBothDirectionsOnce" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.539"/>
+  <testcase name="closingTheRelayAlsoSignalsWorkersThatAreWaitingOutsideSocketIo" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.122"/>
+  <testcase name="unauthenticatedOverflowClosesOldestConnectionAndKeepsNewerOnes" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.103"/>
+  <testcase name="failedStartOfAcceptThreadClosesTheListener" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.002"/>
+  <testcase name="saturatedRelayAuthenticatesQueuedConnectionAndWaitsForSlotBeforeCommand" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.238"/>
+  <testcase name="peerCountDropsOnceWhenRetryClosesSocketDuringConcurrentStop" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.045"/>
+  <testcase name="oversizedFrameIsRejectedBeforeOpeningADatagramSocket" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.086"/>
+  <testcase name="peerCountKeepsExhaustedSocketUntilClosureIsConfirmed" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.095"/>
+  <testcase name="activeUploadOutlivesBothReadTimeoutsThenIdleClosesBothSockets" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="2.591"/>
+  <testcase name="auditConcurrentStopsDrainEightUdpAssociationsWaitingForReplies" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.712"/>
+  <testcase name="tcpHandshakeTransfersPayloadAndClosesBothDirections" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.086"/>
+  <testcase name="observationsShowUnfinishedPoolAndLaterReleaseWithoutFalseCleanupError" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.303"/>
+  <testcase name="truncatedOversizedUdpFrameIsAProtocolError" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.085"/>
+  <testcase name="clientScopeClosesConnectedSocketWhenConfigurationFails" classname="org.adaptivedpi.android.engine.HevLoopbackRelayTest" time="0.001"/>
+  <system-out><![CDATA[TCP: загрузка активна через 65001 мс, получено 66 байт
+]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

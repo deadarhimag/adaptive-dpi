@@ -1,0 +1,172 @@
+{
+  "overall": "PASS",
+  "rows": [
+    {
+      "probe": "coordination",
+      "fault": "",
+      "checks": {
+        "budgetInterests": true,
+        "joinsWork": true,
+        "maxInterestPriority": true,
+        "dispatchUsesMaximum": true,
+        "budgetActive": true,
+        "individualCancellation": true,
+        "logicalRetired": true,
+        "budgetPending": true,
+        "physicalLockHeldAfterCancellation": true,
+        "dispatchBlockedBeforeOwnerRelease": true,
+        "acquiresAfterOwnerRelease": true,
+        "freesCompletedLogicalSlot": true,
+        "newTicketForSameWork": true,
+        "rejectsStalePublication": true,
+        "acceptsCurrentPublication": true
+      },
+      "expectedFailures": [],
+      "pass": true
+    },
+    {
+      "probe": "coordination",
+      "fault": "priority",
+      "checks": {
+        "budgetInterests": true,
+        "joinsWork": true,
+        "maxInterestPriority": true,
+        "dispatchUsesMaximum": false
+      },
+      "expectedFailures": [
+        "dispatchUsesMaximum"
+      ],
+      "pass": true
+    },
+    {
+      "probe": "coordination",
+      "fault": "lock",
+      "checks": {
+        "budgetInterests": true,
+        "joinsWork": true,
+        "maxInterestPriority": true,
+        "dispatchUsesMaximum": true,
+        "budgetActive": true,
+        "individualCancellation": true,
+        "logicalRetired": true,
+        "budgetPending": true,
+        "physicalLockHeldAfterCancellation": false,
+        "dispatchBlockedBeforeOwnerRelease": false,
+        "acquiresAfterOwnerRelease": false
+      },
+      "expectedFailures": [
+        "dispatchBlockedBeforeOwnerRelease",
+        "physicalLockHeldAfterCancellation"
+      ],
+      "pass": true
+    },
+    {
+      "probe": "coordination",
+      "fault": "early-release",
+      "checks": {
+        "budgetInterests": true,
+        "joinsWork": true,
+        "maxInterestPriority": true,
+        "dispatchUsesMaximum": true,
+        "budgetActive": true,
+        "individualCancellation": true,
+        "logicalRetired": true,
+        "budgetPending": true,
+        "physicalLockHeldAfterCancellation": false,
+        "dispatchBlockedBeforeOwnerRelease": false,
+        "acquiresAfterOwnerRelease": false
+      },
+      "expectedFailures": [
+        "dispatchBlockedBeforeOwnerRelease",
+        "physicalLockHeldAfterCancellation"
+      ],
+      "pass": true
+    },
+    {
+      "probe": "coordination",
+      "fault": "cancel-both",
+      "checks": {
+        "budgetInterests": true,
+        "joinsWork": true,
+        "maxInterestPriority": true,
+        "dispatchUsesMaximum": true,
+        "budgetActive": true,
+        "individualCancellation": false,
+        "logicalRetired": true,
+        "budgetPending": true,
+        "physicalLockHeldAfterCancellation": true,
+        "dispatchBlockedBeforeOwnerRelease": true,
+        "acquiresAfterOwnerRelease": true,
+        "freesCompletedLogicalSlot": true,
+        "newTicketForSameWork": true,
+        "rejectsStalePublication": true,
+        "acceptsCurrentPublication": true
+      },
+      "expectedFailures": [
+        "individualCancellation"
+      ],
+      "pass": true
+    },
+    {
+      "probe": "coordination",
+      "fault": "retag-stale",
+      "checks": {
+        "budgetInterests": true,
+        "joinsWork": true,
+        "maxInterestPriority": true,
+        "dispatchUsesMaximum": true,
+        "budgetActive": true,
+        "individualCancellation": true,
+        "logicalRetired": true,
+        "budgetPending": true,
+        "physicalLockHeldAfterCancellation": true,
+        "dispatchBlockedBeforeOwnerRelease": true,
+        "acquiresAfterOwnerRelease": true,
+        "freesCompletedLogicalSlot": true,
+        "newTicketForSameWork": true,
+        "rejectsStalePublication": false,
+        "acceptsCurrentPublication": false
+      },
+      "expectedFailures": [
+        "rejectsStalePublication"
+      ],
+      "pass": true
+    },
+    {
+      "probe": "history",
+      "fault": "",
+      "checks": {
+        "durableQuotaEvictsOldest": true,
+        "coldRestoreWholeState": true,
+        "isolatedAndHistorical": true,
+        "incompatibleVersionExcluded": true,
+        "incompatibleResourceExcluded": true,
+        "overQuotaRestoreRejected": true,
+        "failedWritePreservesLastSnapshot": true,
+        "failedWriteCleansStaging": true,
+        "liveCanDivergeAfterWriteFailure": true
+      },
+      "expectedFailures": [],
+      "pass": true
+    },
+    {
+      "probe": "history",
+      "fault": "partial-replace",
+      "checks": {
+        "durableQuotaEvictsOldest": true,
+        "coldRestoreWholeState": true,
+        "isolatedAndHistorical": true,
+        "incompatibleVersionExcluded": true,
+        "incompatibleResourceExcluded": true,
+        "overQuotaRestoreRejected": true,
+        "failedWritePreservesLastSnapshot": false,
+        "failedWriteCleansStaging": true,
+        "liveCanDivergeAfterWriteFailure": true
+      },
+      "expectedFailures": [
+        "failedWritePreservesLastSnapshot"
+      ],
+      "pass": true
+    }
+  ]
+}

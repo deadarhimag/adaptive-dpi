@@ -1,0 +1,82 @@
+{
+  "switchIntervalSeconds": 0.005,
+  "modes": {
+    "baseline": {
+      "medianWallMs": 8.2646,
+      "medianPairedRatioVsBaseline": 1.0,
+      "pairedRatios": [
+        1.0,
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "totalDropped": 0,
+      "totalOffered": 0,
+      "medianConsumerCpuMs": null
+    },
+    "queue-noconsumer": {
+      "medianWallMs": 9.4255,
+      "medianPairedRatioVsBaseline": 1.1112,
+      "pairedRatios": [
+        1.2878,
+        1.1112,
+        1.095,
+        1.2293,
+        1.0806
+      ],
+      "totalDropped": 2520,
+      "totalOffered": 40,
+      "medianConsumerCpuMs": null
+    },
+    "queue-idle": {
+      "medianWallMs": 40.2304,
+      "medianPairedRatioVsBaseline": 4.7997,
+      "pairedRatios": [
+        5.2037,
+        4.9803,
+        4.7622,
+        4.7997,
+        4.3559
+      ],
+      "totalDropped": 8,
+      "totalOffered": 2552,
+      "medianConsumerCpuMs": 9.9832
+    },
+    "queue-model": {
+      "medianWallMs": 45.9108,
+      "medianPairedRatioVsBaseline": 5.5351,
+      "pairedRatios": [
+        5.9384,
+        5.5656,
+        5.3902,
+        5.5351,
+        5.3164
+      ],
+      "totalDropped": 3,
+      "totalOffered": 2557,
+      "medianConsumerCpuMs": 13.9975
+    },
+    "block-negative": {
+      "medianWallMs": 1245.1009,
+      "medianPairedRatioVsBaseline": 148.7757,
+      "pairedRatios": [
+        187.4262,
+        145.2219,
+        144.6431,
+        148.7757,
+        168.8072
+      ],
+      "totalDropped": 0,
+      "totalOffered": 2560,
+      "medianConsumerCpuMs": null
+    }
+  },
+  "criteriaEval": {
+    "putAloneCheap_noconsumer_near_baseline": true,
+    "concurrentThreadContention_idle_much_greater_than_baseline": true,
+    "modelWorkMinorIncrement_model_vs_idle": true,
+    "negativeControl_blockNegative_much_greater_than_baseline": true
+  },
+  "overall": "PASS"
+}

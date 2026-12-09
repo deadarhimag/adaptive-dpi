@@ -35,6 +35,13 @@ jobs:
           java-version: '17'
           cache: gradle
 
+      - name: Зарегистрировать эксперимент первичных доказательств
+        id: evidence_prepare
+        run: |
+          evidence="$RUNNER_TEMP/stage1b-evidence-$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          python3 -B .github/scripts/stage1b-evidence.py prepare "$evidence"
+          printf 'STAGE1B_EVIDENCE_DIR=%s\n' "$evidence" >> "$GITHUB_ENV"
+
       - name: Проверить параметры постоянной подписи debug APK
         env:
           ANDROID_CI_DEBUG_KEYSTORE_BASE64: ${{ secrets.ANDROID_CI_DEBUG_KEYSTORE_BASE64 }}
@@ -67,16 +74,56 @@ jobs:
       - name: Проверить управляющий сценарий восстановления и валидаторы Android
         run: python3 .github/scripts/test-vpn-process-recovery-host.py
 
-      - name: Запустить модульные тесты, lint и сборку APK
+      - name: Проверить валидаторы первичных доказательств
+        run: python3 -B .github/scripts/test-stage1b-evidence.py -v
+
+      - name: Выполнить JVM-тесты с первичным JUnit XML
+        id: evidence_jvm
+        env:
+          ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
+          ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
+        run: python3 -B .github/scripts/stage1b-evidence.py jvm "$STAGE1B_EVIDENCE_DIR"
+
+      - name: Проверить операции сокетов в изолированном Linux loopback
+        id: evidence_pcap
+        timeout-minutes: 5
+        run: |
+          if ! command -v ethtool >/dev/null; then
+            sudo -n apt-get update
+            sudo -n apt-get install -y --no-install-recommends ethtool
+          fi
+          python3 -B .github/scripts/stage1b-evidence.py pcap "$STAGE1B_EVIDENCE_DIR"
+
+      - name: Собрать и проверить первичные доказательства
+        id: evidence_collect
+        if: always() && steps.evidence_prepare.outcome == 'success'
+        env:
+          JVM_STEP: ${{ steps.evidence_jvm.outcome }}
+          PCAP_STEP: ${{ steps.evidence_pcap.outcome }}
+        run: |
+          status=0
+          python3 -B .github/scripts/stage1b-evidence.py finalize "$STAGE1B_EVIDENCE_DIR" \
+            --jvm-step "${JVM_STEP:-not_started}" --pcap-step "${PCAP_STEP:-not_started}" --avd-api 34 || status=$?
+          if test -d "$STAGE1B_EVIDENCE_DIR/publish"; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+          exit "$status"
+
+      - name: Загрузить JVM XML, синтетический PCAP и метаданные
+        if: always() && steps.evidence_collect.outputs.ready == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: linux-stage1b-evidence-${{ github.run_id }}.${{ github.run_attempt }}-${{ github.sha }}
+          path: ${{ env.STAGE1B_EVIDENCE_DIR }}/publish/
+          if-no-files-found: error
+          include-hidden-files: false
+
+      - name: Запустить lint и сборку APK
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon --no-configuration-cache testDebugUnitTest :engine:test
           ./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease
-
-      - name: Проверить влияние операций над своим сокетом на сегменты (Linux-хост, loopback)
-        run: sudo python3 scripts/kernel-ops-pcap.py
 
       - name: Проверить DEX самостоятельных компонентов AndroidTest APK
         run: |
@@ -110,16 +157,25 @@ jobs:
           name: android-test-results-${{ github.run_number }}.${{ github.run_attempt }}
           path: |
             ${{ runner.temp }}/tun-ci/results.json
+            ${{ runner.temp }}/tun-ci/release.txt
             ${{ runner.temp }}/tun-ci/consent.log
             ${{ runner.temp }}/tun-ci/saf-fixture/
             ${{ runner.temp }}/tun-ci/process-recovery/
+            ${{ runner.temp }}/tun-ci/application-scope/
             app/build/outputs/androidTest-results/connected/**/TEST-*.xml
           if-no-files-found: error
 
       - name: Проверить длительные TCP-соединения, конкуренцию Stop и ресурсы TUN
+        if: always() && !cancelled() && steps.device_tests.outputs.original_complete == 'true'
         id: extended_transport_tests
         timeout-minutes: 16
-        run: bash .github/scripts/test-diagnostics-on-emulator.sh --extended
+        run: |
+          if ! release_status=$(grep '^cleanup_status' "$RUNNER_TEMP/tun-ci/release.txt") ||
+             [[ "$release_status" != 'cleanup_status 0' ]]; then
+            echo '::error::Освобождение базового стенда не подтверждено.'
+            exit 1
+          fi
+          bash .github/scripts/test-diagnostics-on-emulator.sh --extended
 
       - name: Сохранить отчёт расширенного тестирования транспорта
         if: always() && (steps.extended_transport_tests.outcome == 'success' || steps.extended_transport_tests.outcome == 'failure' || steps.extended_transport_tests.outcome == 'cancelled')

@@ -1,0 +1,16 @@
+{
+  "revision": "5dade2059229844d9f08040c8b39846005af635b",
+  "archiveSha256": "ebee526d69a7918dcd7bff4102cfef836367c34c4d5c5cb65b64e5d8af7dc740",
+  "exportedMemberBytes": {
+    "relay-load-android.instrumentation.txt": {
+      "member": "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources-android.log",
+      "sha256": "899b09d03cf62405bb6a09faeb6b18f78473e9e9b34804284609efb0a5fc2c36",
+      "size": 16450
+    },
+    "relay-load-fixture.instrumentation.txt": {
+      "member": "fixture.log",
+      "sha256": "5bbb15e3eaad66864fff47f3798f344278c5b25a85ad87d23e14bee457a7e540",
+      "size": 8749
+    }
+  }
+}

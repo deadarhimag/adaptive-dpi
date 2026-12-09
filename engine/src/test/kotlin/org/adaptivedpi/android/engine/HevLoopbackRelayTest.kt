@@ -296,9 +296,10 @@ class HevLoopbackRelayTest {
     @Test
     fun tcpHandshakeTransfersPayloadAndClosesBothDirections() {
         val payload = byteArrayOf(23, -14, 92)
+        val reads = ConcurrentLinkedQueue<Pair<Int, Int>>()
         ServerSocket(0, 1, ip).use { listener ->
             listener.soTimeout = 3_000
-            relay { relay, _ ->
+            relay(onTcpFirstRead = { port, bytes -> reads.add(port to bytes) }) { relay, _ ->
                 client(relay).use { client ->
                     val input = DataInputStream(client.getInputStream())
                     val output = DataOutputStream(client.getOutputStream())
@@ -318,6 +319,9 @@ class HevLoopbackRelayTest {
                     }
                 }
             }
+            val (port, firstBytes) = reads.single()
+            assertEquals(listener.localPort, port)
+            assertTrue(firstBytes in 1..payload.size)
         }
     }
 
@@ -487,19 +491,30 @@ class HevLoopbackRelayTest {
 
     @Test
     fun oversizedFrameIsRejectedBeforeOpeningADatagramSocket() {
-        relay { relay, transport ->
+        val failures = ConcurrentLinkedQueue<TransportFailure>()
+        relay(failures = TransportFailureReporter(sink = failures::add)) { relay, transport ->
             client(relay).use { socket ->
                 val input = DataInputStream(socket.getInputStream())
                 val output = DataOutputStream(socket.getOutputStream())
                 assertEquals(0, authenticate(relay.configSecret, input, output))
                 command(output, 5, 0)
                 assertEquals(0, reply(input))
+                // Длины достаточно для отказа. Следующая запись могла прийти уже после закрытия релеем.
                 output.writeShort(65_535)
-                output.writeByte(10)
                 assertEquals(-1, input.read())
             }
-            assertEquals(0, transport.statistics().activeUdp)
-            assertEquals(0L, transport.statistics().sentDatagrams)
+            val failure = failures.single()
+            assertEquals(TransportCode.RELAY_PROTOCOL, failure.code)
+            assertEquals(TransportCategory.RELAY_PROTOCOL, failure.category)
+            assertEquals(
+                TransportSite(TransportSubsystem.HEV, TransportOperation.READ, TransportProtocol.UDP, TransportDirection.OUTBOUND),
+                failure.site,
+            )
+            val statistics = transport.statistics()
+            assertEquals(0, statistics.activeUdp)
+            assertEquals(0L, statistics.openedUdp)
+            assertEquals(0L, statistics.sentDatagrams)
+            assertEquals(0L, statistics.failedOperations)
         }
     }
 
@@ -528,12 +543,16 @@ class HevLoopbackRelayTest {
     fun saturatedRelayAuthenticatesQueuedConnectionAndWaitsForSlotBeforeCommand() {
         val failures = ConcurrentLinkedQueue<TransportFailure>()
         ServerSocket(0, 2, ip).use { target ->
-            relay(maxSessions = 1, failures = TransportFailureReporter(sink = failures::add)) { relay, _ ->
+            relay(maxSessions = 1, failures = TransportFailureReporter(sink = failures::add)) { relay, transport ->
                 client(relay).use { first ->
                     val firstInput = DataInputStream(first.getInputStream())
                     val firstOutput = DataOutputStream(first.getOutputStream())
-                    // Первый клиент после аутентификации держит единственный слот.
                     assertEquals(0, authenticate(relay.configSecret, firstInput, firstOutput))
+                    // Ответ аутентификации может прийти до захвата слота.
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                    val held = emptySet<SocketAddress>() to 0
+                    while (relay.preAuthState() != held && System.nanoTime() < deadline) Thread.sleep(1)
+                    assertEquals(held, relay.preAuthState())
                     client(relay).use { second ->
                         val input = DataInputStream(second.getInputStream())
                         val output = DataOutputStream(second.getOutputStream())
@@ -542,6 +561,7 @@ class HevLoopbackRelayTest {
                         command(output, 1, target.localPort)
                         second.soTimeout = 150
                         assertThrows(SocketTimeoutException::class.java) { reply(input) }
+                        assertEquals(0L, transport.statistics().openedTcp)
                         first.close()
                         second.soTimeout = 3_000
                         assertEquals(0, reply(input))
@@ -1189,6 +1209,7 @@ class HevLoopbackRelayTest {
         startAccepting: (ServerSocket, Thread) -> Unit = { _, thread -> thread.start() },
         onPreAuthRegistered: ((SocketAddress) -> Unit)? = null,
         closeSocket: (Closeable) -> Unit = Closeable::close,
+        onTcpFirstRead: ((Int, Int) -> Unit)? = null,
         test: (HevLoopbackRelay, OutboundTransport) -> Unit,
     ) {
         val transport = OutboundTransport(readTimeoutMillis = readTimeoutMillis, failures = failures).apply { updateNetwork(policy) }
@@ -1196,6 +1217,7 @@ class HevLoopbackRelayTest {
             transport, destination, maxSessions, failures, startAccepting,
             tcpIdleTimeoutMillis, flows = flows, udpIdleTimeoutMillis = udpIdleTimeoutMillis,
             onPreAuthRegistered = onPreAuthRegistered, closeRelaySocket = closeSocket,
+            onTcpFirstRead = onTcpFirstRead,
         ) {
             error("Неожиданная остановка релея")
         }

@@ -11,6 +11,7 @@ import android.net.NetworkCapabilities;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.ResultReceiver;
+import android.os.SystemClock;
 import android.util.Base64;
 
 import java.io.ByteArrayInputStream;
@@ -51,7 +52,15 @@ public final class AppTransportProbe extends BroadcastReceiver {
                 if (intent.hasExtra("target")) {
                     InetAddress ip = InetAddresses.parseNumericAddress(intent.getStringExtra("target"));
                     require(ip instanceof Inet4Address && ip.isSiteLocalAddress(), "Недопустимый адрес стенда");
-                    exchange(ip, intent.getStringExtra("certificate"), result);
+                    if (intent.hasExtra("tracePort")) {
+                        traceTcp(ip, intent.getIntExtra("tracePort", -1), result);
+                    } else {
+                        if (intent.getBooleanExtra("scopeProbe", false)) {
+                            scopeExchange(ip, intent.getStringExtra("certificate"), false, result);
+                        } else {
+                            exchange(ip, intent.getStringExtra("certificate"), result);
+                        }
+                    }
                 }
                 receiver.send(0, result);
             } catch (Exception error) {
@@ -81,11 +90,45 @@ public final class AppTransportProbe extends BroadcastReceiver {
         result.putBoolean("ipv4Dns", !link.getDnsServers().isEmpty() && link.getDnsServers().stream().allMatch(a -> a instanceof Inet4Address));
     }
 
-    private static void exchange(InetAddress ip, String certificate, Bundle result) throws Exception {
+    static void traceTcp(InetAddress ip, int port, Bundle result) throws Exception {
+        require(ip instanceof Inet4Address && ip.isSiteLocalAddress(), "Недопустимый IPv4-адрес стенда");
+        require(port == 39060 || port == 39061, "Недопустимый порт тестового потока");
+        try (Socket socket = new Socket(Proxy.NO_PROXY)) {
+            socket.setSoTimeout(TIMEOUT);
+            socket.setTcpNoDelay(true);
+            socket.connect(new InetSocketAddress(ip, port), TIMEOUT);
+            DataInputStream input = new DataInputStream(socket.getInputStream());
+            byte[] frame = new byte[128];
+            byte[] received = new byte[frame.length];
+            for (int step = 0; step < 16; step++) {
+                Arrays.fill(frame, (byte) (port + step));
+                socket.getOutputStream().write(frame);
+                input.readFully(received);
+                require(Arrays.equals(frame, received), "Неверные данные независимого тестового потока");
+                if (step == 0) result.putLong("firstPayloadNs", SystemClock.elapsedRealtimeNanos());
+                if (step == 15) result.putLong("lastPayloadNs", SystemClock.elapsedRealtimeNanos());
+                Thread.sleep(25);
+            }
+            socket.shutdownOutput();
+            require(input.read() == -1, "Ожидается EOF тестового потока");
+        }
+        result.putInt("traceBytes", 16 * 128);
+        result.putInt("tracePort", port);
+    }
+
+    static void exchange(InetAddress ip, String certificate, Bundle result) throws Exception {
+        exchange(ip, certificate, 39052, result);
+    }
+
+    static void scopeExchange(InetAddress ip, String certificate, boolean excluded, Bundle result) throws Exception {
+        exchange(ip, certificate, excluded ? 39191 : 39188, result);
+    }
+
+    private static void exchange(InetAddress ip, String certificate, int echoPort, Bundle result) throws Exception {
         byte[] tcp = {7, 6, 5, 4, 3};
         try (Socket socket = new Socket(Proxy.NO_PROXY)) {
             socket.setSoTimeout(TIMEOUT);
-            socket.connect(new InetSocketAddress(ip, 39052), TIMEOUT);
+            socket.connect(new InetSocketAddress(ip, echoPort), TIMEOUT);
             socket.getOutputStream().write(tcp);
             byte[] reply = new byte[tcp.length];
             new DataInputStream(socket.getInputStream()).readFully(reply);
@@ -93,12 +136,12 @@ public final class AppTransportProbe extends BroadcastReceiver {
         }
         result.putBoolean("tcp", true);
         byte[] udp = {3, 4, 5, 6, 7};
-        require(Arrays.equals(udp, datagram(ip, 39052, udp)), "Неверный UDP-ответ");
+        require(Arrays.equals(udp, datagram(ip, echoPort, udp)), "Неверный UDP-ответ");
         result.putBoolean("udp", true);
 
         byte[] large = new byte[1400];
         for (int i = 0; i < large.length; i++) large[i] = (byte) i;
-        require(Arrays.equals(large, datagram(ip, 39052, "adaptive-udp-large".getBytes(StandardCharsets.US_ASCII))),
+        require(Arrays.equals(large, datagram(ip, echoPort, "adaptive-udp-large".getBytes(StandardCharsets.US_ASCII))),
                 "Неверный фрагментированный UDP-ответ");
         result.putBoolean("udpLarge", true);
 
@@ -110,10 +153,10 @@ public final class AppTransportProbe extends BroadcastReceiver {
         dns[7] = 1;
         byte[] answer = {(byte) 0xc0, 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, (byte) 192, 0, 2, 45};
         System.arraycopy(answer, 0, dns, query.length, answer.length);
-        require(Arrays.equals(dns, datagram(ip, 39053, query)), "Неверный DNS A-ответ");
+        require(Arrays.equals(dns, datagram(ip, echoPort + 1, query)), "Неверный DNS A-ответ");
         result.putBoolean("dns", true);
 
-        https(ip, certificate);
+        https(ip, certificate, echoPort + 2);
         result.putBoolean("https", true);
     }
 
@@ -128,7 +171,7 @@ public final class AppTransportProbe extends BroadcastReceiver {
         }
     }
 
-    private static void https(InetAddress ip, String encodedCertificate) throws Exception {
+    private static void https(InetAddress ip, String encodedCertificate, int port) throws Exception {
         Certificate cert = CertificateFactory.getInstance("X.509").generateCertificate(
                 new ByteArrayInputStream(Base64.decode(encodedCertificate, Base64.DEFAULT)));
         KeyStore trust = KeyStore.getInstance(KeyStore.getDefaultType());
@@ -138,7 +181,7 @@ public final class AppTransportProbe extends BroadcastReceiver {
         manager.init(trust);
         SSLContext tls = SSLContext.getInstance("TLS");
         tls.init(null, manager.getTrustManagers(), null);
-        URL url = new URL("https", ip.getHostAddress(), 39054, "/probe");
+        URL url = new URL("https", ip.getHostAddress(), port, "/probe");
         HttpsURLConnection client = (HttpsURLConnection) url.openConnection(Proxy.NO_PROXY);
         try {
             client.setSSLSocketFactory(tls.getSocketFactory());

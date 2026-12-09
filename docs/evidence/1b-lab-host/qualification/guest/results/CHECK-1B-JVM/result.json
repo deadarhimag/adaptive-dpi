@@ -1,0 +1,81 @@
+{
+  "id": "CHECK-1B-JVM",
+  "selected": true,
+  "status": "passed",
+  "reason": null,
+  "applicable": true,
+  "execution": {
+    "status": "passed",
+    "exitCode": 0,
+    "problem": null,
+    "gradleExitCode": 0
+  },
+  "collection": {
+    "status": "complete",
+    "exitCode": 0,
+    "problem": null,
+    "command": [
+      "[REDACTED]/quic/venv/bin/python3",
+      "-B",
+      "scripts/test_runner.py",
+      "--jvm-collect",
+      "[REDACTED]/results/CHECK-1B-JVM",
+      "--local-snapshot-context",
+      "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"attempt\": \"1\"}"
+    ]
+  },
+  "command": [
+    "[REDACTED]/quic/venv/bin/python3",
+    "-B",
+    "scripts/test_runner.py",
+    "--jvm-worker",
+    "[REDACTED]/results/CHECK-1B-JVM",
+    "--local-snapshot-context",
+    "{\"runId\": \"37565251429548345747498167066033285033\", \"commit\": \"7d162d4e5b099b71cd570814910c91dec47c3a51\", \"tree\": \"4693ccfed06006415ee47e151bf16c2c62c9d5a3\", \"sourceArchiveSha256\": \"f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79\", \"sourceManifestSha256\": \"baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716\", \"attempt\": \"1\"}"
+  ],
+  "startedAt": "2026-12-07T18:23:13.123357+00:00",
+  "exitCode": 0,
+  "log": "CHECK-1B-JVM/process.log",
+  "origin": {
+    "runId": "37565251429548345747498167066033285033",
+    "commit": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "sourceArchiveSha256": "f6867a598fb2f429f2a778c51ccf4ad5ba4cf00096cb1f555d5c96b089e7db79",
+    "sourceManifestSha256": "baa5b17a1e4ebfde87c977e7a56ef118faa878d7de7d1d9a595292f077a4e716"
+  },
+  "evidence": {
+    "success": true,
+    "complete": true,
+    "validation": "primary/jvm/validation.json",
+    "gradleExitCode": 0,
+    "modules": {
+      "engine": {
+        "execution": "passed",
+        "results": "complete",
+        "counts": {
+          "passed": 79,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "missing": 0,
+          "duplicate": 0,
+          "unexpected": 0
+        }
+      },
+      "vpn": {
+        "execution": "passed",
+        "results": "complete",
+        "counts": {
+          "passed": 117,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0,
+          "missing": 0,
+          "duplicate": 0,
+          "unexpected": 0
+        }
+      }
+    }
+  },
+  "finishedAt": "2026-12-07T18:26:17.433918+00:00"
+}

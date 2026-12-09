@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.VpnAvailabilityTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:25.749Z" hostname="[LOCAL_HOST]" time="0.001">
+  <properties/>
+  <testcase name="aKnownRestrictionTakesPriorityOverAnObservedVpn" classname="org.adaptivedpi.android.vpn.VpnAvailabilityTest" time="0.001"/>
+  <testcase name="missingNetworkInformationDoesNotProveAnotherVpnOrARestriction" classname="org.adaptivedpi.android.vpn.VpnAvailabilityTest" time="0.0"/>
+  <testcase name="ownSessionOrItsTeardownNeverLooksLikeAnotherVpn" classname="org.adaptivedpi.android.vpn.VpnAvailabilityTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

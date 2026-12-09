@@ -1,0 +1,28 @@
+test_gradle_timeout_is_recorded_and_retry_requires_exact_success (test_test_runner.RunnerTest.test_gradle_timeout_is_recorded_and_retry_requires_exact_success) ... 
+  test_gradle_timeout_is_recorded_and_retry_requires_exact_success (test_test_runner.RunnerTest.test_gradle_timeout_is_recorded_and_retry_requires_exact_success) (group='remaining') ... FAIL
+  test_gradle_timeout_is_recorded_and_retry_requires_exact_success (test_test_runner.RunnerTest.test_gradle_timeout_is_recorded_and_retry_requires_exact_success) (group='unconfirmed') ... FAIL
+
+======================================================================
+FAIL: test_gradle_timeout_is_recorded_and_retry_requires_exact_success (test_test_runner.RunnerTest.test_gradle_timeout_is_recorded_and_retry_requires_exact_success) (group='remaining')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "scripts/tests/test_test_runner.py", line 585, in test_gradle_timeout_is_recorded_and_retry_requires_exact_success
+    self.assertFalse(outcome["ready"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false
+
+======================================================================
+FAIL: test_gradle_timeout_is_recorded_and_retry_requires_exact_success (test_test_runner.RunnerTest.test_gradle_timeout_is_recorded_and_retry_requires_exact_success) (group='unconfirmed')
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "scripts/tests/test_test_runner.py", line 585, in test_gradle_timeout_is_recorded_and_retry_requires_exact_success
+    self.assertFalse(outcome["ready"])
+    ~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^
+AssertionError: True is not false
+
+----------------------------------------------------------------------
+Ran 1 test in 0.008s
+
+FAILED (failures=2)
+MUTATION: bypass wrapper exit cleanup guard in memory
+CONTROL PASS: remaining and unconfirmed groups both rejected mutant

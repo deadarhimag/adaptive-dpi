@@ -1,0 +1,132 @@
+12-01 09:01:02.035 QwenTriage: aed2d5fc942948839aae9e31eb704f8e:begin
+12-01 09:01:02.677 TestRunner: run started: 1 tests
+12-01 09:01:02.679 TestRunner: started: repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest)
+12-01 09:01:03.778 AdaptiveHev: config: 0
+12-01 09:01:03.778 AdaptiveHev: task-system: 0
+12-01 09:01:03.779 AdaptiveHev: tun-init: 0
+12-01 09:01:04.294 AdaptiveHev: loop-exit: 0
+12-01 09:01:04.335 ExtendedTunTest: UDP RECEIVE outcome: UdpReceiveFailure(category=CANCELLED, code=FLOW_CANCELLED, errno=null, transportState=Stopping, controllerState=Stopping)
+12-01 09:01:04.335 ExtendedTunTest: UDP: Stop завершил активное ожидание ответа, соединения освобождены
+12-01 09:01:04.335 ExtendedTunTest: RESOURCE session=warmup-1 status=started
+12-01 09:01:04.374 AdaptiveHev: config: 0
+12-01 09:01:04.374 AdaptiveHev: task-system: 0
+12-01 09:01:04.374 AdaptiveHev: tun-init: 0
+12-01 09:01:04.391 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=1 phase=connect result=start received=0
+12-01 09:01:04.392 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=3 phase=connect result=start received=0
+12-01 09:01:04.394 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=3 phase=connect result=ok received=0
+12-01 09:01:04.394 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=3 phase=write result=ok received=0
+12-01 09:01:04.406 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=2 phase=connect result=start received=0
+12-01 09:01:04.406 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=0 phase=connect result=start received=0
+12-01 09:01:04.406 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=1 phase=connect result=ok received=0
+12-01 09:01:04.407 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=1 phase=write result=ok received=0
+12-01 09:01:04.408 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=0 phase=connect result=ok received=0
+12-01 09:01:04.409 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=0 phase=write result=ok received=0
+12-01 09:01:04.409 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=2 phase=connect result=ok received=0
+12-01 09:01:04.412 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=2 phase=write result=ok received=0
+12-01 09:01:05.019 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=0 phase=read result=ok received=5
+12-01 09:01:05.019 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=2 phase=read result=ok received=5
+12-01 09:01:05.019 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=1 phase=read result=ok received=5
+12-01 09:01:05.019 TunTransportTest: TCP_TRACE session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=3 phase=read result=ok received=5
+12-01 09:01:06.399 ExtendedTunTest: RESOURCE session=warmup-1 id=1e6695b9-0e98-44b9-a3ac-726164e57a33 status=stopping
+12-01 09:01:06.407 AdaptiveHev: loop-exit: 0
+12-01 09:01:06.446 ExtendedTunTest: RESOURCE session=warmup-1 id=1e6695b9-0e98-44b9-a3ac-726164e57a33 status=passed observations=Resources(total=105, sockets=11, tun=0, transportThreads=0)
+12-01 09:01:06.446 ExtendedTunTest: RESOURCE session=warmup-2 status=started
+12-01 09:01:06.489 AdaptiveHev: config: 0
+12-01 09:01:06.489 AdaptiveHev: task-system: 0
+12-01 09:01:06.490 AdaptiveHev: tun-init: 0
+12-01 09:01:06.497 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=4 phase=connect result=start received=0
+12-01 09:01:06.498 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=5 phase=connect result=start received=0
+12-01 09:01:06.498 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=6 phase=connect result=start received=0
+12-01 09:01:06.499 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=7 phase=connect result=start received=0
+12-01 09:01:06.500 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=5 phase=connect result=ok received=0
+12-01 09:01:06.500 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=5 phase=write result=ok received=0
+12-01 09:01:06.502 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=4 phase=connect result=ok received=0
+12-01 09:01:06.502 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=4 phase=write result=ok received=0
+12-01 09:01:06.504 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=7 phase=connect result=ok received=0
+12-01 09:01:06.504 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=6 phase=connect result=ok received=0
+12-01 09:01:06.504 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=7 phase=write result=ok received=0
+12-01 09:01:06.504 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=6 phase=write result=ok received=0
+12-01 09:01:07.033 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=6 phase=read result=ok received=5
+12-01 09:01:07.034 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=7 phase=read result=ok received=5
+12-01 09:01:07.034 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=4 phase=read result=ok received=5
+12-01 09:01:07.037 TunTransportTest: TCP_TRACE session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=5 phase=read result=ok received=5
+12-01 09:01:08.506 ExtendedTunTest: RESOURCE session=warmup-2 id=53b970da-7e03-4156-a3e7-05218a96f294 status=stopping
+12-01 09:01:08.513 AdaptiveHev: loop-exit: 0
+12-01 09:01:08.559 ExtendedTunTest: RESOURCE session=warmup-2 id=53b970da-7e03-4156-a3e7-05218a96f294 status=passed observations=Resources(total=105, sockets=11, tun=0, transportThreads=0)
+12-01 09:01:08.562 ExtendedTunTest: RESOURCE baseline Resources(total=105, sockets=11, tun=0, transportThreads=0)
+12-01 09:01:08.563 ExtendedTunTest: RESOURCE session=load-1 status=started
+12-01 09:01:08.593 AdaptiveHev: config: 0
+12-01 09:01:08.593 AdaptiveHev: task-system: 0
+12-01 09:01:08.593 AdaptiveHev: tun-init: 0
+12-01 09:01:08.601 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=8 phase=connect result=start received=0
+12-01 09:01:08.602 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=11 phase=connect result=start received=0
+12-01 09:01:08.602 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=17 phase=connect result=start received=0
+12-01 09:01:08.603 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=14 phase=connect result=start received=0
+12-01 09:01:09.055 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=17 phase=connect result=ok received=0
+12-01 09:01:09.055 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=11 phase=connect result=ok received=0
+12-01 09:01:09.055 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=8 phase=connect result=ok received=0
+12-01 09:01:09.055 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=11 phase=write result=ok received=0
+12-01 09:01:09.055 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=8 phase=write result=ok received=0
+12-01 09:01:09.055 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=8 phase=read result=SocketException received=0
+12-01 09:01:09.056 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=14 phase=connect result=ok received=0
+12-01 09:01:09.056 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=11 phase=read result=SocketException received=0
+12-01 09:01:09.056 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=14 phase=write result=ConnectionResetException received=0
+12-01 09:01:09.056 ExtendedTunTest: RESOURCE session=load-1 id=be217ff9-6ceb-4726-a10b-ec1a84d863e3 firstWorkerFailure=0 type=SocketException
+12-01 09:01:09.056 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=17 phase=write result=ok received=0
+12-01 09:01:09.056 ExtendedTunTest: RESOURCE session=load-1 id=be217ff9-6ceb-4726-a10b-ec1a84d863e3 status=stopping
+12-01 09:01:09.058 AdaptiveHev: loop-exit: 0
+12-01 09:01:09.059 TunTransportTest: TCP_TRACE session=be217ff9-6ceb-4726-a10b-ec1a84d863e3 attempt=17 phase=read result=SocketException received=0
+12-01 09:01:09.097 ExtendedTunTest: RESOURCE session=load-1 id=be217ff9-6ceb-4726-a10b-ec1a84d863e3 status=failed observations=Resources(total=106, sockets=11, tun=0, transportThreads=0)
+12-01 09:01:09.420 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=0 phase=first-read bytes=5
+12-01 09:01:09.420 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=3 phase=first-read bytes=5
+12-01 09:01:09.420 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=2 phase=first-read bytes=5
+12-01 09:01:09.420 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=1 phase=first-read bytes=5
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=3 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=104 category=null code=null errno=null operation=null
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=0 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=90 category=null code=null errno=null operation=null
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=1 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=90 category=null code=null errno=null operation=null
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=1e6695b9-0e98-44b9-a3ac-726164e57a33 attempt=2 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=90 category=null code=null errno=null operation=null
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=6 phase=first-read bytes=5
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=7 phase=first-read bytes=5
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=5 phase=first-read bytes=5
+12-01 09:01:09.421 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=4 phase=first-read bytes=5
+12-01 09:01:09.422 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=7 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=17 category=null code=null errno=null operation=null
+12-01 09:01:09.422 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=6 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=20 category=null code=null errno=null operation=null
+12-01 09:01:09.422 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=4 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=19 category=null code=null errno=null operation=null
+12-01 09:01:09.422 ExtendedTunTest: TCP_RELAY session=53b970da-7e03-4156-a3e7-05218a96f294 attempt=5 phase=outcome stage=FIRST_CHUNK sent=5 read=5 connectMs=21 category=null code=null errno=null operation=null
+12-01 09:01:09.440 TestRunner: failed: repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest)
+12-01 09:01:09.442 TestRunner: ----- begin exception -----
+12-01 09:01:09.442 TestRunner: java.util.concurrent.ExecutionException: java.net.SocketException: Connection reset
+12-01 09:01:09.442 TestRunner: 	at java.util.concurrent.FutureTask.report(FutureTask.java:122)
+12-01 09:01:09.442 TestRunner: 	at java.util.concurrent.FutureTask.get(FutureTask.java:205)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:334)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources$lambda$0(ExtendedTunTransportInstrumentedTest.kt:232)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$f3IFBCeclM8whH40n85-pM8UFT0(Unknown Source:0)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda12.invoke(D8$$SyntheticClass:0)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withActivity(ExtendedTunTransportInstrumentedTest.kt:446)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(ExtendedTunTransportInstrumentedTest.kt:221)
+12-01 09:01:09.442 TestRunner: 	at java.lang.reflect.Method.invoke(Native Method)
+12-01 09:01:09.442 TestRunner: 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+12-01 09:01:09.442 TestRunner: 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+12-01 09:01:09.442 TestRunner: 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+12-01 09:01:09.442 TestRunner: 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+12-01 09:01:09.442 TestRunner: 	at org.junit.internal.runners.statements.FailOnTimeout$CallableStatement.call(FailOnTimeout.java:299)
+12-01 09:01:09.442 TestRunner: 	at org.junit.internal.runners.statements.FailOnTimeout$CallableStatement.call(FailOnTimeout.java:293)
+12-01 09:01:09.442 TestRunner: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-01 09:01:09.442 TestRunner: 	at java.lang.Thread.run(Thread.java:1012)
+12-01 09:01:09.442 TestRunner: Caused by: java.net.SocketException: Connection reset
+12-01 09:01:09.442 TestRunner: 	at java.net.SocketInputStream.read(SocketInputStream.java:191)
+12-01 09:01:09.442 TestRunner: 	at java.net.SocketInputStream.read(SocketInputStream.java:143)
+12-01 09:01:09.442 TestRunner: 	at java.io.DataInputStream.read(DataInputStream.java:152)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:290)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeAll$app_debugAndroidTest(TunTransportInstrumentedTest.kt:251)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.exerciseSession$lambda$0$0(ExtendedTunTransportInstrumentedTest.kt:323)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$2WuV4jXTg75YnjN3DiXGX0Y_Cfg(Unknown Source:0)
+12-01 09:01:09.442 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda17.call(D8$$SyntheticClass:0)
+12-01 09:01:09.442 TestRunner: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-01 09:01:09.442 TestRunner: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-01 09:01:09.442 TestRunner: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-01 09:01:09.442 TestRunner: 	... 1 more
+12-01 09:01:09.442 TestRunner: ----- end exception -----
+12-01 09:01:09.464 TestRunner: finished: repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest)
+12-01 09:01:09.479 TestRunner: run finished: 1 tests, 1 failed, 0 ignored
+12-01 09:01:09.818 QwenTriage: aed2d5fc942948839aae9e31eb704f8e:end

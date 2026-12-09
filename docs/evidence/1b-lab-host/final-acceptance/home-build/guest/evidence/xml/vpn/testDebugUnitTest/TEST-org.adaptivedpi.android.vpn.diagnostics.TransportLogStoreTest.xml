@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:32.944Z" hostname="[LOCAL_HOST]" time="0.629">
+  <properties/>
+  <testcase name="malformedOversizedAndIncompleteLinesAreIgnoredAndNewEventsSurvive" classname="org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest" time="0.003"/>
+  <testcase name="rotationRetainsNewestRecordsWithinFiveMebibytesAndRamBudget" classname="org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest" time="0.626"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

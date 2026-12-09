@@ -8,6 +8,7 @@ image='system-images;android-34;default;x86_64'
 mode="${1:-baseline}"
 case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
+  --scope) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci-scope" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
   *) echo "Неизвестный набор Android-тестов: $mode" >&2; exit 2 ;;
 esac
@@ -17,9 +18,9 @@ emulator_log="$log_dir/emulator.log"
 emulator_pid=
 fixture_pid=
 tls_dir=
+avd_dir=
 consent_in_progress=false
 blackhole_installed=false
-blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment adaptive-tun-connect-ci -j DROP)
 
 fail() {
   echo "::error::$*" >&2
@@ -113,8 +114,55 @@ capture_vpn_journal() {
   fi
 }
 
+# Jobspecs refer to children of this shell. A reused PID is never a signal target.
+owned_emulator() { exec "$emulator" "$@"; }
+owned_fixture() { exec python3 "$@"; }
+
+owned_live() {
+  grep -Fxq "$1" < <(jobs -pr; jobs -ps)
+}
+
+stop_owned() {
+  local name=$1 pid=$2 deadline=$((SECONDS + 12)) status=0
+  if owned_live "$pid"; then
+    if ! kill -TERM "%?$name" 2>/dev/null && owned_live "$pid"; then
+      printf '%s signal_failed\n' "$name"
+      return 1
+    fi
+    while owned_live "$pid"; do
+      if (( SECONDS >= deadline )); then
+        printf '%s timeout\n' "$name"
+        return 1
+      fi
+      sleep 0.1
+    done
+  fi
+  wait "$pid" || status=$?
+  printf '%s exited %s\n' "$name" "$status"
+  (( status != 127 ))
+}
+
+await_avd_absence() {
+  local deadline=$((SECONDS + 8)) devices
+  while (( SECONDS < deadline )); do
+    devices=$(timeout 2s "$adb" devices) || return 1
+    if ! grep -Eq "^$serial[[:space:]]" <<< "$devices"; then
+      return 0
+    fi
+    sleep 0.1
+  done
+  return 1
+}
+
+capture_blocked_syn() {
+  sudo -n iptables -w 5 -nvxL OUTPUT |
+    awk -v tag="$blackhole_tag" '$(NF-1) == tag { count++; packets = $1 }
+      END { if (count != 1) exit 2; print packets }'
+}
+
 cleanup() {
-  local status=$?
+  local status=$? released=0 rules avd_released=true
+  set +e
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
     if [[ -n "$emulator_pid" ]]; then
@@ -135,30 +183,67 @@ cleanup() {
       tail -n 100 "$log_dir/android.log" >&2 || true
     fi
   fi
-  if [[ -n "$emulator_pid" ]]; then
-    kill "$emulator_pid" 2>/dev/null || true
-    sed -i '/Sending adb public key/d; /androidboot\.qemu\.adb\.pubkey=/d' "$emulator_log" || true
-  fi
-  if [[ -n "$fixture_pid" ]]; then
-    kill "$fixture_pid" 2>/dev/null || true
-  fi
-  if $blackhole_installed; then
-    sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true
-    sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
-  fi
-  if [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
-    rmdir -- "$tls_dir"
-  fi
+  {
+    printf 'test_status %s\n' "$status"
+    if [[ -n "$fixture_pid" ]]; then
+      stop_owned owned_fixture "$fixture_pid" || released=1
+      if grep -qx ready "$fixture_log"; then
+        grep -Fx 'FIXTURE_RELEASE closed' "$fixture_log" || released=1
+      fi
+    fi
+    if [[ -n "$emulator_pid" ]]; then
+      if stop_owned owned_emulator "$emulator_pid" && await_avd_absence; then
+        echo 'avd absent'
+      else
+        echo 'avd release_unconfirmed'
+        avd_released=false
+        released=1
+      fi
+      sed -i '/Sending adb public key/d; /androidboot\.qemu\.adb\.pubkey=/d' "$emulator_log" || released=1
+    fi
+    if $blackhole_installed; then
+      if [[ ! -s "$log_dir/blocked-syn-count.txt" ]]; then
+        capture_blocked_syn > "$log_dir/blocked-syn-count.txt" || echo 'blocked_syn_count unavailable'
+      fi
+      sudo -n iptables -w 5 -D OUTPUT "${blackhole[@]}" || released=1
+      if rules=$(sudo -n iptables -w 5 -S OUTPUT) && ! grep -Fq -- "$blackhole_tag" <<< "$rules"; then
+        echo 'blocked_syn_rule absent'
+      else
+        echo 'blocked_syn_rule release_unconfirmed'
+        released=1
+      fi
+    fi
+    if [[ -n "$tls_dir" ]]; then
+      rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" || released=1
+      rmdir -- "$tls_dir" || released=1
+    fi
+    if [[ -n "$avd_dir" ]] && $avd_released; then
+      rm -rf -- "$avd_dir" || released=1
+    fi
+    printf 'cleanup_status %s\n' "$released"
+  } > "$log_dir/release.txt" 2>&1
+  if (( status != 0 )); then exit "$status"; fi
+  exit "$released"
 }
 trap cleanup EXIT
 
-"$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
 [[ -c /dev/kvm ]] || fail "На runner отсутствует /dev/kvm."
-sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить доступ к /dev/kvm."
+if [[ "${ADAPTIVE_REQUIRE_PREINSTALLED_SDK:-0}" == 1 ]]; then
+  [[ -x "$emulator" && -x "$adb" && -x "$sdk/avdmanager" &&
+     -r "$ANDROID_HOME/system-images/android-34/default/x86_64/package.xml" &&
+     -r /dev/kvm && -w /dev/kvm ]] || fail 'Требуются установленный API 34 и действующий доступ к KVM.'
+else
+  "$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
+  sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить доступ к /dev/kvm."
+fi
 "$emulator" -accel-check || fail "Эмулятору недоступно аппаратное ускорение KVM."
 
-ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
+devices=$(timeout 8s "$adb" devices) || fail 'Недоступна проверка занятости AVD.'
+if grep -Eq "^$serial[[:space:]]" <<< "$devices"; then
+  fail 'Тестовый serial уже занят, прежний AVD не принадлежит этому запуску.'
+fi
+avd_dir=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
+ANDROID_AVD_HOME="$avd_dir"
 export ANDROID_AVD_HOME
 avd_path="$ANDROID_AVD_HOME/$avd_name.avd"
 echo "Создание AVD $avd_name в $ANDROID_AVD_HOME"
@@ -178,7 +263,7 @@ if ! grep -Fxq "$avd_name" <<< "$avds"; then
   fail "Эмулятор не видит AVD $avd_name в $ANDROID_AVD_HOME."
 fi
 
-"$emulator" -avd "$avd_name" -port "$port" -no-window -no-audio \
+owned_emulator -avd "$avd_name" -port "$port" -no-window -no-audio \
   -no-boot-anim -no-snapshot -gpu swiftshader > "$emulator_log" 2>&1 &
 emulator_pid=$!
 echo "Ожидание Android на $serial"
@@ -233,7 +318,7 @@ run_saf_preflight() {
     "$directory/instrumentation.log" "$directory/TEST-SafFixture.xml" "$directory/results.json" ||
     fail 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
 }
-run_saf_preflight
+if [[ "$mode" != --scope ]]; then run_saf_preflight; fi
 "$adb" -s "$serial" shell pm grant org.adaptivedpi.android android.permission.POST_NOTIFICATIONS
 consent_in_progress=true
 timeout 60s "$adb" -s "$serial" shell am instrument -w -r \
@@ -272,8 +357,12 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
-if [[ "$mode" == --extended ]]; then fixture_args+=(--extended); fi
-python3 scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
+if [[ "$mode" == --extended ]]; then
+  fixture_args+=(--extended)
+else
+  fixture_args+=(--trace-tcp --scope-probes)
+fi
+owned_fixture scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
   --https-certificate "$tls_dir/cert.pem" --https-key "$tls_dir/key.pem" > "$fixture_log" 2>&1 &
 fixture_pid=$!
 for ((attempt=0; attempt<20; attempt++)); do
@@ -281,39 +370,80 @@ for ((attempt=0; attempt<20; attempt++)); do
   if ! kill -0 "$fixture_pid" 2>/dev/null; then break; fi
   sleep 1
 done
-if ! grep -qx ready "$fixture_log"; then
+if ! grep -qx ready "$fixture_log" || ! owned_live "$fixture_pid"; then
   cat "$fixture_log" >&2
   fail "Локальный стенд TCP/UDP/DNS не запустился."
 fi
 if [[ "$mode" == --extended ]]; then
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
-  sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
+  mapfile -t counter_ports < <(awk '/^COUNTER_PORT / {print $2}' "$fixture_log")
+  (( ${#counter_ports[@]} == 1 )) || fail 'Требуется единственная квитанция порта счётчика.'
+  counter_port="${counter_ports[0]}"
+  [[ "$counter_port" =~ ^[1-9][0-9]{0,4}$ ]] &&
+    (( counter_port <= 65535 && counter_port != 39056 )) || fail 'Недопустимый порт счётчика.'
+  blackhole_tag="adaptive-tun-connect-ci-${tls_dir##*.}"
+  blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment "$blackhole_tag" -j DROP)
+  sudo -n iptables -w 5 -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
+  extended_status=0
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
-    -e transportTarget 10.0.2.2 \
+    -e transportTarget 10.0.2.2 -e fixtureCounterPort "$counter_port" \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
-    | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
+    | tr -d '\r' | tee "$log_dir/extended-instrumentation.log" || extended_status=$?
+  syn_status=0
+  capture_blocked_syn > "$log_dir/blocked-syn-count.txt" || syn_status=$?
+  if (( extended_status != 0 )); then exit "$extended_status"; fi
   python3 .github/scripts/verify-extended-transport-results.py \
     "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json"
-  sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
-  grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
+  (( syn_status == 0 )) && grep -Exq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief ExtendedTunTest:I AdaptiveTun:I '*:S' \
     > "$log_dir/extended-android.log" || true
   check_app_anr
   exit 0
 fi
-test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter)
-ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
-  -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
-  -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
-  -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
-  -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
-  -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
-  2>&1 | tee "$log_dir/gradle-tests.log"
-python3 .github/scripts/verify-android-test-results.py app/build/outputs/androidTest-results/connected \
-  "$log_dir/consent.log" "$log_dir/results.json"
-timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
-check_app_anr
-bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
+if [[ "$mode" == baseline ]]; then
+  test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter)
+  ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
+    -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
+    -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
+    -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
+    -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
+    -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
+    2>&1 | tee "$log_dir/gradle-tests.log"
+  python3 .github/scripts/verify-android-test-results.py app/build/outputs/androidTest-results/connected \
+    "$log_dir/consent.log" "$log_dir/results.json"
+  timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
+  check_app_anr
+  bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
+  check_app_anr
+
+  # Маркер относится только к исходному набору этого AVD.
+  if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+    printf 'original_complete=true\n' >> "$GITHUB_OUTPUT"
+  fi
+fi
+
+# Отдельный набор на том же базовом AVD, после завершения проверки восстановления VPN.
+scope_dir="$log_dir/application-scope"
+mkdir -p "$scope_dir"
+scope_filter=$(python3 .github/scripts/verify-extended-transport-results.py --scope-filter)
+[[ -n "$fixture_certificate" ]] && kill -0 "$fixture_pid" || fail 'Стенд изоляции приложений недоступен.'
+scope_status=0
+timeout 260s "$adb" -s "$serial" shell am instrument -w -r \
+  -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget 10.0.2.2 \
+  -e transportCertificate "$fixture_certificate" -e requireTransportFixture true \
+  org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
+  | tr -d '\r' | tee "$scope_dir/instrumentation.log" || scope_status=$?
+uid_log_status=0
+timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AppTransportTest:I '*:S' > "$scope_dir/uid-attribution.log" ||
+  uid_log_status=$?
+# Preserve an empty or partial fixture trace on failure for portable diagnosis.
+awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log"
+if (( scope_status != 0 )); then exit "$scope_status"; fi
+(( uid_log_status == 0 )) || fail 'Первичная квитанция UID недоступна.'
+python3 .github/scripts/verify-extended-transport-results.py \
+  --application-scope-fixture "$scope_dir/fixture-trace.log" --application-scope-uid "$scope_dir/uid-attribution.log" \
+  "$scope_dir/instrumentation.log" \
+  "$scope_dir/TEST-ApplicationScope.xml" "$scope_dir/results.json"
 check_app_anr

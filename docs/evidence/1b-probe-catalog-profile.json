@@ -1,0 +1,86 @@
+{
+  "suffixRevision": "synthetic-suffix-1",
+  "suffixRuleSha256": "c7ca0579cefc160b23f31579a6ce124890dcd3e91fb39e513f79a052694654fc",
+  "profile": {
+    "runtime": "3.12.3",
+    "codec": "stdlib-idna",
+    "nfcUnicode": "15.0.0",
+    "nameprepUnicode": "3.2.0",
+    "normalization": "domain_research.normalize"
+  },
+  "cases": [
+    [
+      "B\u00dcCHER.example.",
+      "xn--bcher-kva.example"
+    ],
+    [
+      "bu\u0308cher.example",
+      "xn--bcher-kva.example"
+    ],
+    [
+      "fa\u00df.example",
+      null
+    ],
+    [
+      "xn--fa-hia.example",
+      null
+    ],
+    [
+      "shared.example",
+      null
+    ],
+    [
+      "a.shared.example",
+      "a.shared.example"
+    ],
+    [
+      "x.wild.example",
+      null
+    ],
+    [
+      "y.x.wild.example",
+      "y.x.wild.example"
+    ],
+    [
+      "permit.wild.example",
+      "permit.wild.example"
+    ],
+    [
+      "www.permit.wild.example",
+      "permit.wild.example"
+    ],
+    [
+      "example",
+      null
+    ],
+    [
+      "a..example",
+      null
+    ],
+    [
+      "elsewhere.invalid",
+      null
+    ]
+  ],
+  "budgetEvidence": {
+    "records": [
+      {
+        "generations": 1,
+        "serializedRuleBytes": 76714,
+        "hostTracedBytes": 979064
+      },
+      {
+        "generations": 2,
+        "serializedRuleBytes": 76714,
+        "hostTracedBytes": 1956640
+      },
+      {
+        "generations": 3,
+        "serializedRuleBytes": 76714,
+        "hostTracedBytes": 2934112
+      }
+    ],
+    "afterTwoReadersReleaseBytes": 1202040,
+    "rulesPerGeneration": 2048
+  }
+}

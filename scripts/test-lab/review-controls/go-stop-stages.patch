@@ -1,0 +1,81 @@
+--- a/main.go
++++ b/main.go
+@@ -61,10 +61,18 @@
+ 
+ 	engine.Insert(key)
+ 
++	fmt.Fprintln(os.Stderr, "stage=start.begin")
+ 	engine.StartOrFatal()
+-	defer engine.StopOrFatal()
++	fmt.Fprintln(os.Stderr, "stage=start.end")
++	defer func() {
++		fmt.Fprintln(os.Stderr, "stage=stop.begin")
++		engine.StopOrFatal()
++		fmt.Fprintln(os.Stderr, "stage=stop.end")
++	}()
+ 
+ 	sigCh := make(chan os.Signal, 1)
+ 	signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+-	<-sigCh
++	fmt.Fprintln(os.Stderr, "stage=signal.registered")
++	sig := <-sigCh
++	fmt.Fprintln(os.Stderr, "stage=signal.received", sig)
+ }
+--- a/engine/engine.go
++++ b/engine/engine.go
+@@ -2,7 +2,9 @@
+ 
+ import (
+ 	"errors"
++	"fmt"
+ 	"net"
++	"os"
+ 	"os/exec"
+ 	"sync"
+ 	"time"
+@@ -89,11 +91,17 @@
+ func Stop() error {
+ 	_engineMu.Lock()
+ 	if _defaultDevice != nil {
++		fmt.Fprintln(os.Stderr, "stage=device.close.begin")
+ 		_defaultDevice.Close()
++		fmt.Fprintln(os.Stderr, "stage=device.close.end")
+ 	}
+ 	if _defaultStack != nil {
++		fmt.Fprintln(os.Stderr, "stage=stack.close.begin")
+ 		_defaultStack.Close()
++		fmt.Fprintln(os.Stderr, "stage=stack.close.end")
++		fmt.Fprintln(os.Stderr, "stage=stack.wait.begin")
+ 		_defaultStack.Wait()
++		fmt.Fprintln(os.Stderr, "stage=stack.wait.end")
+ 	}
+ 	_engineMu.Unlock()
+ 	return nil
+--- a/core/device/fdbased/fd_unix.go
++++ b/core/device/fdbased/fd_unix.go
+@@ -45,7 +45,12 @@
+ 
+ func (f *FD) Close() {
+ 	if !f.closed {
+-		defer f.LinkEndpoint.Close()
++		defer func() {
++			fmt.Fprintln(os.Stderr, "stage=link.close.begin")
++			f.LinkEndpoint.Close()
++			fmt.Fprintln(os.Stderr, "stage=link.close.end")
++		}()
++		fmt.Fprintln(os.Stderr, "stage=fd.close.begin", f.fd)
+ 		// On darwin/bsd the iobased endpoint wraps the fd in an *os.File
+ 		// and parks a goroutine in os.File.Read (runtime netpoller).
+ 		// Closing via os.File.Close() triggers runtime_pollUnblock and
+@@ -55,8 +60,10 @@
+ 		if f.file != nil {
+ 			_ = f.file.Close()
+ 		} else {
+-			_ = unix.Close(f.fd)
++			err := unix.Close(f.fd)
++			fmt.Fprintln(os.Stderr, "stage=fd.close.syscall", err)
+ 		}
++		fmt.Fprintln(os.Stderr, "stage=fd.close.end", f.fd)
+ 		f.closed = true
+ 	}
+ }

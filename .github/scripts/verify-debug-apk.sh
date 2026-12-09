@@ -108,7 +108,7 @@ if [[ -n "$expected" && "$fingerprint" != "$expected" ]]; then
 fi
 for file in "$apk" "$test_apk"; do
   if [[ "$(python3 scripts/apk-certificate.py "$file")" != "$fingerprint" ]]; then
-    echo "Подпись APK не удалось прочитать средством проверки для DEVICE-ANDROID-A." >&2
+    echo "Подпись APK не удалось прочитать средством проверки для эталонного Android." >&2
     exit 1
   fi
 done
