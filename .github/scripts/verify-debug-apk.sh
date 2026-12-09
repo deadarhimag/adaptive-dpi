@@ -169,7 +169,16 @@ def apk_info(name, badging):
 
 app = apk_info("app-debug.apk", app_info)
 test = apk_info("app-debug-androidTest.apk", test_info)
-expected_code = 25 if build == "local" else max(25, 1 + int(build.split(".")[0]))
+if build == "local":
+    expected_code = 25
+else:
+    ci_build = re.fullmatch(r"([1-9][0-9]{0,9})\.[1-9][0-9]*", build)
+    if ci_build is None:
+        sys.exit("Некорректный номер CI-сборки для versionCode.")
+    # Код 111 подтверждён для прежнего подписанного Debug APK из CI 48068550909.
+    expected_code = 111 + int(ci_build[1])
+    if expected_code > 2_100_000_000:
+        sys.exit("Некорректный номер CI-сборки для versionCode.")
 if app["versionCode"] != expected_code or app["versionName"] != "0.1.1":
     sys.exit("В APK указана неверная версия для этого запуска.")
 test.update(targetPackage=app["package"], runner="androidx.test.runner.AndroidJUnitRunner")
