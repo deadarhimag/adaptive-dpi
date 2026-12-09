@@ -33,7 +33,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+
+      - name: Выделить Gradle User Home для сборки
+        run: |
+          home="$RUNNER_TEMP/adaptive-gradle"
+          mkdir -m 700 -- "$home"
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+
+      - name: Восстановить кэш зависимостей Gradle
+        id: gradle_cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: ${{ runner.os }}-${{ runner.arch }}-android-gradle-v1-${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties', '**/gradle-wrapper.jar', '**/*.versions.toml', '**/versions.properties', '**/gradle.lockfile', 'gradle/dependency-locks/**', 'gradle/verification-metadata.xml', 'buildSrc/**') }}
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/wrapper/dists
+
+      - name: Выбрать режим Gradle по точному восстановлению кэша
+        env:
+          CACHE_HIT: ${{ steps.gradle_cache.outputs.cache-hit }}
+          MATCHED_KEY: ${{ steps.gradle_cache.outputs.cache-matched-key }}
+        run: |
+          if [[ "$CACHE_HIT" == true ]]; then
+            python3 -B .github/scripts/verify-gradle-cache-layout.py
+            echo 'ADAPTIVE_CI_GRADLE_OFFLINE=true' >> "$GITHUB_ENV"
+          elif [[ -n "$MATCHED_KEY" ]]; then
+            echo '::error::Восстановлен кэш Gradle с несовместимым ключом.'
+            exit 1
+          fi
 
       - name: Зарегистрировать эксперимент первичных доказательств
         id: evidence_prepare
@@ -77,12 +104,18 @@ jobs:
       - name: Проверить валидаторы первичных доказательств
         run: python3 -B .github/scripts/test-stage1b-evidence.py -v
 
+      - name: Проверить допуск кэша Gradle
+        run: python3 -B .github/scripts/test-gradle-ci-cache.py -v
+
       - name: Выполнить JVM-тесты с первичным JUnit XML
         id: evidence_jvm
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
-        run: python3 -B .github/scripts/stage1b-evidence.py jvm "$STAGE1B_EVIDENCE_DIR"
+        run: |
+          args=()
+          if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
+          python3 -B .github/scripts/stage1b-evidence.py jvm "$STAGE1B_EVIDENCE_DIR" "${args[@]}"
 
       - name: Проверить операции сокетов в изолированном Linux loopback
         id: evidence_pcap
@@ -119,11 +152,14 @@ jobs:
           include-hidden-files: false
 
       - name: Запустить lint и сборку APK
+        id: apk_build
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease
+          args=()
+          if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease
 
       - name: Проверить DEX самостоятельных компонентов AndroidTest APK
         run: |
@@ -138,7 +174,31 @@ jobs:
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
-        run: bash .github/scripts/test-diagnostics-on-emulator.sh
+        run: |
+          test ! -e app/build/outputs/androidTest-results/connected
+          bash .github/scripts/test-diagnostics-on-emulator.sh
+
+      - name: Проверить готовность кэша после завершения базовых Android-тестов
+        id: gradle_cache_ready
+        if: always() && !cancelled() && github.event_name != 'pull_request' && steps.gradle_cache.outputs.cache-hit != 'true' && steps.gradle_cache.outputs.cache-primary-key != '' && steps.evidence_jvm.outcome == 'success' && steps.apk_build.outcome == 'success' && (steps.device_tests.outcome == 'success' || steps.device_tests.outcome == 'failure')
+        env:
+          ANDROID_OUTCOME: ${{ steps.device_tests.outcome }}
+        run: |
+          if python3 -B .github/scripts/verify-android-test-results.py --cache-ready \
+             app/build/outputs/androidTest-results/connected "$RUNNER_TEMP/tun-ci/release.txt" "$ANDROID_OUTCOME" &&
+             python3 -B .github/scripts/verify-gradle-cache-layout.py; then
+            find "$GRADLE_USER_HOME/caches/modules-2" -type f \( -name '*.lock' -o -name gc.properties \) -delete
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Сохранить подтверждённый кэш Gradle
+        if: always() && !cancelled() && steps.gradle_cache_ready.outputs.ready == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: ${{ steps.gradle_cache.outputs.cache-primary-key }}
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/wrapper/dists
 
       - name: Сохранить диагностику сбоя Android-тестов
         if: always() && (steps.device_tests.outcome == 'failure' || steps.device_tests.outcome == 'cancelled')

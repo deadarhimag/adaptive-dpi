@@ -404,7 +404,9 @@ if [[ "$mode" == --extended ]]; then
 fi
 if [[ "$mode" == baseline ]]; then
   test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter)
-  ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
+  gradle_args=()
+  if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--offline); fi
+  ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:connectedDebugAndroidTest \
     -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
     -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
     -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
