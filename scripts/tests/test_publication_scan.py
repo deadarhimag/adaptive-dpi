@@ -1,5 +1,7 @@
-import json
+from contextlib import redirect_stderr, redirect_stdout
 from hashlib import sha256
+from io import StringIO
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -8,7 +10,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from publication_scan import load_approved_identities, metadata_findings, scan_publication_range
+from publication_scan import load_approved_identities, main, metadata_findings, scan_publication_range
 from privacy_scan import profile_patterns
 
 MAIL = "fixture" + chr(64) + "users.noreply.github.com"
@@ -39,6 +41,80 @@ class PublicationRangeTest(unittest.TestCase):
 
     def scan(self, head, *, base=None, profile=(), identities=((MAINTAINER, MAINTAINER),)):
         return scan_publication_range(self.root, base or self.base, head, profile_patterns(profile), frozenset(identities))
+
+    def scan_full_history(self, head, *, profile=()):
+        return scan_publication_range(self.root, None, head, profile_patterns(profile),
+                                      frozenset({(MAINTAINER, MAINTAINER)}))
+
+    def test_full_history_blocks_sensitive_blob_removed_after_root(self):
+        marker = "PRIVATE-ROOT-ONLY-CANDIDATE"
+        self.git("switch", "--orphan", "new-history")
+        self.write("root.txt", marker)
+        root = self.commit("root with sensitive blob")
+        (self.root / "root.txt").unlink()
+        head = self.commit("remove sensitive blob")
+
+        result = self.scan_full_history(head, profile=(marker,))
+        self.assertFalse(result["passed"])
+        finding, = result["findings"]
+        self.assertEqual((finding["file"], finding["category"], finding["commits"], finding["blocking"]),
+                         ("root.txt", "local-profile", [root], True))
+        self.assertNotIn(marker, json.dumps(result))
+
+    def test_full_history_blocks_unapproved_root_identity(self):
+        self.git("switch", "--orphan", "new-history")
+        root = self.commit("unapproved root", email=OTHER[1])
+        head = self.commit("approved child")
+
+        result = self.scan_full_history(head)
+        self.assertFalse(result["passed"])
+        self.assertEqual({row["category"] for row in result["findings"]},
+                         {"git-author-identity", "git-committer-identity", "git-identity-binding"})
+        self.assertTrue(all(row["commits"] == [root] and row["blocking"] for row in result["findings"]))
+        self.assertNotIn(OTHER[1], json.dumps(result))
+
+    def test_clean_full_history_checks_both_trees(self):
+        self.git("switch", "--orphan", "new-history")
+        self.write("root.txt", "synthetic root")
+        self.commit("clean root")
+        (self.root / "root.txt").unlink()
+        self.write("child.txt", "synthetic child")
+        head = self.commit("clean child")
+
+        result = self.scan_full_history(head)
+        self.assertTrue(result["passed"])
+        self.assertEqual((result["base"], result["head"], result["commitCount"], result["pathObjects"]),
+                         (None, head, 2, 2))
+        self.assertEqual(result["findings"], [])
+
+    def test_cli_requires_exactly_one_history_mode(self):
+        head = self.commit("clean child")
+        self.write("profile.json", json.dumps(["PRIVATE-CLI-FIXTURE"]))
+        self.write("identities.json", json.dumps([{"name": MAINTAINER[0], "email": MAINTAINER[1]}]))
+        args = ["publication_scan.py", "--head", head,
+                "--private-profile", str(self.root / "profile.json"), "--require-private-profile",
+                "--approved-identities", str(self.root / "identities.json"), "--require-approved-identities"]
+        base_args = ["--base", self.base]
+        full_args = ["--full-history"]
+
+        for modes in ([], base_args + full_args):
+            with self.subTest(modes=modes):
+                errors = StringIO()
+                with patch.object(sys, "argv", args + modes), redirect_stderr(errors):
+                    with self.assertRaises(SystemExit) as caught:
+                        main()
+                self.assertEqual(caught.exception.code, 2)
+                for flag in ("--base", "--full-history"):
+                    self.assertIn(flag, errors.getvalue())
+
+        for modes, expected in ((base_args, self.base), (full_args, None)):
+            with self.subTest(modes=modes):
+                output = StringIO()
+                with (patch.object(sys, "argv", args + modes),
+                      patch("publication_scan.ROOT", self.root), redirect_stdout(output)):
+                    self.assertEqual(main(), 0)
+                result = json.loads(output.getvalue())
+                self.assertEqual((result["base"], result["head"]), (expected, head))
 
     def identity_categories(self, author, committer, bindings):
         body = (f"author {author[0]} <{author[1]}> 1700000000 +0000\n"

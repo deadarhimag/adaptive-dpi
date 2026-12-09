@@ -44,7 +44,7 @@
     {"id": "CHECK-1B-NETWORK-MODEL", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_network_observation_research.py", "expectedTests": 4},
     {"id": "CHECK-PRIVACY", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_privacy_scan.py", "expectedTests": 21},
     {"id": "CHECK-PRIVACY-WORKTREE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_privacy_worktree.py", "expectedTests": 1, "requiresProjectGit": true},
-    {"id": "CHECK-PUBLICATION-RANGE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_publication_scan.py", "expectedTests": 11},
+    {"id": "CHECK-PUBLICATION-RANGE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_publication_scan.py", "expectedTests": 15},
     {"id": "CHECK-1B-TRANSPORT-PROGRESS", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_progress.py", "expectedTests": 14},
     {"id": "CHECK-1B-TRANSPORT-CONTRACT", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_contract_research.py", "expectedTests": 17},
     {"id": "CHECK-1B-PROVENANCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_catalog_provenance_research.py", "expectedTests": 6},
