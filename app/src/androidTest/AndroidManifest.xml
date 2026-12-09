@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <application>
+        <provider
+            android:name="org.adaptivedpi.android.SafTestProvider"
+            android:authorities="org.adaptivedpi.android.test.saf"
+            android:exported="true"
+            android:permission="org.adaptivedpi.android.permission.TRANSPORT_PROBE" />
+        <receiver
+            android:name="org.adaptivedpi.android.AppTransportProbe"
+            android:exported="true"
+            android:permission="org.adaptivedpi.android.permission.TRANSPORT_PROBE" />
+    </application>
+</manifest>
