@@ -23,10 +23,25 @@ fun requiredCiVariable(name: String): String =
     providers.environmentVariable(name).orNull?.takeIf { it.isNotEmpty() }
         ?: throw GradleException("Для подписи debug APK в GitHub Actions требуется $name.")
 
-val ciRun = if (githubActions) {
-    requiredCiVariable("GITHUB_RUN_NUMBER").toIntOrNull()?.takeIf { it in 1..2_099_999_999 }
+fun ciDebugVersionCode(runNumber: String?, workflowRef: String?): Int {
+    val workflowPrefix = "deadarhimag/adaptive-dpi/.github/workflows/android-build.yml@refs/"
+    if (workflowRef?.startsWith(workflowPrefix) != true || workflowRef.length == workflowPrefix.length) {
+        throw GradleException("Счётчик versionCode закреплён за android-build.yml в adaptive-dpi.")
+    }
+
+    // В прежнем CI сборка 110.1 (run 48068550909) выпустила подписанный Debug APK с кодом 111.
+    val previousDebugVersionCode = 111
+    val maxVersionCode = 2_100_000_000
+    val run = runNumber?.takeIf { it.matches(Regex("[1-9][0-9]*")) }?.toIntOrNull()
+        ?.takeIf { it in 1..(maxVersionCode - previousDebugVersionCode) }
         ?: throw GradleException("Некорректный GITHUB_RUN_NUMBER для versionCode.")
-} else null
+    return previousDebugVersionCode + run
+}
+
+val ciRun = if (githubActions) requiredCiVariable("GITHUB_RUN_NUMBER") else null
+val ciDebugCode = ciRun?.let {
+    ciDebugVersionCode(it, providers.environmentVariable("GITHUB_WORKFLOW_REF").orNull)
+}
 val buildNumber = if (ciRun != null) {
     val attempt = requiredCiVariable("GITHUB_RUN_ATTEMPT")
     if (!attempt.matches(Regex("[1-9][0-9]*"))) {
@@ -74,10 +89,9 @@ android {
     }
 }
 
-if (ciRun != null) {
+if (ciDebugCode != null) {
     androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
-        // Сборка b070dc1 уже заняла код версии 24.
-        variant.outputs.forEach { it.versionCode.set(maxOf(minimumVersionCode, 1 + ciRun)) }
+        variant.outputs.forEach { it.versionCode.set(ciDebugCode) }
     }
 }
 
