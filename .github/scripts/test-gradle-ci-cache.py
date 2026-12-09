@@ -51,18 +51,31 @@ class CacheReadyTest(unittest.TestCase):
 
     def test_assertion_failure_can_seed_cache_but_fails_qualification(self):
         self.suite.set("failures", "1")
-        ET.SubElement(self.suite[0], "failure").text = "java.lang.AssertionError: controlled failure"
-        self.write()
-        self.assertEqual(self.cache_ready("failure"), 45)
-        with self.assertRaises(ValueError):
-            android.verify(self.root, self.consent)
+        failure = ET.SubElement(self.suite[0], "failure")
+        for header in ("java.lang.AssertionError: controlled failure", "junit.framework.AssertionFailedError"):
+            with self.subTest(header=header):
+                failure.text = header + "\n\tat test.example.Probe.check(Probe.kt:42)"
+                self.write()
+                self.assertEqual(self.cache_ready("failure"), 45)
+                with self.assertRaises(ValueError):
+                    android.verify(self.root, self.consent)
 
     def test_non_assertion_failure_rejects_seed(self):
         self.suite.set("failures", "1")
         ET.SubElement(self.suite[0], "failure").text = "java.io.IOException: device disconnected"
         self.write()
-        with self.assertRaises(ValueError):
-            self.cache_ready()
+        with self.assertRaisesRegex(ValueError, "assertion failure"):
+            self.cache_ready("failure")
+
+    def test_assertion_class_prefix_rejects_seed(self):
+        self.suite.set("failures", "1")
+        failure = ET.SubElement(self.suite[0], "failure")
+        for exception_class in ("java.lang.AssertionErrorFake", "junit.framework.AssertionFailedErrorFake"):
+            with self.subTest(exception_class=exception_class):
+                failure.text = exception_class + ": controlled failure"
+                self.write()
+                with self.assertRaisesRegex(ValueError, "assertion failure"):
+                    self.cache_ready("failure")
 
     def test_missing_and_wrong_catalog_cannot_seed(self):
         with self.assertRaises(ValueError):

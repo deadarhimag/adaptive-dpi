@@ -99,11 +99,14 @@ def read_completed_cases(results, *, for_dependency_cache=False):
                 raise ValueError(f"Тест повторён, пропущен или завершился ошибкой: {key}")
             if for_dependency_cache:
                 failures = case.findall("failure")
-                if failures and (len(failures) != 1 or not (failures[0].text or "").startswith(
-                    ("java.lang.AssertionError", "junit.framework.AssertionFailedError")
-                )):
-                    raise ValueError(f"Нет подтверждённого assertion failure: {key}")
-                assertion_failures += len(failures)
+                if failures:
+                    first_line = (failures[0].text or "").partition("\n")[0]
+                    exception_class = first_line.partition(": ")[0]
+                    if len(failures) != 1 or exception_class not in (
+                        "java.lang.AssertionError", "junit.framework.AssertionFailedError"
+                    ):
+                        raise ValueError(f"Нет подтверждённого assertion failure: {key}")
+                    assertion_failures += 1
             cases.add(key)
 
     expected = {(klass, method) for klass, methods in {**CLASSES, DIAGNOSTICS_CLASS: DIAGNOSTICS_METHODS}.items()
