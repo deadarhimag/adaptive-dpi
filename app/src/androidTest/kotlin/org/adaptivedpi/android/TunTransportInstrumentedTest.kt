@@ -66,13 +66,13 @@ class TunTransportInstrumentedTest {
                 assertOnlyFixtureRoute(connectivity, address)
                 val before = snapshot()
                 runBlocking {
-                    assertTrue("Контрольный запрос должен подтвердить содержимое", TransportTestHooks.checkFixtureResource(address, cert, false))
+                    assertNull("Контрольный запрос должен подтвердить содержимое", TransportTestHooks.fixtureResourceFailure(address, cert, false))
                     val control = withTimeout(TIMEOUT.toLong()) {
                         VpnController.transport.first {
                             it != null && it.openedTcp > before.openedTcp && it.tunReceivedPackets > before.tunReceivedPackets
                         }!!
                     }
-                    assertTrue("Штатная проба должна подтвердить то же содержимое", TransportTestHooks.checkFixtureResource(address, cert, true))
+                    assertNull("Штатная проба должна подтвердить то же содержимое", TransportTestHooks.fixtureResourceFailure(address, cert, true))
                     control
                 }
             } finally {

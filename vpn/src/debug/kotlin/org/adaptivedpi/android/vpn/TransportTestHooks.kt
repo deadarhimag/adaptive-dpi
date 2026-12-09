@@ -2,6 +2,7 @@ package org.adaptivedpi.android.vpn
 
 import android.net.Network
 import android.net.VpnService
+import android.util.Log
 import org.adaptivedpi.android.engine.TransportCategory
 import org.adaptivedpi.android.engine.TransportCode
 import org.adaptivedpi.android.engine.TransportDirection
@@ -14,6 +15,7 @@ import org.adaptivedpi.android.engine.TransportSubsystem
 import org.adaptivedpi.android.vpn.analysis.SystemDns
 import org.adaptivedpi.android.vpn.diagnostics.PhysicalProbeNetwork
 import org.adaptivedpi.android.vpn.diagnostics.ProbeNetwork
+import org.adaptivedpi.android.vpn.diagnostics.ProbeResult
 import org.adaptivedpi.android.vpn.diagnostics.ProbeStage
 import org.adaptivedpi.android.vpn.diagnostics.ProbeStatus
 import org.adaptivedpi.android.vpn.diagnostics.ResourceProbe
@@ -133,7 +135,7 @@ object TransportTestHooks {
     }
 
     /** Положительный контроль отличается от пробы ровно отсутствием protect и bind. */
-    suspend fun checkFixtureResource(target: InetAddress, certificateDer: ByteArray, protected: Boolean): Boolean {
+    suspend fun fixtureResourceFailure(target: InetAddress, certificateDer: ByteArray, protected: Boolean): String? {
         require(target is Inet4Address && target.isSiteLocalAddress)
         val (service, network) = checkNotNull(fixtureRoute)
         val policy = VpnOutboundSocketPolicy(service, network)
@@ -153,7 +155,12 @@ object TransportTestHooks {
         val uri = URI("https", null, target.hostAddress, 39054, "/probe", null, null)
         val result = ResourceProbe(route, tls.socketFactory, addressAllowed = { it == target })
             .check(uri, hash, onlyAddress = target)
-        return result.lastOrNull()?.let { it.stage == ProbeStage.CONTENT && it.status == ProbeStatus.OK } == true
+        val failure = fixtureProbeFailure(result)
+        if (failure != null) {
+            val mode = if (protected) "protected" else "control"
+            Log.i("TunTransportTest", "HTTPS_FIXTURE_PROBE mode=$mode $failure")
+        }
+        return failure
     }
 
     internal fun tcpPrepared(socket: Socket) {
@@ -167,4 +174,14 @@ object TransportTestHooks {
         })
 
     private external fun withNativePollLock(action: Runnable)
+}
+
+internal fun fixtureProbeFailure(results: List<ProbeResult>): String? {
+    val terminal = results.lastOrNull() ?: return "stage=NONE status=NO_RESULT"
+    if (terminal.stage == ProbeStage.CONTENT && terminal.status == ProbeStatus.OK) return null
+    return buildString {
+        append("stage=${terminal.stage.name} status=${terminal.status.name}")
+        terminal.httpStatus?.let { append(" httpStatus=$it") }
+        terminal.errno?.let { append(" errno=$it") }
+    }
 }
