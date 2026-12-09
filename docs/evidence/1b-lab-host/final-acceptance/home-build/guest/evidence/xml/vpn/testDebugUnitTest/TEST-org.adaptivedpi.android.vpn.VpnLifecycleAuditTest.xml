@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.VpnLifecycleAuditTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:25.752Z" hostname="[LOCAL_HOST]" time="0.025">
+  <properties/>
+  <testcase name="oneHundredCyclesIsolateLateCommandsAcrossStopRevokeAndFailures" classname="org.adaptivedpi.android.vpn.VpnLifecycleAuditTest" time="0.023"/>
+  <testcase name="serviceDestructionCannotClearUnknownResourceOwnership" classname="org.adaptivedpi.android.vpn.VpnLifecycleAuditTest" time="0.001"/>
+  <testcase name="delayRetainsOwnerUntilActualCompletionAndRejectsStaleCallbacks" classname="org.adaptivedpi.android.vpn.VpnLifecycleAuditTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

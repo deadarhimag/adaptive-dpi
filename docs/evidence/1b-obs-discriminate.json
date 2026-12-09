@@ -1,0 +1,280 @@
+{
+  "capacity": 8,
+  "extent": 512,
+  "runtime": "CPython threads and local IPv4 TCP",
+  "switchIntervalSeconds": 0.005,
+  "criteria": {
+    "putAloneCheap": "queue-noconsumer ~ baseline (put_nowait \u0431\u0435\u0437 \u043f\u043e\u0442\u043e\u043a\u0430-\u043f\u043e\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043b\u044f)",
+    "concurrentThreadContention": "queue-idle >> baseline (\u0430\u043a\u0442\u0438\u0432\u043d\u044b\u0439 \u043f\u043e\u0442\u043e\u043a-\u043f\u043e\u0442\u0440\u0435\u0431\u0438\u0442\u0435\u043b\u044c, GIL/\u043c\u044c\u044e\u0442\u0435\u043a\u0441)",
+    "modelWorkMinorIncrement": "queue-model \u043b\u0438\u0448\u044c \u043d\u0435\u043c\u043d\u043e\u0433\u043e > queue-idle (\u043e\u0431\u0440\u0430\u0431\u043e\u0442\u043a\u0430 \u043d\u0430\u0431\u043b\u044e\u0434\u0435\u043d\u0438\u0439 \u2014 \u043c\u0430\u043b\u0430\u044f \u0434\u043e\u0431\u0430\u0432\u043a\u0430)",
+    "nonBlockingIndependence": "source probe slow/stopped/saturated: dropped>0, wall~baseline; block-negative >> baseline",
+    "negativeControlDiscriminates": "block-negative >> baseline"
+  },
+  "rows": [
+    {
+      "round": 1,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 7731104,
+      "pathProcessCpuNanos": 7731038,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 0,
+      "dropped": 0
+    },
+    {
+      "round": 1,
+      "mode": "queue-noconsumer",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 9956126,
+      "pathProcessCpuNanos": 9956495,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 8,
+      "dropped": 504
+    },
+    {
+      "round": 1,
+      "mode": "queue-idle",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 40230375,
+      "pathProcessCpuNanos": 36257446,
+      "consumerCpuNanos": 10557096,
+      "processed": 510,
+      "offered": 510,
+      "dropped": 2
+    },
+    {
+      "round": 1,
+      "mode": "queue-model",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 45910759,
+      "pathProcessCpuNanos": 40142929,
+      "consumerCpuNanos": 13997461,
+      "processed": 509,
+      "offered": 509,
+      "dropped": 3
+    },
+    {
+      "round": 1,
+      "mode": "block-negative",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 1449011329,
+      "offered": 512,
+      "dropped": 0,
+      "consumed": 512
+    },
+    {
+      "round": 2,
+      "mode": "queue-model",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 45997368,
+      "pathProcessCpuNanos": 40191328,
+      "consumerCpuNanos": 14202111,
+      "processed": 512,
+      "offered": 512,
+      "dropped": 0
+    },
+    {
+      "round": 2,
+      "mode": "queue-idle",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 41160264,
+      "pathProcessCpuNanos": 36504340,
+      "consumerCpuNanos": 10180429,
+      "processed": 511,
+      "offered": 511,
+      "dropped": 1
+    },
+    {
+      "round": 2,
+      "mode": "queue-noconsumer",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 9183977,
+      "pathProcessCpuNanos": 9184955,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 8,
+      "dropped": 504
+    },
+    {
+      "round": 2,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 8264592,
+      "pathProcessCpuNanos": 8264760,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 0,
+      "dropped": 0
+    },
+    {
+      "round": 2,
+      "mode": "block-negative",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 1200199924,
+      "offered": 512,
+      "dropped": 0,
+      "consumed": 512
+    },
+    {
+      "round": 3,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 8608091,
+      "pathProcessCpuNanos": 8607764,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 0,
+      "dropped": 0
+    },
+    {
+      "round": 3,
+      "mode": "queue-noconsumer",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 9425534,
+      "pathProcessCpuNanos": 9425818,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 8,
+      "dropped": 504
+    },
+    {
+      "round": 3,
+      "mode": "queue-idle",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 40993840,
+      "pathProcessCpuNanos": 35541007,
+      "consumerCpuNanos": 9983237,
+      "processed": 512,
+      "offered": 512,
+      "dropped": 0
+    },
+    {
+      "round": 3,
+      "mode": "queue-model",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 46399497,
+      "pathProcessCpuNanos": 41135901,
+      "consumerCpuNanos": 13159460,
+      "processed": 512,
+      "offered": 512,
+      "dropped": 0
+    },
+    {
+      "round": 3,
+      "mode": "block-negative",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 1245100875,
+      "offered": 512,
+      "dropped": 0,
+      "consumed": 512
+    },
+    {
+      "round": 4,
+      "mode": "queue-model",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 44795869,
+      "pathProcessCpuNanos": 38555368,
+      "consumerCpuNanos": 13552538,
+      "processed": 512,
+      "offered": 512,
+      "dropped": 0
+    },
+    {
+      "round": 4,
+      "mode": "queue-idle",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 38844123,
+      "pathProcessCpuNanos": 34579308,
+      "consumerCpuNanos": 9234629,
+      "processed": 510,
+      "offered": 510,
+      "dropped": 2
+    },
+    {
+      "round": 4,
+      "mode": "queue-noconsumer",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 9948723,
+      "pathProcessCpuNanos": 9948540,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 8,
+      "dropped": 504
+    },
+    {
+      "round": 4,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 8093047,
+      "pathProcessCpuNanos": 8093106,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 0,
+      "dropped": 0
+    },
+    {
+      "round": 4,
+      "mode": "block-negative",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 1204048852,
+      "offered": 512,
+      "dropped": 0,
+      "consumed": 512
+    },
+    {
+      "round": 5,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 8552351,
+      "pathProcessCpuNanos": 8551223,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 0,
+      "dropped": 0
+    },
+    {
+      "round": 5,
+      "mode": "queue-noconsumer",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 9241717,
+      "pathProcessCpuNanos": 9241934,
+      "consumerCpuNanos": null,
+      "processed": null,
+      "offered": 8,
+      "dropped": 504
+    },
+    {
+      "round": 5,
+      "mode": "queue-idle",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 37253494,
+      "pathProcessCpuNanos": 33720537,
+      "consumerCpuNanos": 9007391,
+      "processed": 509,
+      "offered": 509,
+      "dropped": 3
+    },
+    {
+      "round": 5,
+      "mode": "queue-model",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 45467462,
+      "pathProcessCpuNanos": 39723365,
+      "consumerCpuNanos": 14224141,
+      "processed": 512,
+      "offered": 512,
+      "dropped": 0
+    },
+    {
+      "round": 5,
+      "mode": "block-negative",
+      "verifiedExchanges": 512,
+      "pathWallNanos": 1443698298,
+      "offered": 512,
+      "dropped": 0,
+      "consumed": 512
+    }
+  ]
+}

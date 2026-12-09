@@ -41,6 +41,7 @@ import java.net.InetAddress
 import java.net.Inet4Address
 import java.net.Proxy
 import java.net.Socket
+import java.util.UUID
 
 class TunTransportInstrumentedTest {
     @Test
@@ -65,13 +66,13 @@ class TunTransportInstrumentedTest {
                 assertOnlyFixtureRoute(connectivity, address)
                 val before = snapshot()
                 runBlocking {
-                    assertTrue("Контрольный запрос должен подтвердить содержимое", TransportTestHooks.checkFixtureResource(address, cert, false))
+                    assertNull("Контрольный запрос должен подтвердить содержимое", TransportTestHooks.fixtureResourceFailure(address, cert, false))
                     val control = withTimeout(TIMEOUT.toLong()) {
                         VpnController.transport.first {
                             it != null && it.openedTcp > before.openedTcp && it.tunReceivedPackets > before.tunReceivedPackets
                         }!!
                     }
-                    assertTrue("Штатная проба должна подтвердить то же содержимое", TransportTestHooks.checkFixtureResource(address, cert, true))
+                    assertNull("Штатная проба должна подтвердить то же содержимое", TransportTestHooks.fixtureResourceFailure(address, cert, true))
                     control
                 }
             } finally {
@@ -236,10 +237,18 @@ class TunTransportInstrumentedTest {
         })
     }
 
-    internal fun exchangeAll(ip: InetAddress, verified: (String, Int, Int) -> Unit) {
+    internal data class TcpTrace(val session: UUID, val attempt: Int) {
+        val port = 39_060 + attempt
+
+        fun record(phase: String, result: String, received: Int) {
+            Log.i("TunTransportTest", "TCP_TRACE session=$session attempt=$attempt phase=$phase result=$result received=$received")
+        }
+    }
+
+    internal fun exchangeAll(ip: InetAddress, trace: TcpTrace? = null, verified: (String, Int, Int) -> Unit) {
         val tcp = byteArrayOf(1, 2, 3, 4, 97)
         Socket(Proxy.NO_PROXY).use { client ->
-            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp))
+            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, trace))
         }
         verified("TCP", tcp.size, tcp.size)
 
@@ -260,11 +269,35 @@ class TunTransportInstrumentedTest {
         verified("DNS/UDP", dns.size, dnsReply.size)
     }
 
-    private fun exchangeTcp(client: Socket, ip: InetAddress, payload: ByteArray): ByteArray {
+    private fun exchangeTcp(client: Socket, ip: InetAddress, payload: ByteArray, trace: TcpTrace? = null): ByteArray {
         client.soTimeout = TIMEOUT
-        client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
-        client.getOutputStream().write(payload)
-        return ByteArray(payload.size).also { DataInputStream(client.getInputStream()).readFully(it) }
+        var phase = "connect"
+        var received = 0
+        try {
+            trace?.record(phase, "start", received)
+            client.connect(InetSocketAddress(ip, trace?.port ?: 39_052), TIMEOUT)
+            trace?.record(phase, "ok", received)
+            phase = "write"
+            client.getOutputStream().write(payload)
+            trace?.record(phase, "ok", received)
+            phase = "read"
+            return ByteArray(payload.size).also { response ->
+                val input = DataInputStream(client.getInputStream())
+                if (trace == null) {
+                    input.readFully(response)
+                } else {
+                    while (received < response.size) {
+                        val count = input.read(response, received, response.size - received)
+                        if (count < 0) throw java.io.EOFException()
+                        received += count
+                    }
+                    trace.record(phase, "ok", received)
+                }
+            }
+        } catch (error: java.io.IOException) {
+            trace?.record(phase, error.javaClass.simpleName, received)
+            throw error
+        }
     }
 
     private fun exchangeUdp(client: DatagramSocket, ip: InetAddress, port: Int, payload: ByteArray): ByteArray {

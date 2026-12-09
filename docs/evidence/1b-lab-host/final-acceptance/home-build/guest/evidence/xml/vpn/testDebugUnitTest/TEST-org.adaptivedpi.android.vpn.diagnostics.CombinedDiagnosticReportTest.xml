@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" tests="6" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:26.153Z" hostname="[LOCAL_HOST]" time="0.088">
+  <properties/>
+  <testcase name="includesMetadataAndBothJournalsWithRedactedErrorDetails" classname="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" time="0.03"/>
+  <testcase name="aCrashDoesNotInheritTheMarkerOfAnUnrelatedSession" classname="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" time="0.037"/>
+  <testcase name="includesAggregatesAndDistinguishesEngineReadinessFromBidirectionalTraffic" classname="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" time="0.006"/>
+  <testcase name="errorRecoveryProvidesTheOldSessionOnce" classname="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" time="0.008"/>
+  <testcase name="explainsMissingEntriesAndHistoryReadFailure" classname="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" time="0.0"/>
+  <testcase name="buildIdentityDistinguishesApksWithTheSameVersionName" classname="org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

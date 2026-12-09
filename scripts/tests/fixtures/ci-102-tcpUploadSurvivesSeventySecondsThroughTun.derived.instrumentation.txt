@@ -1,0 +1,81 @@
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+INSTRUMENTATION_STATUS: test=tcpUploadSurvivesSeventySecondsThroughTun
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=sun.net.ConnectionResetException: Connection reset
+	at java.net.SocketOutputStream.socketWrite0(Native Method)
+	at java.net.SocketOutputStream.socketWrite(SocketOutputStream.java:116)
+	at java.net.SocketOutputStream.write(SocketOutputStream.java:135)
+	at java.io.DataOutputStream.writeInt(DataOutputStream.java:197)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$tcpUploadSurvivesSeventySecondsThroughTun$1$1$1.invokeSuspend(ExtendedTunTransportInstrumentedTest.kt:83)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:233)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:152)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:470)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core(CancellableContinuationImpl.kt:504)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core$default(CancellableContinuationImpl.kt:493)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:596)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask.run(EventLoop.common.kt:497)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.tcpUploadSurvivesSeventySecondsThroughTun$lambda$0(ExtendedTunTransportInstrumentedTest.kt:79)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$aUTIclZFD0p_jmG05aeCZgDX_-o(Unknown Source:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withSession$lambda$0(ExtendedTunTransportInstrumentedTest.kt:366)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$kddhxcPIPxzOXxaOO2FOHM-VDRw(Unknown Source:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda20.invoke(D8$$SyntheticClass:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withActivity(ExtendedTunTransportInstrumentedTest.kt:376)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withSession(ExtendedTunTransportInstrumentedTest.kt:363)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.tcpUploadSurvivesSeventySecondsThroughTun(ExtendedTunTransportInstrumentedTest.kt:73)
+
+INSTRUMENTATION_STATUS: stream=
+Error in tcpUploadSurvivesSeventySecondsThroughTun(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest):
+sun.net.ConnectionResetException: Connection reset
+	at java.net.SocketOutputStream.socketWrite0(Native Method)
+	at java.net.SocketOutputStream.socketWrite(SocketOutputStream.java:116)
+	at java.net.SocketOutputStream.write(SocketOutputStream.java:135)
+	at java.io.DataOutputStream.writeInt(DataOutputStream.java:197)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$tcpUploadSurvivesSeventySecondsThroughTun$1$1$1.invokeSuspend(ExtendedTunTransportInstrumentedTest.kt:83)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(ContinuationImpl.kt:34)
+	at kotlinx.coroutines.DispatchedTaskKt.resume(DispatchedTask.kt:233)
+	at kotlinx.coroutines.DispatchedTaskKt.dispatch(DispatchedTask.kt:152)
+	at kotlinx.coroutines.CancellableContinuationImpl.dispatchResume(CancellableContinuationImpl.kt:470)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core(CancellableContinuationImpl.kt:504)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeImpl$kotlinx_coroutines_core$default(CancellableContinuationImpl.kt:493)
+	at kotlinx.coroutines.CancellableContinuationImpl.resumeUndispatched(CancellableContinuationImpl.kt:596)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedResumeTask.run(EventLoop.common.kt:497)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.BlockingCoroutine.joinBlocking(Builders.kt:94)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking(Builders.kt:70)
+	at kotlinx.coroutines.BuildersKt.runBlocking(Unknown Source:1)
+	at kotlinx.coroutines.BuildersKt__BuildersKt.runBlocking$default(Builders.kt:48)
+	at kotlinx.coroutines.BuildersKt.runBlocking$default(Unknown Source:1)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.tcpUploadSurvivesSeventySecondsThroughTun$lambda$0(ExtendedTunTransportInstrumentedTest.kt:79)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$aUTIclZFD0p_jmG05aeCZgDX_-o(Unknown Source:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda4.invoke(D8$$SyntheticClass:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withSession$lambda$0(ExtendedTunTransportInstrumentedTest.kt:366)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$kddhxcPIPxzOXxaOO2FOHM-VDRw(Unknown Source:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda20.invoke(D8$$SyntheticClass:0)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withActivity(ExtendedTunTransportInstrumentedTest.kt:376)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withSession(ExtendedTunTransportInstrumentedTest.kt:363)
+	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.tcpUploadSurvivesSeventySecondsThroughTun(ExtendedTunTransportInstrumentedTest.kt:73)
+
+INSTRUMENTATION_STATUS: test=tcpUploadSurvivesSeventySecondsThroughTun
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+INSTRUMENTATION_CODE: -1

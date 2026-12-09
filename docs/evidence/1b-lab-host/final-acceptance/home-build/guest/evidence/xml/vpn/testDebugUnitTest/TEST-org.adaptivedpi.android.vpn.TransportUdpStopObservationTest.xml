@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.TransportUdpStopObservationTest" tests="3" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:25.747Z" hostname="[LOCAL_HOST]" time="0.001">
+  <properties/>
+  <testcase name="rejectsNaturalFlowCloseBeforeStopAndNativeExitWithoutControllerStop" classname="org.adaptivedpi.android.vpn.TransportUdpStopObservationTest" time="0.0"/>
+  <testcase name="rejectsTimeoutPeerRefusalAndUnrelatedCancellation" classname="org.adaptivedpi.android.vpn.TransportUdpStopObservationTest" time="0.0"/>
+  <testcase name="acceptsEachStopOrdering" classname="org.adaptivedpi.android.vpn.TransportUdpStopObservationTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

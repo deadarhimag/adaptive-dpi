@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.engine.FlowTelemetryTest" tests="16" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:16:58.577Z" hostname="[LOCAL_HOST]" time="12.889">
+  <properties/>
+  <testcase name="classifierFailureIsReportedButTheConnectionKeepsWorking" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.163"/>
+  <testcase name="portionsSlowerThanTheDeadlineStopTheCaptureAndKeepByteOrder" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.64"/>
+  <testcase name="httpClassificationRequiresACompleteMethodInTheFirstRead" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.006"/>
+  <testcase name="failureBeforeConfirmedWriteNeverProducesANegativeInterval" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.001"/>
+  <testcase name="anIncompleteTlsPrefixKeepsTheExistingCaptureBehavior" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.001"/>
+  <testcase name="stopDuringCaptureReleasesTheConnection" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.663"/>
+  <testcase name="recorderCountsKindsStagesHelloSizesAndRatesWithoutNames" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.003"/>
+  <testcase name="internalRefusalsAreCountedSeparatelyFromKeyFailures" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.008"/>
+  <testcase name="helloSentInThreePiecesIsClassifiedOnceAndReachesTheServerUnchanged" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.162"/>
+  <testcase name="nonTlsStreamIsForwardedWithoutWaitingForTheCaptureDeadline" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.104"/>
+  <testcase name="captureRetainsTheFirstReadAndSurvivesFailureOfReporting" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.003"/>
+  <testcase name="thousandRandomFlowsPassThroughTheRelayByteForByte" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="10.931"/>
+  <testcase name="abandonmentRequiresAnObservedDisconnectAtOrAfterTheResponse" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.001"/>
+  <testcase name="clientResetIsNotCountedAsAKeyFailure" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.09"/>
+  <testcase name="serverResetIsAKeyFailureWithoutResponse" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.091"/>
+  <testcase name="recorderSeparatesUdp443AndCountsUnansweredAssociationsAndPeak" classname="org.adaptivedpi.android.engine.FlowTelemetryTest" time="0.014"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

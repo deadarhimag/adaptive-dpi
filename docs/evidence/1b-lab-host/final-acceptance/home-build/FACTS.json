@@ -1,0 +1,77 @@
+{
+  "candidateTree": "1fbc186c470cc20796dd59c169abc5668418fc71",
+  "baselineCommit": "4aa363e6f9d9f7f639e8b91dae9542570a1afc22",
+  "candidateUnchanged": true,
+  "buildInputsUnchanged": true,
+  "javaCompilerExit": 0,
+  "wrapperVersionExit": 0,
+  "gradleExit": 0,
+  "resultsExit": 0,
+  "resourcesReleased": true,
+  "vm": {
+    "scopedSshScp": 0,
+    "vmState": "VMState=\"running\"",
+    "systemScenariosStarted": 0,
+    "rustStarted": 0,
+    "aptSettingsChanged": false
+  },
+  "buildSuccessful": true,
+  "tasks": {
+    ":engine:test": [
+      "EXECUTED"
+    ],
+    ":vpn:testDebugUnitTest": [
+      "EXECUTED"
+    ],
+    ":app:testDebugUnitTest": [
+      "NO-SOURCE"
+    ],
+    ":designsystem:testDebugUnitTest": [
+      "NO-SOURCE"
+    ],
+    ":app:assembleDebug": [
+      "EXECUTED"
+    ]
+  },
+  "apks": [
+    {
+      "name": "app-debug.apk",
+      "size": 25637426,
+      "sha256": "681038f7237bc8428cda264854513b451aee4bbf6b1104a93ff82e36bdfd6676",
+      "crc": true,
+      "androidManifest": true,
+      "dex": true,
+      "nativeLibraries": [
+        "lib/arm64-v8a/libadaptive-hev.so",
+        "lib/x86_64/libadaptive-hev.so"
+      ]
+    }
+  ],
+  "testXmlCount": 23,
+  "counts": {
+    "engine": {
+      "expected": 79,
+      "actual": 79,
+      "missing": [],
+      "unexpected": [],
+      "nonPassing": []
+    },
+    "vpn": {
+      "expected": 117,
+      "actual": 117,
+      "missing": [],
+      "unexpected": [],
+      "nonPassing": []
+    }
+  },
+  "taskSummary": [
+    "BUILD SUCCESSFUL in 3m 26s",
+    "119 actionable tasks: 119 executed"
+  ],
+  "startup": {
+    "freeBytes": 8268230656,
+    "secondsToTimer": 34978,
+    "competingProcesses": [],
+    "aptJobs": "No jobs running."
+  }
+}

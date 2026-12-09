@@ -1,0 +1,92 @@
+{
+  "schemaVersion": 1,
+  "labProfiles": {
+    "quick": [
+      "CHECK-1B-RUNNER", "CHECK-1B-INFRA", "CHECK-1B-EXPORT", "CHECK-TEST-LAB-SOURCE"
+    ],
+    "host": [
+      "CHECK-1B-RUNNER", "CHECK-1B-INFRA", "CHECK-1B-HOST", "CHECK-1B-JVM",
+      "CHECK-1B-ANDROID-BUILD", "CHECK-1B-DOMAIN", "CHECK-1B-DOMAIN-ORACLE", "CHECK-1B-CATALOG",
+      "CHECK-1B-EXPORT", "CHECK-1B-NETWORK-MODEL", "CHECK-PRIVACY", "CHECK-PRIVACY-WORKTREE", "CHECK-PUBLICATION-RANGE",
+      "CHECK-1B-TRANSPORT-CONTRACT", "CHECK-1B-PROVENANCE", "CHECK-1B-ADAPTER-EVIDENCE", "CHECK-1B-DIAGNOSTIC-STATISTICS",
+      "CHECK-1B-ARCHITECTURE-CONTRACT", "CHECK-1B-DIAGNOSTIC-HISTORY", "CHECK-1C-PLATFORM", "CHECK-TEST-LAB-SOURCE",
+      "CHECK-1B-CONTRACT-CLOSURE", "CHECK-1B-OBSERVATION-REPLAY", "CHECK-TEST-LAB-HEV-JVM-PLAN",
+      "CHECK-TEST-LAB-HEV-JVM-01", "CHECK-TEST-LAB-HEV-JVM-02", "CHECK-TEST-LAB-HEV-JVM-03", "CHECK-TEST-LAB-HEV-JVM-04", "CHECK-TEST-LAB-HEV-JVM-05", "CHECK-TEST-LAB-HEV-JVM-06",
+      "CHECK-TEST-LAB-NATIVE-ORACLE", "CHECK-TEST-LAB-QWEN-ORACLE", "CHECK-TEST-LAB-UPSTREAM-ORACLE", "CHECK-TEST-LAB-C-RELAY", "CHECK-TEST-LAB-HEV-BUILD", "CHECK-TEST-LAB-HEV-ORACLE",
+      "CHECK-TEST-LAB-PCAP", "CHECK-TEST-LAB-TUN-OWNER", "CHECK-TEST-LAB-HEV", "CHECK-TEST-LAB-GO-TUN",
+      "CHECK-TEST-LAB-STABILITY", "CHECK-TEST-LAB-STABILITY-GO", "CHECK-TEST-LAB-LWIP",
+      "CHECK-TEST-LAB-QUIC-DIRECT", "CHECK-TEST-LAB-QUIC-HEV", "CHECK-TEST-LAB-QUIC-GO",
+      "CHECK-TEST-LAB-QUIC-LWIP", "CHECK-1B-TRANSPORT-PROGRESS", "CHECK-1B-DNS-RESEARCH"
+    ],
+    "stability": [
+      "CHECK-TEST-LAB-STABILITY", "CHECK-TEST-LAB-STABILITY-GO"
+    ],
+    "android-integration": [
+      "CHECK-TEST-LAB-ANDROID-INTEGRATION"
+    ],
+    "android-qualification": [
+      "CHECK-TEST-LAB-ANDROID-INTEGRATION", "CHECK-TEST-LAB-ANDROID-QUALIFICATION"
+    ]
+  },
+  "checks": [
+    {"id": "CHECK-1B-DNS-RESEARCH", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_dns_research.py", "expectedTests": 8},
+    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 86},
+    {"id": "CHECK-TEST-LAB-SOURCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_lab_source.py", "expectedTests": 22},
+    {"id": "CHECK-1B-INFRA", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": ".github/scripts/test-stage1b-evidence.py", "expectedTests": 59},
+    {"id": "CHECK-1B-HOST", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "bash"], "target": ".github/scripts/test-vpn-process-recovery-host.py", "expectedTests": 17},
+    {"id": "CHECK-1B-JVM", "kind": "jvm", "systems": ["Windows", "Linux"], "needs": ["python", "git", "java", "sdk", "hev", "gradle"], "target": ".github/scripts/stage1b-evidence.py"},
+    {"id": "CHECK-1B-BUILD", "kind": "build", "systems": ["Windows", "Linux"], "needs": ["git", "java", "sdk", "hev", "gradle"], "target": ":app:assembleDebug"},
+    {"id": "CHECK-1B-ANDROID-BUILD", "kind": "build", "systems": ["Windows", "Linux"], "needs": ["git", "java", "sdk", "hev", "gradle"], "target": [":app:assembleDebug", ":app:assembleRelease", ":app:assembleDebugAndroidTest", ":app:lintDebug", ":app:lintRelease"]},
+    {"id": "CHECK-1B-DOMAIN", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_domain_research.py", "expectedTests": 15},
+    {"id": "CHECK-1B-DOMAIN-ORACLE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_domain_batch_oracle.py", "expectedTests": 4},
+    {"id": "CHECK-1B-CATALOG", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "openssl"], "target": ["test_catalog_update_research.py", "catalog-handoff-probe.py"], "expectedTests": 28},
+    {"id": "CHECK-1B-EXPORT", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_evidence_export.py", "expectedTests": 13},
+    {"id": "CHECK-1B-NETWORK-MODEL", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_network_observation_research.py", "expectedTests": 4},
+    {"id": "CHECK-PRIVACY", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_privacy_scan.py", "expectedTests": 21},
+    {"id": "CHECK-PRIVACY-WORKTREE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_privacy_worktree.py", "expectedTests": 1, "requiresProjectGit": true},
+    {"id": "CHECK-PUBLICATION-RANGE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_publication_scan.py", "expectedTests": 15},
+    {"id": "CHECK-1B-TRANSPORT-PROGRESS", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_progress.py", "expectedTests": 14},
+    {"id": "CHECK-1B-TRANSPORT-CONTRACT", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_contract_research.py", "expectedTests": 17},
+    {"id": "CHECK-1B-PROVENANCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_catalog_provenance_research.py", "expectedTests": 6},
+    {"id": "CHECK-1B-ADAPTER-EVIDENCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_jvm_runner.py", "expectedTests": 17},
+    {"id": "CHECK-1B-DIAGNOSTIC-STATISTICS", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_diagnostic_statistics_research.py", "expectedTests": 24},
+    {"id": "CHECK-1B-ARCHITECTURE-CONTRACT", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_architecture_contract.py", "expectedTests": 7},
+    {"id": "CHECK-1B-DIAGNOSTIC-HISTORY", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_diagnostic_history_research.py", "expectedTests": 15},
+    {"id": "CHECK-1C-PLATFORM", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "java"], "target": "test_platform_jvm.py", "expectedTests": 1},
+    {"id": "CHECK-1B-PCAP", "kind": "deferred", "systems": ["Linux"], "needs": [], "target": "DV-1B-001, DV-1B-002, DV-1B-003"},
+    {"id": "CHECK-TEST-LAB-QWEN-ORACLE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_qwen_avd.py", "expectedTests": 34},
+    {"id": "CHECK-TEST-LAB-UPSTREAM-ORACLE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_upstream.py", "expectedTests": 14},
+    {"id": "CHECK-TEST-LAB-NATIVE-ORACLE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_native_oracle.py", "expectedTests": 10},
+    {"id": "CHECK-TEST-LAB-C-RELAY", "kind": "unittest", "systems": ["Linux"], "needs": ["python", "cc"], "target": "test_transport_native_linux.py", "expectedTests": 6},
+    {"id": "CHECK-TEST-LAB-HEV-BUILD", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git", "sdk", "hev"], "target": "test_hev_build_pair.py", "expectedTests": 1},
+    {"id": "CHECK-TEST-LAB-HEV-ORACLE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": ["test_hev_tun_contract.py", "test_udp_arm_comparison.py", "hev-comparison-local.py"], "expectedTests": 46},
+    {"id": "CHECK-1B-CONTRACT-CLOSURE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_contract_closure.py", "expectedTests": 1},
+    {"id": "CHECK-1B-OBSERVATION-REPLAY", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "observation-controls.py", "expectedTests": 6},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-PLAN", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_hev_jvm_plan.py", "expectedTests": 8},
+    {"id": "CHECK-TEST-LAB-PCAP", "kind": "pcap", "systems": ["Linux"], "needs": ["python", "unshare", "ip", "ethtool", "cc"], "target": "scripts/kernel-ops-pcap.py", "permission": "isolated Linux user/network namespace PCAP"},
+    {"id": "CHECK-TEST-LAB-TUN-OWNER", "kind": "host-probe", "systems": ["Linux"], "needs": ["python", "ip", "unshare", "pidfd"], "target": "scripts/test-lab/namespace-cleanup-probe.py", "permission": "isolated Linux TUN owner failure control"},
+    {"id": "CHECK-TEST-LAB-HEV", "kind": "hev-tun", "series": true, "systems": ["Linux"], "needs": ["python", "git", "hev", "cc", "make", "ip", "unshare"], "target": "scripts/test-lab/hev_tun.py", "permission": "isolated Linux user/network/PID namespace HEV TUN"},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-01", "kind": "hev-jvm-series", "arm": "wrapper", "systems": ["Linux"], "needs": ["python", "git", "java", "hev", "ip", "unshare"], "target": "scripts/test-lab/hev-jvm-series.py", "permission": "isolated Linux reviewed HEV/JVM comparison"},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-02", "kind": "hev-jvm-series", "arm": "blocking", "systems": ["Linux"], "needs": ["python", "git", "java", "hev", "ip", "unshare"], "target": "scripts/test-lab/hev-jvm-series.py", "permission": "isolated Linux reviewed HEV/JVM comparison"},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-03", "kind": "hev-jvm-series", "arm": "nio", "systems": ["Linux"], "needs": ["python", "git", "java", "hev", "ip", "unshare"], "target": "scripts/test-lab/hev-jvm-series.py", "permission": "isolated Linux reviewed HEV/JVM comparison"},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-04", "kind": "hev-jvm-series", "arm": "nio", "systems": ["Linux"], "needs": ["python", "git", "java", "hev", "ip", "unshare"], "target": "scripts/test-lab/hev-jvm-series.py", "permission": "isolated Linux reviewed HEV/JVM comparison"},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-05", "kind": "hev-jvm-series", "arm": "blocking", "systems": ["Linux"], "needs": ["python", "git", "java", "hev", "ip", "unshare"], "target": "scripts/test-lab/hev-jvm-series.py", "permission": "isolated Linux reviewed HEV/JVM comparison"},
+    {"id": "CHECK-TEST-LAB-HEV-JVM-06", "kind": "hev-jvm-series", "arm": "wrapper", "systems": ["Linux"], "needs": ["python", "git", "java", "hev", "ip", "unshare"], "target": "scripts/test-lab/hev-jvm-series.py", "permission": "isolated Linux reviewed HEV/JVM comparison"},
+    {"id": "CHECK-TEST-LAB-GO-TUN", "kind": "hev-tun", "series": true, "candidate": "go", "systems": ["Linux"], "needs": ["python", "git", "go", "ip", "unshare", "goInputs", "pidfd"], "target": "scripts/test-lab/hev_tun.py", "permission": "isolated Linux user/network/PID namespace Go TUN"},
+    {"id": "CHECK-TEST-LAB-RUST-TUN", "kind": "hev-tun", "series": true, "candidate": "rust", "systems": ["Linux"], "needs": ["python", "git", "cargo", "rustc", "cc", "ip", "unshare", "rustInputs"], "target": "scripts/test-lab/hev_tun.py", "permission": "isolated Linux user/network/PID namespace Rust TUN"},
+    {"id": "CHECK-TEST-LAB-STABILITY", "kind": "hev-tun", "series": true, "long": true, "systems": ["Linux"], "needs": ["python", "git", "hev", "cc", "make", "ip", "unshare"], "target": "scripts/test-lab/hev_tun.py", "permission": "isolated Linux user/network/PID namespace HEV TUN"},
+    {"id": "CHECK-TEST-LAB-STABILITY-GO", "kind": "hev-tun", "series": true, "long": true, "candidate": "go", "systems": ["Linux"], "needs": ["python", "git", "go", "ip", "unshare", "goInputs", "pidfd"], "target": "scripts/test-lab/hev_tun.py", "permission": "isolated Linux user/network/PID namespace Go TUN"},
+    {"id": "CHECK-TEST-LAB-STABILITY-RUST", "kind": "hev-tun", "series": true, "long": true, "candidate": "rust", "systems": ["Linux"], "needs": ["python", "git", "cargo", "rustc", "cc", "ip", "unshare", "rustInputs"], "target": "scripts/test-lab/hev_tun.py", "permission": "isolated Linux user/network/PID namespace Rust TUN"},
+    {"id": "CHECK-TEST-LAB-LWIP", "kind": "host-probe", "systems": ["Linux"], "needs": ["python", "git", "hev", "cc", "make", "ip", "unshare"], "target": "scripts/test-lab/lwip-direct.py", "permission": "isolated lwIP and HEV Linux TUN comparison"},
+    {"id": "CHECK-TEST-LAB-QUIC-DIRECT", "kind": "host-probe", "requiresTun": false, "systems": ["Linux"], "needs": ["python", "quic", "openssl", "ip", "unshare"], "target": "scripts/test-lab/quic-loopback.py", "permission": "isolated Linux QUIC direct fixture"},
+    {"id": "CHECK-TEST-LAB-QUIC-HEV", "kind": "host-probe", "candidate": "hev", "systems": ["Linux"], "needs": ["python", "quic", "openssl", "git", "hev", "cc", "make", "ip", "unshare"], "target": "scripts/test-lab/quic-tun.py", "permission": "isolated Linux QUIC over HEV TUN"},
+    {"id": "CHECK-TEST-LAB-QUIC-GO", "kind": "host-probe", "candidate": "go", "systems": ["Linux"], "needs": ["python", "quic", "openssl", "git", "go", "goInputs", "ip", "unshare", "pidfd"], "target": "scripts/test-lab/quic-tun.py", "permission": "isolated Linux QUIC over Go TUN"},
+    {"id": "CHECK-TEST-LAB-QUIC-RUST", "kind": "host-probe", "candidate": "rust", "systems": ["Linux"], "needs": ["python", "quic", "openssl", "git", "cargo", "rustc", "rustInputs", "cc", "ip", "unshare"], "target": "scripts/test-lab/quic-tun.py", "permission": "isolated Linux QUIC over Rust TUN"},
+    {"id": "CHECK-TEST-LAB-QUIC-LWIP", "kind": "host-probe", "candidate": "lwip", "systems": ["Linux"], "needs": ["python", "quic", "openssl", "git", "hev", "cc", "make", "ip", "unshare"], "target": "scripts/test-lab/quic-tun.py", "permission": "isolated Linux QUIC over direct lwIP TUN"},
+    {"id": "CHECK-TEST-LAB-ANDROID-INTEGRATION", "kind": "deferred", "systems": ["Linux"], "needs": [], "target": "minimal integrated transport and one authorized physical device"},
+    {"id": "CHECK-TEST-LAB-ANDROID-QUALIFICATION", "kind": "deferred", "systems": ["Linux"], "needs": [], "target": "authorized physical device matrix and full Android scenarios"},
+    {"id": "CHECK-1B-AVD", "kind": "deferred", "systems": ["Windows", "Linux"], "needs": [], "target": "DV-1B-004"},
+    {"id": "CHECK-1B-CI", "kind": "deferred", "systems": ["Linux"], "needs": [], "target": "GitHub-hosted CI", "permission": "remote CI"},
+    {"id": "CHECK-1G-PHYSICAL", "kind": "deferred", "systems": ["Windows", "Linux"], "needs": [], "target": "docs/ANDROID_PHYSICAL_TESTING_RU.md", "permission": "physical device"}
+  ]
+}

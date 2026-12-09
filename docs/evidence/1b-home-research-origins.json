@@ -1,0 +1,49 @@
+{
+  "files": [
+    {
+      "file": "1b-obs-discriminate.json",
+      "bundle": "adaptive-dpi-home-lab-research-closure-281fd04fea95.zip",
+      "member": "evidence/obs-discriminate.json",
+      "revision": "281fd04fea9545e1939322aff96664a820b65ccc",
+      "size": 7331,
+      "sha256": "08a241b6958bb90c396770900d971b319bf8cdd59b04c05a9a1bbd202797ed1e",
+      "relation": "identical to exported bundle member"
+    },
+    {
+      "file": "1b-obs-discriminate-analysis.json",
+      "bundle": "adaptive-dpi-home-lab-research-closure-281fd04fea95.zip",
+      "member": "evidence/obs-discriminate-analysis.json",
+      "revision": "281fd04fea9545e1939322aff96664a820b65ccc",
+      "size": 1941,
+      "sha256": "2b7c18c4285a5d2bc5c8b456a3e24dd63544d8359e84cb0ee0f0d639f19296fa",
+      "relation": "identical to exported bundle member"
+    },
+    {
+      "file": "1b-catalog-overlap.jsonl",
+      "bundle": "adaptive-dpi-home-lab-research-sufficiency-281fd04fea95.zip",
+      "member": "evidence/catalog-overlap.jsonl",
+      "revision": "281fd04fea9545e1939322aff96664a820b65ccc",
+      "size": 352,
+      "sha256": "60836477d09de0402d025431af9c7e49eb2e2b3bcbecd628f8517d7c90ccac40",
+      "relation": "identical to exported bundle member"
+    },
+    {
+      "file": "1b-probe-catalog-profile.json",
+      "bundle": "adaptive-dpi-home-lab-research-sufficiency-281fd04fea95.zip",
+      "member": "evidence/probe-catalog-profile.json",
+      "revision": "281fd04fea9545e1939322aff96664a820b65ccc",
+      "size": 1558,
+      "sha256": "a518c8b10bc2d9d54c8dce7d2dd871b32bcf058ae538da771afabf04a3e17cb8",
+      "relation": "identical to exported bundle member"
+    },
+    {
+      "file": "1b-probe-catalog-format.json",
+      "bundle": "adaptive-dpi-home-lab-research-sufficiency-281fd04fea95.zip",
+      "member": "evidence/probe-catalog-format.json",
+      "revision": "281fd04fea9545e1939322aff96664a820b65ccc",
+      "size": 78301,
+      "sha256": "5094de5fd1ae344590bf6da6ca551c83f61970beb705035163ac4b091a23b3a1",
+      "relation": "identical to exported bundle member"
+    }
+  ]
+}

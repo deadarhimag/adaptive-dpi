@@ -1,0 +1,82 @@
+ready
+TCP_EVENT {"fixture":"echo","connection":1,"event":"handler-start","monotonicNs":11300426606100,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":1,"event":"first-read","monotonicNs":11300608026700,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":1,"event":"finish","monotonicNs":11301107902200,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+UDP echo: 5 bytes
+DNS/UDP: 30/46 bytes
+TCP_EVENT {"fixture":"echo","connection":2,"event":"handler-start","monotonicNs":11302246826500,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":2,"event":"first-read","monotonicNs":11302635990800,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":2,"event":"finish","monotonicNs":11303131859100,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+UDP echo: 5 bytes
+DNS/UDP: 30/46 bytes
+TCP_EVENT {"fixture":"echo","connection":3,"event":"handler-start","monotonicNs":11304246490900,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":3,"event":"first-read","monotonicNs":11304657516300,"received":1,"payloadReceived":1,"sent":0,"error":null,"errno":null}
+TCP echo: 1 bytes
+UDP echo: 1 bytes
+TCP_EVENT {"fixture":"echo","connection":3,"event":"finish","monotonicNs":11305707150700,"received":1,"payloadReceived":1,"sent":1,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":4,"event":"handler-start","monotonicNs":11305815374800,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+UDP echo: 1 bytes
+UDP echo: 1 bytes
+TCP_EVENT {"fixture":"echo","connection":5,"attempt":3,"event":"handler-start","monotonicNs":11310225795800,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":6,"attempt":0,"event":"handler-start","monotonicNs":11310255260000,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":7,"attempt":1,"event":"handler-start","monotonicNs":11310256373400,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":8,"attempt":2,"event":"handler-start","monotonicNs":11310262839000,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":6,"attempt":0,"event":"first-read","monotonicNs":11310324167500,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":5,"attempt":3,"event":"first-read","monotonicNs":11310324356600,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":8,"attempt":2,"event":"first-read","monotonicNs":11310324710900,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":7,"attempt":1,"event":"first-read","monotonicNs":11310325414600,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":5,"attempt":3,"event":"finish","monotonicNs":11310835765100,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":7,"attempt":1,"event":"finish","monotonicNs":11310836365000,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":8,"attempt":2,"event":"finish","monotonicNs":11310836806700,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":6,"attempt":0,"event":"finish","monotonicNs":11310837059800,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+UDP echo: 5 bytes
+UDP echo: 5 bytes
+UDP echo: 5 bytes
+UDP echo: 5 bytes
+DNS/UDP: 30/46 bytes
+DNS/UDP: 30/46 bytes
+DNS/UDP: 30/46 bytes
+DNS/UDP: 30/46 bytes
+TCP_EVENT {"fixture":"echo","connection":9,"attempt":5,"event":"handler-start","monotonicNs":11312328141300,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":10,"attempt":4,"event":"handler-start","monotonicNs":11312332302200,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":11,"attempt":6,"event":"handler-start","monotonicNs":11312332775100,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":12,"attempt":7,"event":"handler-start","monotonicNs":11312337679800,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":4,"event":"finish","monotonicNs":11312346708000,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":11,"attempt":6,"event":"first-read","monotonicNs":11312357413500,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":12,"attempt":7,"event":"first-read","monotonicNs":11312358233300,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":9,"attempt":5,"event":"first-read","monotonicNs":11312358415600,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":10,"attempt":4,"event":"first-read","monotonicNs":11312358756100,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":11,"attempt":6,"event":"finish","monotonicNs":11312850164100,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":12,"attempt":7,"event":"finish","monotonicNs":11312850551600,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":10,"attempt":4,"event":"finish","monotonicNs":11312851313700,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":9,"attempt":5,"event":"finish","monotonicNs":11312855237200,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+UDP echo: 5 bytes
+UDP echo: 5 bytes
+UDP echo: 5 bytes
+UDP echo: 5 bytes
+DNS/UDP: 30/46 bytes
+DNS/UDP: 30/46 bytes
+DNS/UDP: 30/46 bytes
+DNS/UDP: 30/46 bytes
+TCP_EVENT {"fixture":"echo","connection":13,"attempt":8,"event":"handler-start","monotonicNs":11314418353000,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":14,"attempt":11,"event":"handler-start","monotonicNs":11314418575500,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":15,"attempt":14,"event":"handler-start","monotonicNs":11314419054400,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":16,"attempt":17,"event":"handler-start","monotonicNs":11314419543700,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"long","connection":17,"event":"handler-start","monotonicNs":11318295958700,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"long","connection":17,"event":"command-read","monotonicNs":11318417181100,"received":1,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"long","connection":17,"event":"payload-start","monotonicNs":11318417407900,"received":5,"payloadReceived":4,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":16,"attempt":17,"event":"finish","monotonicNs":11320951253600,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":15,"attempt":14,"event":"finish","monotonicNs":11320951351800,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":14,"attempt":11,"event":"finish","monotonicNs":11320951597000,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":13,"attempt":8,"event":"finish","monotonicNs":11320951725700,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"long","connection":17,"event":"finish","monotonicNs":11388274088800,"received":1125,"payloadReceived":1124,"sent":2,"error":null,"errno":null}

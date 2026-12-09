@@ -1,0 +1,822 @@
+[
+  {
+    "id": "CHECK-1B-DNS-RESEARCH",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-DNS-RESEARCH/result.json",
+    "target": "test_dns_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-RUNNER",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-RUNNER/result.json",
+    "target": "test_test_runner.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Изменена только тестовая фикстура. Контракт production и список тестов прежние.",
+    "repeat": "Windows 86/86; independent Linux 86/86",
+    "actual": "Исходный FAIL, 85/86. Целевой повтор PASS на проверенной фикстуре.",
+    "regressionEvidence": [
+      "regression/windows-candidate/unittest.json",
+      "closure/linux-review/linux-receipt.json"
+    ],
+    "reviewedCandidateTree": "6c8b61b6b4a153f14578937c5cc6f49a2c8626df",
+    "reviewedFixtureBlob": "9a96f0223a1dd43642e745497554885c70391eb0"
+  },
+  {
+    "id": "CHECK-TEST-LAB-SOURCE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-SOURCE/result.json",
+    "target": "test_lab_source.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "git"
+    ],
+    "reason": "Синтетический экспорт и правила аутентификации прежние. Байты и дерево исходного снимка проверены отдельно.",
+    "repeat": "Windows 22/22 + сверка исходного снимка",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-INFRA",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-INFRA/result.json",
+    "target": ".github/scripts/test-stage1b-evidence.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "Windows 45/45",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-HOST",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-HOST/result.json",
+    "target": ".github/scripts/test-vpn-process-recovery-host.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "bash"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-JVM",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-JVM/result.json",
+    "target": ".github/scripts/stage1b-evidence.py",
+    "kind": "jvm",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "sdk",
+      "hev",
+      "gradle"
+    ],
+    "reason": "Gradle, pin, SDK/HEV-контракт, Android/JVM исходники и сборщик прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-ANDROID-BUILD",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-ANDROID-BUILD/result.json",
+    "target": [
+      ":app:assembleDebug",
+      ":app:assembleRelease",
+      ":app:assembleDebugAndroidTest",
+      ":app:lintDebug",
+      ":app:lintRelease"
+    ],
+    "kind": "build",
+    "needs": [
+      "git",
+      "java",
+      "sdk",
+      "hev",
+      "gradle"
+    ],
+    "reason": "Gradle, pin, SDK/HEV-контракт, Android/JVM исходники и сборщик прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-DOMAIN",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-DOMAIN/result.json",
+    "target": "test_domain_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-DOMAIN-ORACLE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-DOMAIN-ORACLE/result.json",
+    "target": "test_domain_batch_oracle.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-CATALOG",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-CATALOG/result.json",
+    "target": [
+      "test_catalog_update_research.py",
+      "catalog-handoff-probe.py"
+    ],
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "openssl"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-EXPORT",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-EXPORT/result.json",
+    "target": "test_evidence_export.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "Windows 11/11 + скан кандидата",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-NETWORK-MODEL",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-NETWORK-MODEL/result.json",
+    "target": "test_network_observation_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-PRIVACY",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-PRIVACY/result.json",
+    "target": "test_privacy_scan.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "git"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-PRIVACY-WORKTREE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/GROUPS.json",
+    "target": "test_privacy_worktree.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "git"
+    ],
+    "reason": "Требуется Git-индекс, исходный снимок его не содержит.",
+    "repeat": "Отдельный аудит текущего Git",
+    "actual": "NOT_APPLICABLE в исходном LAB-HOST"
+  },
+  {
+    "id": "CHECK-PUBLICATION-RANGE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-PUBLICATION-RANGE/result.json",
+    "target": "test_publication_scan.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "git"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-TRANSPORT-PROGRESS",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-TRANSPORT-PROGRESS/result.json",
+    "target": "test_transport_progress.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-TRANSPORT-CONTRACT",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-TRANSPORT-CONTRACT/result.json",
+    "target": "test_transport_contract_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-PROVENANCE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-PROVENANCE/result.json",
+    "target": "test_catalog_provenance_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-ADAPTER-EVIDENCE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-ADAPTER-EVIDENCE/result.json",
+    "target": "test_transport_jvm_runner.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-DIAGNOSTIC-STATISTICS",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-DIAGNOSTIC-STATISTICS/result.json",
+    "target": "test_diagnostic_statistics_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-ARCHITECTURE-CONTRACT",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-ARCHITECTURE-CONTRACT/result.json",
+    "target": "test_architecture_contract.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "Windows 7/7",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-DIAGNOSTIC-HISTORY",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-DIAGNOSTIC-HISTORY/result.json",
+    "target": "test_diagnostic_history_research.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1C-PLATFORM",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1C-PLATFORM/result.json",
+    "target": "test_platform_jvm.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "java"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-QWEN-ORACLE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-QWEN-ORACLE/result.json",
+    "target": "test_qwen_avd.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-UPSTREAM-ORACLE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-UPSTREAM-ORACLE/result.json",
+    "target": "test_transport_upstream.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-NATIVE-ORACLE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-NATIVE-ORACLE/result.json",
+    "target": "test_transport_native_oracle.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-C-RELAY",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-C-RELAY/result.json",
+    "target": "test_transport_native_linux.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "cc"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-BUILD",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-BUILD/result.json",
+    "target": "test_hev_build_pair.py",
+    "kind": "unittest",
+    "needs": [
+      "python",
+      "git",
+      "sdk",
+      "hev"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-ORACLE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-ORACLE/result.json",
+    "target": [
+      "test_hev_tun_contract.py",
+      "test_udp_arm_comparison.py",
+      "hev-comparison-local.py"
+    ],
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-CONTRACT-CLOSURE",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-CONTRACT-CLOSURE/result.json",
+    "target": "test_contract_closure.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-1B-OBSERVATION-REPLAY",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-1B-OBSERVATION-REPLAY/result.json",
+    "target": "observation-controls.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-PLAN",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-PLAN/result.json",
+    "target": "test_hev_jvm_plan.py",
+    "kind": "unittest",
+    "needs": [
+      "python"
+    ],
+    "reason": "Точный target и его модули прежние, фикстура раннера не входит в набор.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-PCAP",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-PCAP/result.json",
+    "target": "scripts/kernel-ops-pcap.py",
+    "kind": "pcap",
+    "needs": [
+      "python",
+      "unshare",
+      "ip",
+      "ethtool",
+      "cc"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-TUN-OWNER",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/result.json",
+    "target": "scripts/test-lab/namespace-cleanup-probe.py",
+    "kind": "host-probe",
+    "needs": [
+      "python",
+      "ip",
+      "unshare",
+      "pidfd"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV/result.json",
+    "target": "scripts/test-lab/hev_tun.py",
+    "kind": "hev-tun",
+    "needs": [
+      "python",
+      "git",
+      "hev",
+      "cc",
+      "make",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-01",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-01/result.json",
+    "target": "scripts/test-lab/hev-jvm-series.py",
+    "kind": "hev-jvm-series",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "hev",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-02",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-02/result.json",
+    "target": "scripts/test-lab/hev-jvm-series.py",
+    "kind": "hev-jvm-series",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "hev",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-03",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-03/result.json",
+    "target": "scripts/test-lab/hev-jvm-series.py",
+    "kind": "hev-jvm-series",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "hev",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-04",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-04/result.json",
+    "target": "scripts/test-lab/hev-jvm-series.py",
+    "kind": "hev-jvm-series",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "hev",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-05",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-05/result.json",
+    "target": "scripts/test-lab/hev-jvm-series.py",
+    "kind": "hev-jvm-series",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "hev",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-HEV-JVM-06",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-HEV-JVM-06/result.json",
+    "target": "scripts/test-lab/hev-jvm-series.py",
+    "kind": "hev-jvm-series",
+    "needs": [
+      "python",
+      "git",
+      "java",
+      "hev",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-GO-TUN",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-GO-TUN/result.json",
+    "target": "scripts/test-lab/hev_tun.py",
+    "kind": "hev-tun",
+    "needs": [
+      "python",
+      "git",
+      "go",
+      "ip",
+      "unshare",
+      "goInputs",
+      "pidfd"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-STABILITY",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-STABILITY/result.json",
+    "target": "scripts/test-lab/hev_tun.py",
+    "kind": "hev-tun",
+    "needs": [
+      "python",
+      "git",
+      "hev",
+      "cc",
+      "make",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-STABILITY-GO",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-STABILITY-GO/result.json",
+    "target": "scripts/test-lab/hev_tun.py",
+    "kind": "hev-tun",
+    "needs": [
+      "python",
+      "git",
+      "go",
+      "ip",
+      "unshare",
+      "goInputs",
+      "pidfd"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-LWIP",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-LWIP/result.json",
+    "target": "scripts/test-lab/lwip-direct.py",
+    "kind": "host-probe",
+    "needs": [
+      "python",
+      "git",
+      "hev",
+      "cc",
+      "make",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-QUIC-DIRECT",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/result.json",
+    "target": "scripts/test-lab/quic-loopback.py",
+    "kind": "host-probe",
+    "needs": [
+      "python",
+      "quic",
+      "openssl",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-QUIC-HEV",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-QUIC-HEV/result.json",
+    "target": "scripts/test-lab/quic-tun.py",
+    "kind": "host-probe",
+    "needs": [
+      "python",
+      "quic",
+      "openssl",
+      "git",
+      "hev",
+      "cc",
+      "make",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-QUIC-GO",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-QUIC-GO/result.json",
+    "target": "scripts/test-lab/quic-tun.py",
+    "kind": "host-probe",
+    "needs": [
+      "python",
+      "quic",
+      "openssl",
+      "git",
+      "go",
+      "goInputs",
+      "ip",
+      "unshare",
+      "pidfd"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  },
+  {
+    "id": "CHECK-TEST-LAB-QUIC-LWIP",
+    "revision": "7d162d4e5b099b71cd570814910c91dec47c3a51",
+    "tree": "4693ccfed06006415ee47e151bf16c2c62c9d5a3",
+    "evidence": "qualification/guest/results/CHECK-TEST-LAB-QUIC-LWIP/result.json",
+    "target": "scripts/test-lab/quic-tun.py",
+    "kind": "host-probe",
+    "needs": [
+      "python",
+      "quic",
+      "openssl",
+      "git",
+      "hev",
+      "cc",
+      "make",
+      "ip",
+      "unshare"
+    ],
+    "reason": "Раннер, входы, сценарий, нагрузка и валидатор прежние.",
+    "repeat": "не требуется",
+    "actual": "PASS на исходной ревизии"
+  }
+]

@@ -3,6 +3,7 @@
 param(
     [Parameter(Mandatory)][string]$TransportTarget,
     [string]$ArtifactDirectory,
+    [Parameter(Mandatory)][ValidateNotNullOrEmpty()][string]$ExpectedModel,
     [string]$Serial,
     [string]$LogDirectory
 )
@@ -85,10 +86,10 @@ try {
     }
     $artifact = (Resolve-Path -LiteralPath $ArtifactDirectory).Path
     if (-not $LogDirectory) {
-        $LogDirectory = Join-Path (Get-Location).Path ('разрешённое Android-устройство-logs-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
+        $LogDirectory = Join-Path (Get-Location).Path ('разрешённого Android-устройства-logs-' + (Get-Date -Format 'yyyyMMdd-HHmmss-fff'))
     }
     $logs = (New-Item -ItemType Directory -Path $LogDirectory -Force).FullName
-    $scratch = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('adaptive-разрешённое Android-устройство-' + [guid]::NewGuid().ToString('N')))).FullName
+    $scratch = (New-Item -ItemType Directory -Path (Join-Path ([IO.Path]::GetTempPath()) ('adaptive-разрешённого Android-устройства-' + [guid]::NewGuid().ToString('N')))).FullName
     $certificateScript = Join-Path $PSScriptRoot 'apk-certificate.py'
     $fixtureScript = Join-Path $PSScriptRoot 'transport-fixture.py'
     $appApk = Join-Path $artifact 'app-debug.apk'
@@ -116,13 +117,13 @@ try {
     $ip = $null
     if (-not [Net.IPAddress]::TryParse($TransportTarget, [ref]$ip) -or $ip.ToString() -ne $TransportTarget -or
         $TransportTarget -notmatch '^(10\.|172\.(1[6-9]|2[0-9]|3[01])\.|192\.168\.)') {
-        throw 'Укажите частный IPv4 компьютера, например 192.168.0.157.'
+        throw 'Укажите частный IPv4 компьютера.'
     }
     $localAddresses = [Net.NetworkInformation.NetworkInterface]::GetAllNetworkInterfaces() |
         Where-Object { $_.OperationalStatus -eq 'Up' } |
         ForEach-Object { $_.GetIPProperties().UnicastAddresses } |
         ForEach-Object { $_.Address.ToString() }
-    if ($TransportTarget -notin $localAddresses) { throw "Адрес $TransportTarget не назначен активному адаптеру этого ПК." }
+    if ($TransportTarget -notin $localAddresses) { throw "Частный IPv4 не назначен активному адаптеру этого ПК." }
 
     $info = Get-Content -LiteralPath $infoPath -Raw -Encoding UTF8 | ConvertFrom-Json
     if ($info.commit -notmatch '^[0-9a-f]{40}$' -or $info.certificateSha256 -notmatch '^[0-9a-f]{64}$' -or
@@ -141,18 +142,18 @@ try {
 
     $devices = & $adb devices -l
     if ($LASTEXITCODE -ne 0) { throw 'Не удалось получить список устройств ADB.' }
-    $pixels = @(foreach ($line in $devices) {
+    $candidates = @(foreach ($line in $devices) {
         if ($line -match '^(\S+)\s+device\b') {
             $id = $Matches[1]
             if ($id -notmatch ':\d+$|\._adb-tls-connect\._tcp\.?$' -or ($Serial -and $id -ne $Serial)) { continue }
             $model = & $adb -s $id shell getprop ro.product.model
-            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($env:ADAPTIVE_DPI_EXPECTED_MODEL) -and ($model -join '').Trim() -eq $env:ADAPTIVE_DPI_EXPECTED_MODEL) { $id }
+            if ($LASTEXITCODE -eq 0 -and ($model -join '').Trim() -ceq $ExpectedModel) { $id }
         }
     })
-    if ($pixels.Count -ne 1) {
-        throw 'Нужен один доступный разрешённое Android-устройство по ADB Wi-Fi. Проверьте беспроводную отладку. Для нескольких устройств укажите -Serial.'
+    if ($candidates.Count -ne 1) {
+        throw 'Нужно одно доступное устройство заданного профиля по ADB Wi-Fi. Проверьте беспроводную отладку. Для нескольких устройств укажите -Serial.'
     }
-    $selected = $pixels[0]
+    $selected = $candidates[0]
     $userId = ((Invoke-Device @('shell', 'am', 'get-current-user')) -join '').Trim()
     if ($userId -notmatch '^\d+$') { throw 'Не удалось определить активного пользователя Android.' }
     $services = Invoke-Device @('shell', 'dumpsys', 'activity', 'services', "$appPackage/.vpn.AdaptiveVpnService")
@@ -171,14 +172,14 @@ try {
         if (Select-String -LiteralPath $fixtureLog -Pattern '^ready$' -Quiet) { $ready = $true; break }
         Start-Sleep -Milliseconds 250
     }
-    if (-not $ready) { throw "Стенд не запустился на $TransportTarget. Проверьте fixture-errors.log и порты 39052 и 39053." }
-    Write-Host "Стенд запущен на $TransportTarget. Доступ с телефона будет проверен до включения VPN."
+    if (-not $ready) { throw "Стенд не запустился на выбранном адаптере. Проверьте fixture-errors.log и порты 39052 и 39053." }
+    Write-Host "Стенд запущен на выбранном адаптере. Доступ с телефона будет проверен до включения VPN."
 
     if ($installApp) { Invoke-Device @('install', '--user', $userId, '-r', $appApk) | Write-Host }
     if ($installTests) { Invoke-Device @('install', '--user', $userId, '-r', '-t', $testApk) | Write-Host }
     if (-not $installApp -and -not $installTests) { Write-Host 'Оба APK уже установлены.' }
 
-    Write-Host 'Разблокируйте разрешённое Android-устройство. Тест сам запустит оба VPN-сеанса. Подтвердите только системный запрос VPN, если он появится.'
+    Write-Host 'Разблокируйте тестовое устройство. Тест сам запустит оба VPN-сеанса. Подтвердите только системный запрос VPN, если он появится.'
     Write-Host 'Согласие ожидается до двух минут. Кнопку «Запустить проверочный сеанс» нажимать не нужно.'
     $captureAndroidLog = $true
     $testLog = Join-Path $logs 'instrumentation.log'

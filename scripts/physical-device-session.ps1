@@ -1,5 +1,5 @@
 #requires -Version 5.1
-# Снимок и восстановление состояния разрешённое Android-устройство вокруг проверок на раннере разрешённое Android-устройство (задача 1.6a).
+# Снимок и восстановление состояния разрешённого Android-устройства вокруг проверок на раннере разрешённого Android-устройства (задача 1.6a).
 # Находит телефон и сам не запускает тестов. Действия:
 #   Snapshot  - проверяет предварительные условия и записывает исходное состояние в $StateFile;
 #   WifiCycle - выключает и снова включает Wi-Fi (нужно подключение по USB, иначе ADB по Wi-Fi оборвётся);
@@ -11,6 +11,7 @@ param(
     [Parameter(Mandatory)][ValidateSet('Snapshot', 'WifiCycle', 'Capabilities', 'Collect', 'Restore')][string]$Action,
     [Parameter(Mandatory)][string]$StateFile,
     [string]$Serial,
+    [string]$ExpectedModel,
     [string]$LogDirectory,
     [string]$ArtifactDirectory
 )
@@ -51,7 +52,8 @@ function Invoke-Device {
     return $result
 }
 
-function Select-Pixel {
+function Select-TestDevice {
+    if (-not $ExpectedModel) { throw 'Для Snapshot укажите модель разрешённого тестового устройства.' }
     $devices = & $adb devices -l
     if ($LASTEXITCODE -ne 0) { throw 'Не удалось получить список устройств ADB.' }
     $found = @(foreach ($line in $devices) {
@@ -59,11 +61,11 @@ function Select-Pixel {
             $id = $Matches[1]
             if ($Serial -and $id -ne $Serial) { continue }
             $model = & $adb -s $id shell getprop ro.product.model
-            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($env:ADAPTIVE_DPI_EXPECTED_MODEL) -and ($model -join '').Trim() -eq $env:ADAPTIVE_DPI_EXPECTED_MODEL) { $id }
+            if ($LASTEXITCODE -eq 0 -and ($model -join '').Trim() -ceq $ExpectedModel) { $id }
         }
     })
     if ($found.Count -ne 1) {
-        throw 'Нужен ровно один доступный разрешённое Android-устройство в списке adb devices. Для нескольких устройств укажите serial.'
+        throw 'Нужно ровно одно доступное устройство заданного профиля в списке adb devices. Для нескольких устройств укажите serial.'
     }
     return $found[0]
 }
@@ -98,7 +100,7 @@ function Test-OurService {
 try {
     $adb = Find-Adb
     if ($Action -eq 'Snapshot') {
-        $selected = Select-Pixel
+        $selected = Select-TestDevice
         $call = ((Invoke-Device @('shell', 'dumpsys', 'telephony.registry')) -join "`n")
         if ($call -match 'mCallState=([1-9])') { throw 'Телефон занят: идёт или поступает звонок.' }
         if (Test-OurService) { throw 'На телефоне уже запущен Adaptive DPI VPN. Остановите его в приложении.' }
@@ -139,7 +141,6 @@ try {
             $table = Invoke-Device @('logcat', '-d', '-s', 'KernelCaps:I') | Where-Object { $_ -match 'KernelCaps' }
             $table | Set-Content -LiteralPath (Join-Path $logs 'kernel-capabilities.txt') -Encoding UTF8
             $table | ForEach-Object { Write-Host $_ }
-            if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ("``````text`n" + ($table -join "`n") + "`n``````") }
             if (-not (($output -join "`n") -match 'OK \(1 test\)')) { throw 'Эксперимент 1.6 завершился ошибкой: см. instrumentation.log.' }
         } elseif ($Action -eq 'Collect') {
             if (-not $LogDirectory) { throw 'Для Collect нужен LogDirectory.' }
@@ -164,7 +165,6 @@ try {
             } catch { $problems += "Служба VPN: $($_.Exception.Message)" }
             if ($problems.Count -gt 0) {
                 foreach ($problem in $problems) { Write-Host "НЕ ВОССТАНОВЛЕНО. $problem" -ForegroundColor Red }
-                if ($env:GITHUB_STEP_SUMMARY) { Add-Content -LiteralPath $env:GITHUB_STEP_SUMMARY -Value ("**Не восстановлено:** " + ($problems -join ' ')) }
                 throw 'Исходное состояние телефона восстановлено не полностью.'
             }
             Write-Host 'Исходное состояние телефона восстановлено.'

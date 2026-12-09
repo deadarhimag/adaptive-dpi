@@ -1,0 +1,2 @@
+{"rulesPerGeneration": 12000, "oneRetainedBytes": 5939965, "twoRetainedBytes": 11763261, "afterReleaseBytes": 5938041, "peakTracedBytes": 13652725, "oldReaderReleased": true}
+{"rulesPerGeneration": 24000, "oneRetainedBytes": 11776048, "twoRetainedBytes": 23552184, "afterReleaseBytes": 11776324, "peakTracedBytes": 27461320, "oldReaderReleased": true}

@@ -1,0 +1,69 @@
+{
+  "overall": "FAIL",
+  "capacity": 8,
+  "extent": 512,
+  "rounds": 1,
+  "switchIntervalSeconds": 0.005,
+  "timingScope": "CPython comparative observation; PASS attests integrity and lifecycle only",
+  "rows": [
+    {
+      "round": 1,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "offered": 0,
+      "dropped": 0,
+      "pathWallNanos": 911200,
+      "pathProcessCpuNanos": 0,
+      "remaining": 0,
+      "ok": true
+    },
+    {
+      "round": 1,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "offered": 0,
+      "dropped": 0,
+      "pathWallNanos": 871700,
+      "pathProcessCpuNanos": 0,
+      "remaining": 0,
+      "ok": true
+    },
+    {
+      "round": 1,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "offered": 0,
+      "dropped": 0,
+      "pathWallNanos": 1086900,
+      "pathProcessCpuNanos": 0,
+      "remaining": 0,
+      "ok": true
+    },
+    {
+      "round": 1,
+      "mode": "queue-model",
+      "verifiedExchanges": 512,
+      "offered": 8,
+      "dropped": 504,
+      "pathWallNanos": 2637200,
+      "pathProcessCpuNanos": 15625000,
+      "joined": true,
+      "processed": 0,
+      "consumerError": "ArithmeticError",
+      "consumerCpuNanos": 0,
+      "remaining": 7,
+      "ok": false
+    },
+    {
+      "round": 1,
+      "mode": "baseline",
+      "verifiedExchanges": 512,
+      "offered": 0,
+      "dropped": 0,
+      "pathWallNanos": 1090300,
+      "pathProcessCpuNanos": 0,
+      "remaining": 0,
+      "ok": true
+    }
+  ]
+}

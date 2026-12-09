@@ -1,0 +1,26 @@
+--- a/engine/engine.go
++++ b/engine/engine.go
+@@ -91,11 +91,6 @@
+ // Stop shuts the default engine down.
+ func Stop() error {
+ 	_engineMu.Lock()
+-	if _defaultDevice != nil {
+-		fmt.Fprintln(os.Stderr, "stage=device.close.begin")
+-		_defaultDevice.Close()
+-		fmt.Fprintln(os.Stderr, "stage=device.close.end")
+-	}
+ 	if _defaultStack != nil {
+ 		fmt.Fprintln(os.Stderr, "stage=stack.close.begin")
+ 		_defaultStack.Close()
+@@ -112,6 +107,11 @@
+ 		sample.Stop()
+ 		fmt.Fprintln(os.Stderr, "stage=stack.wait.end")
+ 	}
++	if _defaultDevice != nil {
++		fmt.Fprintln(os.Stderr, "stage=device.close.begin")
++		_defaultDevice.Close()
++		fmt.Fprintln(os.Stderr, "stage=device.close.end")
++	}
+ 	_engineMu.Unlock()
+ 	return nil
+ }

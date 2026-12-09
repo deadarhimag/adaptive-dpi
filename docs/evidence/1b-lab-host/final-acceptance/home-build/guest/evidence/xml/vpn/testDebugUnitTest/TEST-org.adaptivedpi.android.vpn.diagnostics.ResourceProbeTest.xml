@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" tests="18" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:27.242Z" hostname="[LOCAL_HOST]" time="5.596">
+  <properties/>
+  <testcase name="cancellationDuringDnsReturnsControlWithoutWaitingForTheResolver" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.189"/>
+  <testcase name="reportsDnsFailureAndUsesAnIndependentHeaderDeadline" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.618"/>
+  <testcase name="tcpFailuresKeepResetTimeoutAndUnreachableApart" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.008"/>
+  <testcase name="untrustedOrMismatchedCertificatesAreReportedSeparatelyFromTlsFailures" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.676"/>
+  <testcase name="unavailableResolverIsNotADnsObservation" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.001"/>
+  <testcase name="usesOverallDeadlineWhenStageBudgetIsLonger" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.704"/>
+  <testcase name="overallDeadlineEndingOnTheSecondAddressDoesNotStartTheThird" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="2.405"/>
+  <testcase name="probeAddressPolicyRejectsPrivateAndServiceRanges" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.001"/>
+  <testcase name="followsSameOriginRedirect" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.006"/>
+  <testcase name="specialAddressIsRejectedBeforeAnySocketIsOpenedIncludingAfterARedirect" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.005"/>
+  <testcase name="serverAlertResetAndSilenceAfterClientHelloGetTheirOwnStatuses" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.419"/>
+  <testcase name="localCleartextPolicyIsNotReportedAsAServerRestriction" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.001"/>
+  <testcase name="cancellationClosesSocketWhileResponseIsPendingAndReturnsQuickly" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.003"/>
+  <testcase name="onlyAddressModeSkipsDnsAndDoesNotFollowRedirects" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.002"/>
+  <testcase name="mismatchedContentOnFirstAddressDoesNotHideAWorkingAddress" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.007"/>
+  <testcase name="distinguishesCorrectContentFromMismatchAndServerRefusals" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.012"/>
+  <testcase name="foreignRedirectIsReportedWithOnlyTheTargetHost" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.009"/>
+  <testcase name="secondAddressGivesTheContentAfterTheFirstRejectsTls" classname="org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest" time="0.527"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

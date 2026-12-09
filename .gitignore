@@ -40,3 +40,6 @@ google-services.json
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Private test profiles and local primary diagnostics
+/.local/

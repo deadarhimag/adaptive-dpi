@@ -1,0 +1,63 @@
+{
+  "tcpUdpAndDnsTraverseTunAcrossTwoSessions.instrumentation.txt": {
+    "kind": "primary-exported-by-qwen",
+    "sourceArchive": {
+      "size": 27412,
+      "sha256": "df6be16f80e865f4f34641018da8fe296b7ac79a2b0c0a26bceaebafacdd5207"
+    },
+    "member": "tcpUdpAndDnsTraverseTunAcrossTwoSessions.log",
+    "researchRevision": "094eaa0fd1cd8cad18d20a63e2c72ac17a52a165",
+    "size": 5353,
+    "sha256": "98890abddecbc7550604a2b6b579fda3d7eba5264c87022e801df3bdd6c53a71"
+  },
+  "grantsVpnThroughAndroidConfirmationDialog.instrumentation.txt": {
+    "kind": "primary-exported-by-qwen",
+    "sourceArchive": {
+      "size": 27412,
+      "sha256": "df6be16f80e865f4f34641018da8fe296b7ac79a2b0c0a26bceaebafacdd5207"
+    },
+    "member": "grantsVpnThroughAndroidConfirmationDialog.log",
+    "researchRevision": "094eaa0fd1cd8cad18d20a63e2c72ac17a52a165",
+    "size": 821,
+    "sha256": "a11fac205b3860445d0baf9f45d647f3b317deef5475518cbb6cab3b1a4f528b"
+  },
+  "ci-106-repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources.derived.instrumentation.txt": {
+    "kind": "derived-single-method",
+    "sourceCI": 106,
+    "source": {
+      "size": 5748,
+      "sha256": "79859f82a7ff6c0684ae60fc9c8f5526b884e08e4b964ccb780a6f569f7052e5"
+    },
+    "sourceMember": "extended-instrumentation.log",
+    "method": "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources",
+    "transformation": "Selected original start/terminal bundles. Set current and numtests to one. Synthesized a footer without elapsed time.",
+    "size": 792,
+    "sha256": "936759a342afd98664596c7882b71b588cdc4cbc59f28946f52935bec792f16c"
+  },
+  "ci-106-tcpUploadSurvivesSeventySecondsThroughTun.derived.instrumentation.txt": {
+    "kind": "derived-single-method",
+    "sourceCI": 106,
+    "source": {
+      "size": 5748,
+      "sha256": "79859f82a7ff6c0684ae60fc9c8f5526b884e08e4b964ccb780a6f569f7052e5"
+    },
+    "sourceMember": "extended-instrumentation.log",
+    "method": "tcpUploadSurvivesSeventySecondsThroughTun",
+    "transformation": "Selected original start/terminal bundles. Set current and numtests to one. Synthesized a footer without elapsed time.",
+    "size": 752,
+    "sha256": "c0c1a915eb9c902196e193bb6baed3ae2e4db6ed4943fd750ee7b0ef25ab9cc0"
+  },
+  "ci-102-tcpUploadSurvivesSeventySecondsThroughTun.derived.instrumentation.txt": {
+    "kind": "derived-single-method",
+    "sourceCI": 102,
+    "source": {
+      "size": 26256,
+      "sha256": "90e0b4339ae16124ebdfc9f2316656791bc56be90d6c674d670aa7117329efe7"
+    },
+    "sourceMember": "extended-instrumentation.log",
+    "method": "tcpUploadSurvivesSeventySecondsThroughTun",
+    "transformation": "Selected original start/terminal bundles. Set current and numtests to one. Synthesized a footer without elapsed time.",
+    "size": 6695,
+    "sha256": "71a660aefcb85b605e491bdaf119c65a95739944cc8524fb790c86e5f4adbc70"
+  }
+}

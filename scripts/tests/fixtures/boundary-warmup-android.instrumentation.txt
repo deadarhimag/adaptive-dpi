@@ -1,0 +1,71 @@
+12-01 08:01:30.240 QwenTriage: 9637babeddc144c08c9441990d4d6f6d:begin
+12-01 08:01:30.933 TestRunner: run started: 1 tests
+12-01 08:01:30.934 TestRunner: started: repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest)
+12-01 08:01:32.026 AdaptiveHev: config: 0
+12-01 08:01:32.026 AdaptiveHev: task-system: 0
+12-01 08:01:32.026 AdaptiveHev: tun-init: 0
+12-01 08:01:32.568 AdaptiveHev: loop-exit: 0
+12-01 08:01:32.618 ExtendedTunTest: UDP RECEIVE outcome: UdpReceiveFailure(category=CANCELLED, code=SESSION_CANCELLED, errno=null, transportState=Stopping, controllerState=Stopping)
+12-01 08:01:32.618 ExtendedTunTest: UDP: Stop завершил активное ожидание ответа, соединения освобождены
+12-01 08:01:32.621 ExtendedTunTest: RESOURCE session=warmup-1 status=started
+12-01 08:01:32.656 AdaptiveHev: config: 0
+12-01 08:01:32.657 AdaptiveHev: task-system: 0
+12-01 08:01:32.657 AdaptiveHev: tun-init: 0
+12-01 08:01:32.673 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=1 phase=connect result=start received=0
+12-01 08:01:32.673 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=0 phase=connect result=start received=0
+12-01 08:01:32.674 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=3 phase=connect result=start received=0
+12-01 08:01:32.675 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=2 phase=connect result=start received=0
+12-01 08:01:32.677 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=3 phase=connect result=ok received=0
+12-01 08:01:32.677 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=3 phase=write result=ok received=0
+12-01 08:01:33.186 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=0 phase=connect result=ok received=0
+12-01 08:01:33.186 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=1 phase=connect result=ok received=0
+12-01 08:01:33.187 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=0 phase=write result=ok received=0
+12-01 08:01:33.187 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=2 phase=connect result=ok received=0
+12-01 08:01:33.187 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=1 phase=write result=ok received=0
+12-01 08:01:33.187 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=2 phase=write result=ok received=0
+12-01 08:01:33.188 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=2 phase=read result=SocketException received=0
+12-01 08:01:33.188 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=1 phase=read result=SocketException received=0
+12-01 08:01:33.188 ExtendedTunTest: RESOURCE session=warmup-1 id=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 firstWorkerFailure=2 type=SocketException
+12-01 08:01:33.189 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=0 phase=read result=SocketException received=0
+12-01 08:01:33.189 ExtendedTunTest: RESOURCE session=warmup-1 id=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 status=stopping
+12-01 08:01:33.191 AdaptiveHev: loop-exit: 0
+12-01 08:01:33.192 TunTransportTest: TCP_TRACE session=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 attempt=3 phase=read result=SocketException received=0
+12-01 08:01:33.234 ExtendedTunTest: RESOURCE session=warmup-1 id=e8d78e54-b3fa-4b62-bcda-d6d1a6c2c529 status=failed observations=Resources(total=105, sockets=11, tun=0, transportThreads=0)
+12-01 08:01:33.563 TestRunner: failed: repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest)
+12-01 08:01:33.567 TestRunner: ----- begin exception -----
+12-01 08:01:33.567 TestRunner: java.util.concurrent.ExecutionException: java.net.SocketException: Connection reset
+12-01 08:01:33.567 TestRunner: 	at java.util.concurrent.FutureTask.report(FutureTask.java:122)
+12-01 08:01:33.567 TestRunner: 	at java.util.concurrent.FutureTask.get(FutureTask.java:205)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:325)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.exerciseSession$default(ExtendedTunTransportInstrumentedTest.kt:289)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources$lambda$0(ExtendedTunTransportInstrumentedTest.kt:223)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$f3IFBCeclM8whH40n85-pM8UFT0(Unknown Source:0)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda12.invoke(D8$$SyntheticClass:0)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.withActivity(ExtendedTunTransportInstrumentedTest.kt:437)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(ExtendedTunTransportInstrumentedTest.kt:218)
+12-01 08:01:33.567 TestRunner: 	at java.lang.reflect.Method.invoke(Native Method)
+12-01 08:01:33.567 TestRunner: 	at org.junit.runners.model.FrameworkMethod$1.runReflectiveCall(FrameworkMethod.java:59)
+12-01 08:01:33.567 TestRunner: 	at org.junit.internal.runners.model.ReflectiveCallable.run(ReflectiveCallable.java:12)
+12-01 08:01:33.567 TestRunner: 	at org.junit.runners.model.FrameworkMethod.invokeExplosively(FrameworkMethod.java:56)
+12-01 08:01:33.567 TestRunner: 	at org.junit.internal.runners.statements.InvokeMethod.evaluate(InvokeMethod.java:17)
+12-01 08:01:33.567 TestRunner: 	at org.junit.internal.runners.statements.FailOnTimeout$CallableStatement.call(FailOnTimeout.java:299)
+12-01 08:01:33.567 TestRunner: 	at org.junit.internal.runners.statements.FailOnTimeout$CallableStatement.call(FailOnTimeout.java:293)
+12-01 08:01:33.567 TestRunner: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-01 08:01:33.567 TestRunner: 	at java.lang.Thread.run(Thread.java:1012)
+12-01 08:01:33.567 TestRunner: Caused by: java.net.SocketException: Connection reset
+12-01 08:01:33.567 TestRunner: 	at java.net.SocketInputStream.read(SocketInputStream.java:191)
+12-01 08:01:33.567 TestRunner: 	at java.net.SocketInputStream.read(SocketInputStream.java:143)
+12-01 08:01:33.567 TestRunner: 	at java.io.DataInputStream.read(DataInputStream.java:152)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:290)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeAll$app_debugAndroidTest(TunTransportInstrumentedTest.kt:251)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.exerciseSession$lambda$0$0(ExtendedTunTransportInstrumentedTest.kt:314)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest.$r8$lambda$2WuV4jXTg75YnjN3DiXGX0Y_Cfg(Unknown Source:0)
+12-01 08:01:33.567 TestRunner: 	at org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest$$ExternalSyntheticLambda17.call(D8$$SyntheticClass:0)
+12-01 08:01:33.567 TestRunner: 	at java.util.concurrent.FutureTask.run(FutureTask.java:264)
+12-01 08:01:33.567 TestRunner: 	at java.util.concurrent.ThreadPoolExecutor.runWorker(ThreadPoolExecutor.java:1145)
+12-01 08:01:33.567 TestRunner: 	at java.util.concurrent.ThreadPoolExecutor$Worker.run(ThreadPoolExecutor.java:644)
+12-01 08:01:33.567 TestRunner: 	... 1 more
+12-01 08:01:33.568 TestRunner: ----- end exception -----
+12-01 08:01:33.589 TestRunner: finished: repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources(org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest)
+12-01 08:01:33.603 TestRunner: run finished: 1 tests, 1 failed, 0 ignored
+12-01 08:01:33.967 QwenTriage: 9637babeddc144c08c9441990d4d6f6d:end

@@ -1,2 +1,4 @@
 /gradlew text eol=lf
 /gradlew.bat text eol=crlf
+/scripts/tests/fixtures/*.instrumentation.txt -text whitespace=cr-at-eol
+/scripts/test-lab/home-qualification-gate.sh text eol=lf

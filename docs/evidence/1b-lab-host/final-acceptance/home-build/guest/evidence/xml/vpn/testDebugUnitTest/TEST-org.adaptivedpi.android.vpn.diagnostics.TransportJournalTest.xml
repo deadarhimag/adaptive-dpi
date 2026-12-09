@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-07T21:19:32.839Z" hostname="[LOCAL_HOST]" time="0.104">
+  <properties/>
+  <testcase name="fullPendingWindowDropsDistinctRecordsButStillMergesAndCountsEveryOperation" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.007"/>
+  <testcase name="tenThousandIdenticalFailuresRemainOneRecordAndFullCounters" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.038"/>
+  <testcase name="busyJournalDropsCancellationDetailButKeepsItsAggregate" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.011"/>
+  <testcase name="finishedSessionCanBePublishedBeforeItsCancellationDetail" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.007"/>
+  <testcase name="unavailableStorageDropsDetailButKeepsCancellationAndTimeoutSeparate" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.002"/>
+  <testcase name="flowSummaryIsSavedWithTheSessionSummaryAndOversizedTextIsCutAtACharacterBoundary" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.011"/>
+  <testcase name="slowExportDoesNotBlockProducersOrSessionStopAndContainsConsistentRecordsWithoutSecrets" classname="org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest" time="0.028"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>
