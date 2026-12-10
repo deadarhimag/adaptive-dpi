@@ -1,0 +1,134 @@
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.TunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+org.adaptivedpi.android.TunTransportInstrumentedTest:
+INSTRUMENTATION_STATUS: test=tcpUdpAndDnsTraverseTunAcrossTwoSessions
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: transportPhase=Разрешение VPN уже выдано. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Проверка маршрута и доступности стенда до VPN. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запрашиваю запуск транспорта. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запуск, переход Starting. Состояние VPN: Starting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запуск, переход TransportStarting. Состояние VPN: TransportStarting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запуск, переход EngineRunning. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: движок запущен, проверяю маршрут TUN. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=ROUTE result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=ROUTE result=PASS targetRouteObserved=true unicastRoutes=2 unexpectedRoutes=0. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=BASELINE result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=BASELINE result=PASS generation=same baseline=[running=true,finalized=false,tunSent=4,tunReceived=0,sent=0,received=0,connections=0,errors=0] snapshot=[running=true,finalized=false,tunSent=4,tunReceived=0,sent=0,received=0,connections=0,errors=0]. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=PAYLOAD result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=PAYLOAD result=PASS phase=close-after-echo received=5 expected=5 echoMatched=true. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=COUNTERS result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=1 PHYS_TCP stage=COUNTERS result=PASS expectedSent=5 expectedReceived=5 generation=same baseline=[running=true,finalized=false,tunSent=4,tunReceived=0,sent=0,received=0,connections=0,errors=0] snapshot=[running=true,finalized=false,tunSent=11,tunReceived=7,sent=5,received=5,connections=0,errors=0]. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=TCP:5/5
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=UDP:5/5
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=DNS/UDP:30/46
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: TCP и UDP подтверждены открытыми перед Stop. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: запрашиваю остановку. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: остановка, переход Stopping. Состояние VPN: Stopping
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: остановка, переход Idle. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 1: маршрут снят, активных соединений 0. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportProgress=session1=closed
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запрашиваю запуск транспорта. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запуск, переход Starting. Состояние VPN: Starting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запуск, переход TransportStarting. Состояние VPN: TransportStarting
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запуск, переход EngineRunning. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: движок запущен, проверяю маршрут TUN. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=ROUTE result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=ROUTE result=PASS targetRouteObserved=true unicastRoutes=2 unexpectedRoutes=0. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=BASELINE result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=BASELINE result=PASS generation=same baseline=[running=true,finalized=false,tunSent=3,tunReceived=0,sent=0,received=0,connections=0,errors=0] snapshot=[running=true,finalized=false,tunSent=3,tunReceived=0,sent=0,received=0,connections=0,errors=0]. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=PAYLOAD result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=PAYLOAD result=PASS phase=close-after-echo received=5 expected=5 echoMatched=true. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=COUNTERS result=START. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP stage=COUNTERS result=FAIL error=TimeoutCancellationException expectedSent=5 expectedReceived=5 generation=same baseline=[running=true,finalized=false,tunSent=3,tunReceived=0,sent=0,received=0,connections=0,errors=0] snapshot=[running=true,finalized=false,tunSent=7,tunReceived=1,sent=0,received=0,connections=0,errors=0]. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP checkpoint=beforeStop generation=same baseline=[running=true,finalized=false,tunSent=3,tunReceived=0,sent=0,received=0,connections=0,errors=0] snapshot=[running=true,finalized=false,tunSent=7,tunReceived=1,sent=0,received=0,connections=0,errors=0]. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: запрашиваю остановку. Состояние VPN: EngineRunning
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: остановка, переход Stopping. Состояние VPN: Stopping
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=Сеанс 2: остановка, переход Idle. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: transportPhase=session=2 PHYS_TCP checkpoint=afterStopAttempt idle=true routeRemoved=true stopFailed=false generation=same baseline=[running=true,finalized=false,tunSent=3,tunReceived=0,sent=0,received=0,connections=0,errors=0] snapshot=[running=false,finalized=true,tunSent=7,tunReceived=1,sent=0,received=0,connections=0,errors=2]. Состояние VPN: Idle
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.TunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stack=kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 8000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:189)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:157)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1571)
+
+INSTRUMENTATION_STATUS: stream=
+Error in tcpUdpAndDnsTraverseTunAcrossTwoSessions(org.adaptivedpi.android.TunTransportInstrumentedTest):
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 8000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:189)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:157)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1571)
+
+INSTRUMENTATION_STATUS: test=tcpUdpAndDnsTraverseTunAcrossTwoSessions
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+
+Time: 11,853
+There was 1 failure:
+1) tcpUdpAndDnsTraverseTunAcrossTwoSessions(org.adaptivedpi.android.TunTransportInstrumentedTest)
+kotlinx.coroutines.TimeoutCancellationException: Timed out waiting for 8000 ms
+	at kotlinx.coroutines.TimeoutKt.TimeoutCancellationException(Timeout.kt:189)
+	at kotlinx.coroutines.TimeoutCoroutine.run(Timeout.kt:157)
+	at kotlinx.coroutines.EventLoopImplBase$DelayedRunnableTask.run(EventLoop.common.kt:505)
+	at kotlinx.coroutines.EventLoopImplBase.processNextEvent(EventLoop.common.kt:263)
+	at kotlinx.coroutines.DefaultExecutor.run(DefaultExecutor.kt:105)
+	at java.lang.Thread.run(Thread.java:1571)
+
+FAILURES!!!
+Tests run: 1,  Failures: 1
+
+
+INSTRUMENTATION_CODE: -1

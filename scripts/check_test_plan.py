@@ -6,7 +6,8 @@ import json
 from pathlib import Path
 import re
 
-from test_runner import CATALOG, PYTHON_CASES, ROOT, build_tasks, lab_plan, read, unittest_sources
+from test_runner import (CATALOG, PYTHON_CASES, ROOT, build_tasks, jvm_catalog_source_report,
+                         lab_plan, read, unittest_sources)
 
 
 SCENARIO = re.compile(r"\bS1-[A-Z-]+-\d+\b")
@@ -50,6 +51,9 @@ def project():
         raise ValueError("mandatory laboratory host profile missing")
     lab_profiles = {name: [check["id"] for check in lab_plan(runner, name)]
                     for name in runner["labProfiles"]}
+    jvm = jvm_catalog_source_report()
+    if not jvm["success"]:
+        raise ValueError(f"JVM source and explicit expected catalog differ: {jvm['modules']}")
     expected = read(PYTHON_CASES)["suites"]
     unittest_checks = {key for key, check in checks.items() if check["kind"] == "unittest"}
     if set(expected) != unittest_checks:
@@ -97,7 +101,7 @@ def project():
         raise ValueError(f"unmapped IDs: {sorted(missing)}")
     return {"schemaVersion": 1, "scenarioCount": len(scenarios), "checkCount": len(checks),
             "expectedPythonCounts": {key: len(ids) for key, ids in expected.items()},
-            "testProfiles": sorted(profiles), "labProfiles": lab_profiles, "rows": records,
+            "jvmSourceCatalog": jvm, "testProfiles": sorted(profiles), "labProfiles": lab_profiles, "rows": records,
             "scenarioDetails": scenarios, "checkDetails": checks,
             "executionStatus": "not_started", "executionAuthority": "results tied to a verified run identity"}
 

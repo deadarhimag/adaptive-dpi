@@ -1,0 +1,9 @@
+{
+  "appSha256Before": "84eb1e3749f0cb393a319ab23c0d6423213f8730e7c994e790ad4e1af8f49262",
+  "appSha256After": "84eb1e3749f0cb393a319ab23c0d6423213f8730e7c994e790ad4e1af8f49262",
+  "testSha256Before": "98ae2de0ab8536e3b2cb53c791f3804b801a4184a7fd25570131376f46413e4f",
+  "testSha256After": "98ae2de0ab8536e3b2cb53c791f3804b801a4184a7fd25570131376f46413e4f",
+  "testIdentityVerified": true,
+  "preflightConfirmed": true,
+  "restorationConfirmed": true
+}

@@ -187,5 +187,7 @@ info = {"commit": commit, "build": build, "certificateSha256": certificate,
         "checks": checks, "androidTests": result, "app": app, "test": test}
 if extended_results:
     info["extendedAndroidTests"] = json.loads(Path(extended_results).read_text(encoding="utf-8"))
+elif build == "local":
+    info["extendedAndroidTests"] = None
 print(json.dumps(info, ensure_ascii=False, indent=2))
 PY

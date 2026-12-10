@@ -1,0 +1,50 @@
+{
+  "checkout": "77fb769e187a01505fe2aa222c20ea13343db6d2",
+  "tree": "60b0fc2aa62920bfd733d6b448a5060556e1d31c",
+  "deployedAppSource": "694a2d2300b699a908d0639571941bd339040224",
+  "deployedAndroidTestTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+  "researchBase": {
+    "size": 21756,
+    "sha256": "9d2d0d8d0e161dd257a88d5b8116af4d9506c94c6ea7f908ec0db1b414d95e01"
+  },
+  "researchChangedCollector": {
+    "size": 25298,
+    "sha256": "b6fe6220bcc7baaca14115e5d2d5c84744b07c01fc37c06cf3d87fbaa85a3996"
+  },
+  "exactDiffReplayedInSeparateDirectory": true,
+  "productionChanged": false,
+  "includedResearch": {
+    "accounting_oracle.py": {
+      "size": 3903,
+      "sha256": "fd9f3bcfed754a4d7954e8b75d04fe5073181789e69b81450cb4accc6ae829a9"
+    },
+    "collect_accounting.py": {
+      "size": 25298,
+      "sha256": "b6fe6220bcc7baaca14115e5d2d5c84744b07c01fc37c06cf3d87fbaa85a3996"
+    },
+    "hypothesis_controls.py": {
+      "size": 3954,
+      "sha256": "f59dd125b87266c66c18a0d509c8fd2bdd70076628ec5ac91f44e96f8ff92b11"
+    },
+    "network_selection.py": {
+      "size": 5075,
+      "sha256": "c77110029914493af210ce34ddd73aade6582fa7a80c42993117d87ee8ff4c52"
+    },
+    "replay_evidence.py": {
+      "size": 7695,
+      "sha256": "d8fcf4be4e90c61687011c0ce8135df7d95f58f255f918642d778b3e3608dd3d"
+    },
+    "test_accounting_boundaries.py": {
+      "size": 7185,
+      "sha256": "93e724b7da5bdc16c7dfa02e061f6ec4a5874d45730d9026737e2eb98f7d1a87"
+    },
+    "test_accounting_oracle.py": {
+      "size": 5207,
+      "sha256": "6004093bf0bb2dc6e463df814555507ca1f65fd95e87bebf5eb2e241e54a8cff"
+    },
+    "test_collect_accounting.py": {
+      "size": 16289,
+      "sha256": "c3a74ea1dd7f9472a82923df360aba9284f8c73bd00b0a85d35968fc5a968703"
+    }
+  }
+}

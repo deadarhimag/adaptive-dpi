@@ -1,0 +1,5 @@
+# The accepted receipts pin the original bytes, including any CRLF.
+source/** -text
+evidence/** -text
+changes/** -text
+replay-retained.py -text

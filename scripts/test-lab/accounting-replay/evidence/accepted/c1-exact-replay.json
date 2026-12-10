@@ -1,0 +1,108 @@
+{
+  "archive": {
+    "size": 69957,
+    "sha256": "3beeac8dbe388d49fbd6f7efed4845a60ba9c1dfbca60460d912dcab60a4aac5"
+  },
+  "method": -2,
+  "adb": 0,
+  "scenario": "FAIL",
+  "sameGenerationForComparedSnapshots": true,
+  "markers": [
+    "session1=TCP:5/5",
+    "session1=UDP:5/5",
+    "session1=DNS/UDP:30/46",
+    "session1=closed"
+  ],
+  "phases": 38,
+  "sessions": [
+    {
+      "session": 1,
+      "payload": "EXACT_ECHO",
+      "publishedCriterion": "PASS",
+      "delta": {
+        "tunSent": 7,
+        "tunReceived": 7,
+        "sent": 5,
+        "received": 5
+      },
+      "liveSnapshot": {
+        "tunSent": 11,
+        "tunReceived": 7,
+        "sent": 5,
+        "received": 5,
+        "connections": 0,
+        "errors": 0
+      },
+      "finalSnapshot": null,
+      "exchangeOwner": "UNKNOWN",
+      "explicitFlowAndRawOwnerMatched": false
+    },
+    {
+      "session": 2,
+      "payload": "EXACT_ECHO",
+      "publishedCriterion": "FAIL",
+      "delta": {
+        "tunSent": 4,
+        "tunReceived": 1,
+        "sent": 0,
+        "received": 0
+      },
+      "liveSnapshot": {
+        "tunSent": 7,
+        "tunReceived": 1,
+        "sent": 0,
+        "received": 0,
+        "connections": 0,
+        "errors": 0
+      },
+      "finalSnapshot": {
+        "tunSent": 7,
+        "tunReceived": 1,
+        "sent": 0,
+        "received": 0,
+        "connections": 0,
+        "errors": 2
+      },
+      "exchangeOwner": "UNKNOWN",
+      "explicitFlowAndRawOwnerMatched": false
+    }
+  ],
+  "fixture": {
+    "1": {
+      "received": 5,
+      "sent": 5,
+      "errno": null,
+      "error": null,
+      "hostDurationNs": 2784400,
+      "identityOnAndroid": "UNKNOWN"
+    },
+    "2": {
+      "received": 5,
+      "sent": 5,
+      "errno": null,
+      "error": null,
+      "hostDurationNs": 11886000,
+      "identityOnAndroid": "UNKNOWN"
+    },
+    "3": {
+      "received": 1,
+      "sent": 1,
+      "errno": null,
+      "error": null,
+      "hostDurationNs": 531212100,
+      "identityOnAndroid": "UNKNOWN"
+    },
+    "4": {
+      "received": 5,
+      "sent": 5,
+      "errno": 10054,
+      "error": "ConnectionResetError",
+      "hostDurationNs": 371549500,
+      "identityOnAndroid": "UNKNOWN"
+    }
+  },
+  "restored": true,
+  "portsReleased": true,
+  "primaryFiles": 7,
+  "rootCause": "UNKNOWN"
+}

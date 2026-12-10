@@ -54,6 +54,15 @@ SAFE_IGNORED_FIXTURE_FILES = {
 # Emulator/TUN addresses require a matching path and context. Loopback and RFC
 # documentation addresses are handled by the address classifier.
 SYNTHETIC_ADDRESSES = {str(IPv4Address(bytes(octets))) for octets in ((192, 168, 50, 2), (10, 0, 2, 2))}
+# LAB-SOURCE-PRIVACY-REV-001: только alias loopback хоста Android Emulator.
+# Привязка пригодна для Git и CRLF checkout. Архив сохраняет исходные байты.
+AVD_HOST_ALIAS = str(IPv4Address(bytes((10, 0, 2, 2))))
+ANDROID_TEST_AVD_LINES = {
+    "app/src/androidTest/java/org/adaptivedpi/android/AppTransportProbe.java":
+        ("d5ff3c463cb2157e6d6d6fd39613b577de67c8ca754c2aa45a63b7e3f3287dac", (107, 285)),
+    "app/src/androidTest/kotlin/org/adaptivedpi/android/ApplicationTransportInstrumentedTest.kt":
+        ("805ef74718e8d0f287971f16ecc80d04074a551c26749b7acfda5de65e94b029", (254, 600)),
+}
 # Only explicit non-personal values used in the versioned profile example.
 REDACTIONS = {"[local_host]", "[local_path]", "[redacted]"}
 STANDIN = re.compile(r"(?i)^(?:(?:synthetic|fixture|example|vpn\.tld)[-_ .0-9a-z]*|emulator-\d+)$")
@@ -100,7 +109,7 @@ def public_license_context(name, text):
     return (license_file or license_notes) and re.search(r"(?i)\b(?:copyright|licen[cs]e|лицензия|©)\b", text)
 
 
-def hits(text, name, profile):
+def hits(text, name, profile, *, approved_avd_line=False):
     if any(pattern.search(text) for pattern in profile):
         found = {"local-profile"}
     else:
@@ -157,7 +166,7 @@ def hits(text, name, profile):
         if address.is_loopback or address.is_unspecified or address.is_multicast:
             continue
         if ((name in SAFE_IGNORED_FIXTURE_FILES and m[0] in SYNTHETIC_ADDRESSES)
-                or (name == "scripts/test-lab/qwen-avd.py" and m[0] == str(IPv4Address(bytes((10, 0, 2, 2)))))):
+                or (m[0] == AVD_HOST_ALIAS and (name == "scripts/test-lab/qwen-avd.py" or approved_avd_line))):
             continue
         if (address.packed[0] == 10 or address.packed[:2] == b"\xc0\xa8"
                 or address.packed[0] == 172 and 16 <= address.packed[1] <= 31):
@@ -296,8 +305,12 @@ def scan_bytes(name, raw, profile, *, archive_member=False):
         return observations + [locate(name, 0, "opaque-binary", profile)]
     # Archived repository sources retain the same narrowly scoped fixture rules.
     context = name.removeprefix("source/") if archive_member else name
+    fixture = ANDROID_TEST_AVD_LINES.get(context)
+    approved_lines = ()
+    if fixture and sha256(raw.replace(b"\r\n", b"\n")).hexdigest() == fixture[0]:
+        approved_lines = fixture[1]
     for number, line in enumerate(body.splitlines(), 1):
-        for category in sorted(hits(line, context, profile)):
+        for category in sorted(hits(line, context, profile, approved_avd_line=number in approved_lines)):
             observations.append(locate(name, number, category, profile))
     structured = set()
     if suffix == ".json":

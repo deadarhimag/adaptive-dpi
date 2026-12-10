@@ -33,6 +33,7 @@
       "DnsResearchTest.test_mixed_dns_rejects_real_sequential_and_inconsistent_evidence"
     ],
     "CHECK-TEST-LAB-NATIVE-ORACLE": [
+      "NativeOracleTests.test_tcp_preserves_concurrent_write_failure_with_primary_read_evidence",
       "NativeOracleTests.test_tcp_series_retains_first_resource_mismatch_and_successful_prefix",
       "NativeOracleTests.test_bounded_udp_associations_preserve_tagged_payloads_under_interleaving",
       "NativeOracleTests.test_direct_tcp_and_udp_cover_both_families_and_half_close",
@@ -80,6 +81,7 @@
       "SnapshotTests.test_wrong_zip_digest"
     ],
     "CHECK-1B-RUNNER": [
+      "RunnerTest.test_checkpoint_preflight_rejects_stale_jvm_catalog_without_execution",
       "RunnerTest.test_build_replay_rejects_other_snapshot_even_for_same_commit_and_tree",
       "RunnerTest.test_cancelled_collection_stops_run_after_primary_failure",
       "RunnerTest.test_cancelled_run_keeps_other_checks_not_started_and_summary_consistent",
@@ -168,6 +170,7 @@
       "RunnerTest.test_zero_exit_with_expected_outcomes_passes"
     ],
     "CHECK-1B-INFRA": [
+      "JvmEvidence.test_source_catalog_preserves_independent_identities",
       "AndroidCiContract.test_dex_checker_reads_actual_dump_format",
       "AndroidCiContract.test_dex_public_void_instance_methods_required",
       "AndroidCiContract.test_exact_baseline_and_disjoint_scope_filter",
@@ -482,9 +485,11 @@
       "ArchitectureContractTest.test_simple_alias_and_unlisted_registry_are_detected"
     ],
     "CHECK-TEST-LAB-HEV-ORACLE": [
+      "HevTunContractTests.test_fixture_future_distinguishes_join_operation_and_independent_timeout",
       "HevTunContractTests.test_mixed_socks_requires_tcp_progress_and_rejects_idle_open_flows",
       "HevTunContractTests.test_deferred_rust_fixture_verifies_reply_before_client_half_close",
       "HevTunContractTests.test_rust_server_first_requires_exact_data_and_eof_in_both_directions",
+      "HevTunContractTests.test_direct_completion_timeout_keeps_boundary_and_late_result_separate",
       "HevTunContractTests.test_direct_partial_result_and_timeout_survive_failed_diagnostic_write_and_export",
       "HevTunContractTests.test_worker_seals_direct_failure_only_after_resource_release",
       "HevTunContractTests.test_direct_tcp_progress_distinguishes_requests_and_completed_flows",

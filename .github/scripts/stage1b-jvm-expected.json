@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "sourceRevision": "22ed7a28415a5a92b97bafeb9dcd151571008f55",
+  "sourceRevision": "32ee72a9c68cb66720a94594cd578a6be724b431",
   "modules": {
     "engine": {
       "org.adaptivedpi.android.engine.ClientHelloInspectorTest": [
@@ -57,6 +57,7 @@
         "saturatedRelayAuthenticatesQueuedConnectionAndWaitsForSlotBeforeCommand",
         "silentClientsDoNotBlockAuthenticationOfLegitimateClient",
         "stopClosesActiveTcpAndUdpAndDrainsBothPools",
+        "tcpEchoAndUpstreamEofDoNotConfirmPeerClose",
         "tcpHandshakeTransfersPayloadAndClosesBothDirections",
         "truncatedOversizedUdpFrameIsAProtocolError",
         "udpKeepsForwardingOneWayTrafficBeyondReceiveTimeout",
@@ -226,7 +227,9 @@
         "finishedSessionCanBePublishedBeforeItsCancellationDetail",
         "flowSummaryIsSavedWithTheSessionSummaryAndOversizedTextIsCutAtACharacterBoundary",
         "fullPendingWindowDropsDistinctRecordsButStillMergesAndCountsEveryOperation",
+        "nativeLossAndMergedDetailAreAlreadyInOperationTotals",
         "slowExportDoesNotBlockProducersOrSessionStopAndContainsConsistentRecordsWithoutSecrets",
+        "storageCanLoseOperationsAfterTheirDetailsWereMerged",
         "tenThousandIdenticalFailuresRemainOneRecordAndFullCounters",
         "unavailableStorageDropsDetailButKeepsCancellationAndTimeoutSeparate"
       ],

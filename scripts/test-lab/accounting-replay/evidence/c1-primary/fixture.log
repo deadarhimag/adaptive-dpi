@@ -1,0 +1,22 @@
+ready
+TCP_EVENT {"fixture":"echo","connection":1,"event":"handler-start","monotonicNs":2725957517600,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":1,"event":"first-read","monotonicNs":2725957623800,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":1,"event":"finish","monotonicNs":2725960302000,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+UDP echo: 5 bytes
+DNS/UDP: 30/46 bytes
+TCP_EVENT {"fixture":"echo","connection":2,"event":"handler-start","monotonicNs":2726575772600,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":2,"event":"first-read","monotonicNs":2726579502400,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":2,"event":"finish","monotonicNs":2726587658600,"received":5,"payloadReceived":5,"sent":5,"error":null,"errno":null}
+UDP echo: 5 bytes
+DNS/UDP: 30/46 bytes
+TCP_EVENT {"fixture":"echo","connection":3,"event":"handler-start","monotonicNs":2728123524300,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":3,"event":"first-read","monotonicNs":2728125060500,"received":1,"payloadReceived":1,"sent":0,"error":null,"errno":null}
+TCP echo: 1 bytes
+UDP echo: 1 bytes
+TCP_EVENT {"fixture":"echo","connection":3,"event":"finish","monotonicNs":2728654736400,"received":1,"payloadReceived":1,"sent":1,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":4,"event":"handler-start","monotonicNs":2728829117000,"received":0,"payloadReceived":0,"sent":0,"error":null,"errno":null}
+TCP_EVENT {"fixture":"echo","connection":4,"event":"first-read","monotonicNs":2728829176200,"received":5,"payloadReceived":5,"sent":0,"error":null,"errno":null}
+TCP echo: 5 bytes
+TCP_EVENT {"fixture":"echo","connection":4,"event":"finish","monotonicNs":2729200666500,"received":5,"payloadReceived":5,"sent":5,"error":"ConnectionResetError","errno":10054}

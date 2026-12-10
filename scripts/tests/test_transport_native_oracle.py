@@ -3,6 +3,7 @@
 import importlib.util
 from hashlib import sha256
 from pathlib import Path
+from types import SimpleNamespace
 import socket
 import unittest
 from unittest.mock import patch
@@ -15,6 +16,36 @@ spec.loader.exec_module(native)
 
 
 class NativeOracleTests(unittest.TestCase):
+    def test_tcp_preserves_concurrent_write_failure_with_primary_read_evidence(self):
+        for write_fails in (False, True):
+            with self.subTest(write_fails=write_fails):
+                primary = TimeoutError("read deadline")
+                primary.evidence = {"waitingFor": "eof"}
+                secondary = BrokenPipeError("fixture peer details must stay private") if write_fails else None
+                with patch.object(native, "drain_stream", side_effect=primary), \
+                     patch.object(native, "write_then_close", side_effect=secondary), \
+                     self.assertRaises(TimeoutError) as failure:
+                    native.tcp_exchange(object(), object())
+                self.assertIs(failure.exception, primary)
+                self.assertEqual(primary.evidence["waitingFor"], "eof")
+                self.assertEqual(primary.evidence.get("secondaryWriteFailure"),
+                                 "BrokenPipeError" if write_fails else None)
+                notes = " ".join(getattr(primary, "__notes__", []))
+                self.assertNotIn("fixture peer details", notes)
+                self.assertEqual("BrokenPipeError" in notes, write_fails)
+        write_timeout = TimeoutError("fixture write expired")
+        with patch.object(native, "drain_stream"), patch.object(native, "write_then_close", side_effect=write_timeout), \
+             self.assertRaises(TimeoutError) as failed_write:
+            native.tcp_exchange(object(), object())
+        self.assertIs(failed_write.exception, write_timeout)
+        self.assertEqual(write_timeout.evidence, {"writePhase": "operation"})
+        with patch.object(native, "drain_stream"), patch.object(native, "write_then_close"), \
+             patch.object(native, "wait", return_value=SimpleNamespace(not_done=True)), \
+             self.assertRaises(TimeoutError) as join:
+            native.tcp_exchange(object(), object())
+        self.assertEqual(join.exception.evidence, {"writePhase": "completion-wait",
+                                                  "timeoutSeconds": native.TIMEOUT_SECONDS})
+
     def test_tcp_series_retains_first_resource_mismatch_and_successful_prefix(self):
         good = {"resources": {"before": {"fds": 4, "threads": 1}, "after": {"fds": 4, "threads": 1},
                               "childExits": []}}

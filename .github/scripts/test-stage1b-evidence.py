@@ -73,6 +73,48 @@ class JvmEvidence(unittest.TestCase):
         self.assertTrue(self.verify()["success"])
         self.assertEqual(3, self.verify()["counts"]["passed"])
 
+    def test_source_catalog_preserves_independent_identities(self):
+        module_source = {
+            "engine": self.directory / "engine/src/test/kotlin/Fixture.kt",
+            "vpn": self.directory / "vpn/src/testDebug/kotlin/Fixture.kt",
+        }
+        catalog = {"schemaVersion": 1, "modules": {key: {"sample.Fixture": ["one"]}
+                                                   for key in module_source}}
+        prefix = "package sample\nimport org.junit.Test\nclass Fixture {\n"
+        test = "    @Test(timeout = 1_000) fun one() {}\n"
+        trivia = '    // @Test fun ghost() {}\n    val ignored = "@Test fun ghost() {}"\n'
+        for path in module_source.values():
+            path.parent.mkdir(parents=True)
+            path.write_text(prefix + test + trivia + "}", encoding="utf-8")
+        self.assertTrue(junit.source_catalog(self.directory, catalog)["success"])
+        for name, contents, expected in (
+                ("missing", "", {"missing": [("sample.Fixture", "one")]}),
+                ("substituted", test.replace("one", "other"),
+                 {"missing": [("sample.Fixture", "one")], "unexpected": [("sample.Fixture", "other")]}),
+                ("duplicate", test * 2, {"duplicate": [("sample.Fixture", "one")]}),
+                ("extra", test + test.replace("one", "extra"), {"unexpected": [("sample.Fixture", "extra")]}),
+                ("nested", "    class Other {\n" + test + "    }\n",
+                 {"unsupportedSources": ["vpn/src/testDebug/kotlin/Fixture.kt"]}),
+                ("unsupported-signature", test.replace("one()", "one(input: Int)"),
+                 {"unsupportedSources": ["vpn/src/testDebug/kotlin/Fixture.kt"]}),
+                ("ignored", "    @org.junit.Ignore\n" + test,
+                 {"unsupportedSources": ["vpn/src/testDebug/kotlin/Fixture.kt"]}),
+                ("renamed-at-jvm", '    @JvmName("other")\n' + test,
+                 {"unsupportedSources": ["vpn/src/testDebug/kotlin/Fixture.kt"]}),
+                ("other-junit-engine", test + "    @org.junit.jupiter.api.Test fun extra() {}\n",
+                 {"unsupportedSources": ["vpn/src/testDebug/kotlin/Fixture.kt"]})):
+            with self.subTest(name=name):
+                module_source["vpn"].write_text(prefix + contents + trivia + "}", encoding="utf-8")
+                report = junit.source_catalog(self.directory, catalog)
+                self.assertFalse(report["success"])
+                self.assertTrue(report["modules"]["engine"]["success"])
+                for key, value in expected.items():
+                    self.assertEqual(value, report["modules"]["vpn"][key])
+        wrapped = prefix.replace("class Fixture", "object Container {\nclass Fixture")
+        module_source["vpn"].write_text(wrapped + test + "\n}}", encoding="utf-8")
+        report = junit.source_catalog(self.directory, catalog)
+        self.assertEqual(["vpn/src/testDebug/kotlin/Fixture.kt"], report["modules"]["vpn"]["unsupportedSources"])
+
     def test_absent_xml(self):
         self.file.unlink()
         result = self.verify()

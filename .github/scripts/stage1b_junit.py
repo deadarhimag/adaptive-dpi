@@ -2,6 +2,7 @@
 
 from collections import Counter
 import hashlib
+import re
 from pathlib import Path
 import xml.etree.ElementTree as ET
 
@@ -63,6 +64,88 @@ def expected_cases(catalog, module):
     if not cases or len(set(cases)) != len(cases) or any(not all(case) for case in cases):
         raise ValueError("empty or duplicate JVM catalogue identities")
     return set(cases)
+
+
+SOURCE_SETS = {"engine": ("test",), "vpn": ("test", "testDebug")}
+IDENTIFIER = r"[A-Za-z_][A-Za-z_0-9]*"
+KOTLIN_TRIVIA = re.compile(
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|//[^\n]*|/\*[\s\S]*?\*/'
+    r"|'(?:\\.|[^'\\])*'"
+)
+TEST_ANNOTATION = re.compile(r"@(?:org\.junit\.)?Test\b")
+TEST_DECLARATION = re.compile(
+    rf"{TEST_ANNOTATION.pattern}(?:\s*\([^()]*\))?\s+fun\s+({IDENTIFIER})\s*\(\s*\)"
+)
+
+
+def kotlin_declarations(path):
+    def mask(match):
+        if match[0].startswith("/*") and "/*" in match[0][2:]:
+            raise ValueError("nested Kotlin comments require source review")
+        return re.sub(r"[^\n]", " ", match[0])
+
+    source = KOTLIN_TRIVIA.sub(mask, path.read_text(encoding="utf-8-sig"))
+    annotations = list(TEST_ANNOTATION.finditer(source))
+    if re.search(r"(?m)^\s*import\s+(?:org\.junit\.jupiter\.|kotlin\.test\.|"
+                 r"org\.junit\.Test\s+as\b|junit\.framework\.)", source):
+        raise ValueError("unsupported JVM test import")
+    if re.search(r"@(?:(?:org\.junit\.)?Ignore|(?:kotlin\.jvm\.)?JvmName|"
+                 r"(?:org\.junit\.runner\.)?RunWith|org\.junit\.jupiter\.[\w.]+|kotlin\.test\.Test)\b", source):
+        raise ValueError("unsupported Kotlin JVM test annotation")
+    if not annotations:
+        return []
+    declarations = list(TEST_DECLARATION.finditer(source))
+    package = re.search(rf"(?m)^\s*package\s+({IDENTIFIER}(?:\.{IDENTIFIER})*)", source)
+    test_class = re.search(rf"(?m)^\s*class\s+({IDENTIFIER})\s*\{{", source)
+    junit_import = re.search(r"(?m)^\s*import\s+org\.junit\.(?:Test|\*)[ \t]*$", source)
+    if (not package or not test_class or test_class[1] != path.stem
+            or {item.start() for item in annotations} != {item.start() for item in declarations}
+            or (not junit_import and any(item[0] == "@Test" for item in annotations))):
+        raise ValueError("unsupported Kotlin JUnit declaration")
+    prefix = source[:test_class.start()]
+    if prefix.count("{") != prefix.count("}"):
+        raise ValueError("expected a top-level Kotlin test class")
+    # Only ordinary top-level Test classes and their direct zero-argument methods
+    # are currently supported. Runtime XML remains authoritative for execution.
+    depth = 1
+    end = test_class.end()
+    cases = []
+    for declaration in declarations:
+        if declaration.start() < end:
+            raise ValueError("test outside expected Kotlin class")
+        for brace in re.findall(r"[{}]", source[end:declaration.start()]):
+            depth += 1 if brace == "{" else -1
+            if depth == 0:
+                raise ValueError("test outside expected Kotlin class")
+        if depth != 1:
+            raise ValueError("test is not a direct Kotlin class method")
+        cases.append((f"{package[1]}.{test_class[1]}", declaration[1]))
+        end = declaration.end()
+    return cases
+
+
+def source_catalog(root, catalog):
+    modules = {}
+    for module, source_sets in SOURCE_SETS.items():
+        expected = expected_cases(catalog, module)
+        observed, unsupported = Counter(), []
+        for source_set in source_sets:
+            for path in sorted((root / module / "src" / source_set).rglob("*")):
+                if path.suffix not in {".kt", ".java"}:
+                    continue
+                try:
+                    if path.is_symlink() or path.suffix == ".java":
+                        raise ValueError("unsupported JVM test source")
+                    observed.update(kotlin_declarations(path))
+                except (OSError, UnicodeError, ValueError):
+                    unsupported.append(path.relative_to(root).as_posix())
+        missing, unexpected = sorted(expected - observed.keys()), sorted(observed.keys() - expected)
+        duplicate = sorted(key for key, count in observed.items() if count > 1)
+        modules[module] = {"expected": len(expected), "observed": sum(observed.values()),
+                           "missing": missing, "unexpected": unexpected, "duplicate": duplicate,
+                           "unsupportedSources": unsupported,
+                           "success": not any((missing, unexpected, duplicate, unsupported))}
+    return {"modules": modules, "success": all(report["success"] for report in modules.values())}
 
 
 def execution(module, expected_identity, events):

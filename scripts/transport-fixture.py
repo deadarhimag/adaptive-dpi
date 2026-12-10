@@ -1,6 +1,7 @@
 """Локальный TCP/UDP echo и фиксированный DNS A-ответ для Android-стенда."""
 
 import argparse
+from ipaddress import IPv4Address
 import errno
 from contextlib import ExitStack, contextmanager
 import http.server
@@ -199,7 +200,13 @@ class FixtureCounter(socketserver.BaseRequestHandler):
         source = self.server.long_tcp
         with source.counter_lock:
             accepted = source.accepted
+        self.request.settimeout(4)
         self.request.sendall(struct.pack("!I", accepted))
+        # У счётчика сервер отправляет первым. Дождаться закрытия клиента, чтобы AVD получил ответ до закрытия сервера.
+        try:
+            self.request.recv(1)
+        except TimeoutError:
+            pass
 
 
 BLOCKED_CONNECT_PORT = 39056
@@ -249,6 +256,9 @@ def servers_for(args):
 
         def start(server):
             lifetime.enter_context(server)
+            peer = getattr(args, "peer", None)
+            if peer is not None:
+                server.verify_request = lambda request, client: client[0] == peer
             servers.append(server)
             return server
 
@@ -301,12 +311,15 @@ def serve_fixture(args, stopped):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--peer", type=lambda value: str(IPv4Address(value)))
     parser.add_argument("--https-certificate")
     parser.add_argument("--https-key")
     parser.add_argument("--extended", action="store_true")
     parser.add_argument("--trace-tcp", action="store_true")
     parser.add_argument("--scope-probes", action="store_true")
     args = parser.parse_args()
+    if args.peer and (args.trace_tcp or args.scope_probes or args.extended or args.https_certificate or args.https_key):
+        parser.error("--peer применяется только к базовой фикстуре C-1.")
     if bool(args.https_certificate) != bool(args.https_key):
         parser.error("Для HTTPS укажите сертификат и ключ.")
     if args.scope_probes and (args.bind != "127.0.0.1" or not args.https_certificate):

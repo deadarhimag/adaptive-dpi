@@ -47,10 +47,10 @@ def check_apk_verifier(project, scratch):
         (scratch / name).write_bytes(b"synthetic APK input")
     test_info = "package: name='org.adaptivedpi.android.test' versionCode='' versionName=''"
 
-    def run(build, code, version="0.1.1"):
+    def run(build, code, version="0.1.1", extended_report=""):
         app_info = f"package: name='org.adaptivedpi.android' versionCode='{code}' versionName='{version}'"
         return subprocess.run([sys.executable, "-B", "-c", script, "0" * 40, build, "0" * 64, "",
-                               "", "", app_info, test_info], cwd=scratch, capture_output=True)
+                               "", extended_report, app_info, test_info], cwd=scratch, capture_output=True)
 
     for build, code in (("local", 25), ("1.1", 112), ("1.2", 112), ("2.1", 113), ("2099999889.1", 2100000000)):
         result = run(build, code)
@@ -61,6 +61,16 @@ def check_apk_verifier(project, scratch):
                                  ("01.1", 112, "0.1.1"), ("1.0", 112, "0.1.1"), ("1", 112, "0.1.1")):
         if run(build, code, version).returncode != 1:
             raise AssertionError(f"APK verifier accepted invalid metadata for {build}/{code}")
+    local = json.loads(run("local", 25).stdout)
+    if local["androidTests"] is not None or local["extendedAndroidTests"] is not None:
+        raise AssertionError("Local metadata claims Android execution")
+    if "extendedAndroidTests" in json.loads(run("1.1", 112).stdout):
+        raise AssertionError("CI-numbered metadata supplied an absent report")
+    report = {"executed": 8, "failed": 0, "errors": 0, "skipped": 0}
+    (scratch / "extended.json").write_text(json.dumps(report), encoding="utf-8")
+    for build, code in (("local", 25), ("1.1", 112)):
+        if json.loads(run(build, code, extended_report="extended.json").stdout)["extendedAndroidTests"] != report:
+            raise AssertionError(f"APK verifier lost the supplied report for {build}")
     print("Debug APK metadata verifier cases passed", flush=True)
 
 

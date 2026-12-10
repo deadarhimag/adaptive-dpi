@@ -1,0 +1,6 @@
+{"kind":"fixture","event":"ready","timeNs":12705185285000,"ports":[39060,39061]}
+{"kind":"fixture","event":"start","timeNs":12708535291200,"attempt":0,"fingerprint":"c1616cb665331ea51f61a391a231e46a894b961817fa2e0ff2cfdda029a17007","connection":1}
+{"kind":"fixture","event":"end","timeNs":12708539345500,"attempt":0,"fingerprint":"c1616cb665331ea51f61a391a231e46a894b961817fa2e0ff2cfdda029a17007","connection":1,"exact":true,"nonceMatched":true,"rx":5,"tx":5,"eof":true,"error":null}
+{"kind":"fixture","event":"start","timeNs":12709884744100,"attempt":1,"fingerprint":"2af8ffb507f150894dfa842a261a6daf0649704ec7bad195f608f65f582d3a07","connection":2}
+{"kind":"fixture","event":"end","timeNs":12709894655400,"attempt":1,"fingerprint":"2af8ffb507f150894dfa842a261a6daf0649704ec7bad195f608f65f582d3a07","connection":2,"exact":true,"nonceMatched":true,"rx":5,"tx":5,"eof":true,"error":null}
+{"kind":"fixture","event":"stopped"}

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 1,
+  "guest": {
+    "platform": "VirtualBox",
+    "architecture": "amd64",
+    "osType": "Ubuntu_64",
+    "vcpus": 4,
+    "memoryMiB": 8192,
+    "initialDiskMiB": 40960,
+    "storageController": "IntelAhci",
+    "diskFormat": "VDI",
+    "networkAtCreation": "none",
+    "resourcesStatus": "initial_profile_unqualified"
+  },
+  "publisherInputs": {
+    "ubuntuInstaller": {
+      "name": "ubuntu-24.04.5-live-server-amd64.iso",
+      "url": "https://releases.ubuntu.com/noble/ubuntu-24.04.5-live-server-amd64.iso",
+      "sha256": "97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8",
+      "checksums": "https://releases.ubuntu.com/noble/SHA256SUMS",
+      "signature": "https://releases.ubuntu.com/noble/SHA256SUMS.gpg",
+      "status": "publisher_checksum_recorded_not_installed"
+    },
+    "observedWindowsHypervisor": {
+      "name": "VirtualBox-7.2.4-170995-Win.exe",
+      "url": "https://download.virtualbox.org/virtualbox/7.2.4/VirtualBox-7.2.4-170995-Win.exe",
+      "sha256": "22988be9792f39c8e07068504612bd83aae8f8317e2aaf7515079f5cd9421675",
+      "checksums": "https://download.virtualbox.org/virtualbox/7.2.4/SHA256SUMS",
+      "status": "existing_binary_version_observed_publisher_checksum_recorded"
+    }
+  },
+  "gitInputs": {
+    "gradle": "gradle/wrapper/gradle-wrapper.properties",
+    "androidVersions": "gradle/libs.versions.toml",
+    "hevPreparation": "scripts/prepare-hev.py",
+    "transportRevisionsAndToolchains": "scripts/test-lab/transport-upstream-pins.json",
+    "quicWheels": "scripts/test-lab/quic-wheelhouse.json",
+    "dependencyPreparation": "scripts/test-lab/DEPENDENCY-PREPARATION.md",
+    "sourceVerification": "scripts/test-lab/verify-source.py",
+    "portablePack": "scripts/test-lab/pack-lab.py",
+    "portableVerification": "scripts/test-lab/portable-lab.py",
+    "runner": "scripts/test_runner.py"
+  },
+  "deploymentStatus": "not_executed",
+  "qualificationGaps": [
+    "approved fresh guest deployment and signature verification",
+    "fixed signed Ubuntu package snapshot and resolved package inventory",
+    "qualified JDK and exact Android SDK and NDK distributions with provenance and licenses",
+    "sealed resolved Gradle inputs and independent offline assembly",
+    "measured free space through peak preparation, build and cleanup"
+  ]
+}

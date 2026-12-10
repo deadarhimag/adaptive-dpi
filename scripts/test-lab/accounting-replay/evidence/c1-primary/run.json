@@ -1,0 +1,18 @@
+{
+  "scenario": "FAIL",
+  "methodStatus": -2,
+  "adbExit": 0,
+  "elapsed": null,
+  "orderedProgress": false,
+  "progressCount": 4,
+  "phaseCount": 38,
+  "runId": "18616edea2a140f8b9132993a998a551",
+  "authorizationSha256": "42c6326c3f21db4fa411f80eb2130668490546b6e989132e4c2b7efdce0745b4",
+  "fixtureProcessEnded": true,
+  "fixturePortsReleased": true,
+  "postStopConfirmed": true,
+  "localErrorClass": null,
+  "lastStage": "protocol",
+  "manualStopRequired": false,
+  "restoration": "PENDING_OPERATOR"
+}

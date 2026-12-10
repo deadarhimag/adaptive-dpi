@@ -1,0 +1,30 @@
+{
+  "fixture.log": {
+    "size": 2143,
+    "sha256": "971d9258ec492d0b5f32a5054d6dc9a0ae203bbc3c44ca8bc060931265363950"
+  },
+  "fixture.stderr": {
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "instrumentation.log": {
+    "size": 10967,
+    "sha256": "2d4ef4d523405751b69821783fab6676a7d419a21436a8cc4e746fbb643859fa"
+  },
+  "instrumentation.stderr": {
+    "size": 0,
+    "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+  },
+  "run.json": {
+    "size": 524,
+    "sha256": "ab65ea1a524497179432b1ec7c69ac7dc227bcd2ebd575b8bab94b59f4e08738"
+  },
+  "attempt.json": {
+    "size": 533,
+    "sha256": "b41b853065244ca59f61bac8e4d395796f40fc51a2357642364f584d7a43fbb8"
+  },
+  "restoration.json": {
+    "size": 171,
+    "sha256": "4165e9d80aeb2dfc200b6d0e5150697797002d45475ca7b955a52524630f541e"
+  }
+}

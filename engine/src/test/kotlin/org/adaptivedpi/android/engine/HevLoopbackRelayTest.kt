@@ -223,6 +223,88 @@ class HevLoopbackRelayTest {
         }
     }
 
+    @Test(timeout = 10_000)
+    fun tcpEchoAndUpstreamEofDoNotConfirmPeerClose() {
+        val accepted = AtomicReference<Socket>()
+        val attempts = AtomicInteger()
+        var injectFailure = true
+        val failures = ConcurrentLinkedQueue<TransportFailure>()
+        val closeFailure = TransportFailure(
+            TransportSite(TransportSubsystem.HEV, TransportOperation.CLOSE),
+            TransportCategory.CLEANUP,
+            TransportCode.IO_EXCEPTION,
+        )
+        val payload = byteArrayOf(1, 2, 3, 4, 5)
+        ServerSocket(0, 1, ip).use { server ->
+            server.soTimeout = 2_000
+            relay(
+                failures = TransportFailureReporter(sink = failures::add),
+                closeSocket = { socket ->
+                    synchronized(accepted) {
+                        if (socket is Socket && injectFailure) {
+                            accepted.set(socket)
+                            attempts.incrementAndGet()
+                            throw IOException("Controlled failure before close")
+                        }
+                    }
+                    socket.close()
+                },
+            ) { relay, transport ->
+                try {
+                    client(relay).use { client ->
+                        client.soTimeout = 2_000
+                        val input = DataInputStream(client.getInputStream())
+                        val output = DataOutputStream(client.getOutputStream())
+                        assertEquals(0, authenticate(relay.configSecret, input, output))
+                        command(output, 1, server.localPort)
+                        assertEquals(0, reply(input))
+                        server.accept().use { upstream ->
+                            upstream.soTimeout = 2_000
+                            output.write(payload)
+                            assertArrayEquals(payload, DataInputStream(upstream.getInputStream()).readExact(payload.size))
+                            upstream.getOutputStream().write(payload)
+                            assertArrayEquals(payload, input.readExact(payload.size))
+                            assertEquals(1, transport.statistics().activeTcp)
+
+                            relay.close()
+                            relay.awaitDrained()
+                            assertEquals(-1, upstream.getInputStream().read())
+                            assertEquals(0, transport.statistics().activeTcp)
+                            val peer = checkNotNull(accepted.get())
+                            assertFalse(peer.isClosed)
+                            assertEquals(1, relay.diagnosticOpenClients())
+                            assertEquals(1, relay.socketClosures().unconfirmed)
+                            assertTrue(relay.shutdownStatus().pendingMask and 8 != 0)
+                            assertFalse(relay.isTerminated)
+                            assertEquals(3, attempts.get())
+                            assertEquals(3, failures.count { it == closeFailure })
+
+                            peer.close()
+                            relay.awaitDrained()
+                            assertEquals(RelayShutdownStatus(0, 0, 0, 0, 0), relay.awaitShutdownResult())
+                            assertTrue(peer.isClosed)
+                            assertEquals(0, relay.diagnosticOpenClients())
+                            assertEquals(0, relay.socketClosures().unconfirmed)
+                            assertEquals(1, relay.socketClosures().failed)
+                            assertEquals(3, attempts.get())
+                        }
+                    }
+                } finally {
+                    val peer = synchronized(accepted) {
+                        injectFailure = false
+                        accepted.get()
+                    }
+                    try {
+                        relay.close()
+                    } finally {
+                        peer?.close()
+                    }
+                    relay.awaitDrained()
+                }
+            }
+        }
+    }
+
     @Test
     fun udpKeepsForwardingOneWayTrafficBeyondReceiveTimeout() {
         DatagramSocket(InetSocketAddress(ip, 0)).use { server ->

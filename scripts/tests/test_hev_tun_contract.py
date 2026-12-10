@@ -118,17 +118,62 @@ class HevTunContractTests(unittest.TestCase):
             for values in hev.FAMILIES.values()
         ])
 
+    def test_direct_completion_timeout_keeps_boundary_and_late_result_separate(self):
+        real_client = hev.series_client
+        replies_verified = hev.Event()
+        release = hev.Event()
+        phase = {}
+
+        def hold_result(*args, **kwargs):
+            result = real_client(*args, **kwargs)
+            replies_verified.set()
+            if not release.wait(hev.TIMEOUT):
+                raise ValueError("control did not release its fixture client")
+            return result
+
+        def expire(future):
+            try:
+                self.assertTrue(replies_verified.wait(hev.TIMEOUT))
+                self.assertFalse(future.done())
+                deadline = hev.time.monotonic_ns()
+                raise hev.MixedCompletionWaitExpired(deadline, deadline)
+            finally:
+                release.set()
+
+        with patch.object(hev, "series_client", side_effect=hold_result), \
+             patch.object(hev, "wait_for_mixed_client", side_effect=expire), \
+             self.assertRaises(hev.MixedCompletionWaitExpired) as failure:
+            hev.direct_series(socket.AF_INET, mixed=True, steps=1, progress=phase)
+        boundary = phase["beforeWorkerDrain"]
+        self.assertEqual(boundary["kind"], "completion-wait")
+        self.assertEqual(boundary["boundaryNs"], failure.exception.evidence["observedAtNs"])
+        self.assertLessEqual(boundary["boundaryNs"], boundary["snapshotAtNs"])
+        self.assertEqual(boundary["fixtureRequestsByBoundary"], {str(flow): 1 for flow in range(hev.SERIES_FLOWS)})
+        self.assertEqual(boundary["clientUdpVerifiedBeforeJoin"], len(hev.HEV_UDP_VECTORS))
+        self.assertEqual(phase["clientAfterWorkerDrain"]["status"], "completed")
+        self.assertEqual(phase["lastCompleted"], "udp-exchanges")
+        observed_at = boundary["boundaryNs"]
+        late = {"0": {"operation": "completed", "completedExchanges": 1, "startedNs": observed_at + 1}}
+        observed = hev.direct_completion_observation(
+            failure.exception, late, {"tcp": {"0": [observed_at - 1, observed_at + 1]}}, 3)
+        self.assertEqual(observed["fixtureRequestsByBoundary"], {"0": 1})
+        self.assertNotIn("0", observed["clientLastKnownByBoundary"])
+        self.assertIn("0", observed["clientFlowsWithoutBoundaryObservation"])
+
     def test_long_direct_dual_stack_observes_directed_pause_and_recovery(self):
         for family in hev.FAMILIES:
             with self.subTest(family=family):
+                phase = {}
                 try:
-                    proof = hev.direct_series(family, mixed=True, steps=hev.LONG_STEPS)
+                    proof = hev.direct_series(family, mixed=True, steps=hev.LONG_STEPS, progress=phase)
                     client, fixture, timing = proof["downstream"], proof["upstream"], proof["mixed"]
                     hev.verify_mixed(fixture, client, timing, steps=hev.LONG_STEPS)
-                except hev.SeriesEvidenceError as error:
+                except (OSError, EOFError, ValueError) as error:
                     stage = "direct-series"
                     record = {"family": hev.FAMILIES[family][0], "stage": stage,
-                              **hev.failure_context(error, stage)}
+                              **hev.failure_context(error, phase.get("operation", stage))}
+                    if phase:
+                        record["fixtureProgress"] = phase
                     # The verbose runner may have written the test name without a newline.
                     print("\n" + json.dumps(record), file=sys.stderr, flush=True)
                     raise
@@ -561,8 +606,11 @@ class HevTunContractTests(unittest.TestCase):
 
                 start = hev.time.monotonic_ns()
                 spans = []
+                operations = {}
                 with patch.object(socket, "create_connection", side_effect=dial):
-                    concurrent_tcp = pool.submit(hev.series_client, (target, hev.PORT), observe=observe)
+                    concurrent_tcp = pool.submit(
+                        hev.series_client, (target, hev.PORT), observe=observe, operations=operations,
+                    )
                     try:
                         self.assertTrue(active.wait(4))
                         with real_connect(address, timeout=4) as ctrl, socket.socket(type=socket.SOCK_DGRAM) as udp:
@@ -579,11 +627,18 @@ class HevTunContractTests(unittest.TestCase):
                                     if not idle:
                                         release.set()
                             release.set()
-                            self.assertIsNotNone(concurrent_tcp.result(timeout=4))
+                            try:
+                                client = hev.wait_for_mixed_client(concurrent_tcp)
+                            except hev.MixedCompletionWaitExpired as error:
+                                fixture_counts = {flow: len(samples) for flow, samples in timing["tcp"].copy().items()}
+                                error.add_note(
+                                    f"TCP operations: {dict(operations)}, fixture counts: {fixture_counts}, "
+                                    f"verified UDP replies: {len(spans)}"
+                                )
+                                raise
                     finally:
                         release.set()
                 _, upstream, packets = hev.finish_udp(fixture, ())
-                client = concurrent_tcp.result()
                 mix = hev.mixed_evidence(timing, spans, [start, hev.time.monotonic_ns()])
                 self.assertEqual(len(packets), len(hev.udp_vectors(True)))
                 if idle:
@@ -1180,6 +1235,44 @@ class HevTunContractTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     client.result(timeout=4)
 
+    def test_fixture_future_distinguishes_join_operation_and_independent_timeout(self):
+        active = hev.Future()
+        self.assertTrue(active.set_running_or_notify_cancel())
+        with patch.object(hev, "TIMEOUT", 0), self.assertRaises(hev.FixtureCompletionWaitExpired) as deadline:
+            hev.finish_udp(active, ())
+        expired = deadline.exception
+        self.assertEqual(expired.evidence["timeoutSeconds"], 0)
+        self.assertLessEqual(expired.evidence["startedAtNs"], expired.evidence["finishedAtNs"])
+        self.assertTrue(active.running())
+        self.assertEqual(hev.trial_failure_classification("fixture-future", 0, expired, None),
+                         "fixture_completion_wait_timeout")
+        active.set_result((["exchange"], ["association"]))
+        with patch.object(hev.native, "require_udp_quiet") as quiet:
+            self.assertEqual(hev.finish_udp(active, ("client",)), ["exchange"])
+            quiet.assert_called_once_with("client", "association")
+
+        fixture_error = TimeoutError("socket operation")
+        finished = hev.Future()
+        finished.set_exception(fixture_error)
+        with self.assertRaises(TimeoutError) as failure:
+            hev.finish_udp(finished, ())
+        self.assertIs(failure.exception, fixture_error)
+        # Completion is already observable even if the callback has yet to record it.
+        for stage, exit_code in (("fixture-before-stop", None), ("fixture-future", 0)):
+            cause = hev.fixture_failure_at(None, 1, finished, stage, failure.exception)
+            self.assertIs(cause, fixture_error)
+            self.assertEqual(hev.trial_failure_classification(stage, exit_code, failure.exception, cause),
+                             "fixture_operation_timeout")
+        for deadline_error in (hev.FixtureCompletionWaitExpired(0, 1), hev.MixedCompletionWaitExpired(0, 1)):
+            self.assertIsNone(hev.fixture_failure_at((2, fixture_error), 3, finished, "fixture-future",
+                                                     deadline_error))
+            self.assertIs(hev.fixture_failure_at((1, fixture_error), 3, finished, "fixture-future",
+                                                 deadline_error), fixture_error)
+        unrelated = TimeoutError("independent read")
+        self.assertIsNone(hev.fixture_failure_at((2, fixture_error), 1, finished, "tcp-read", unrelated))
+        self.assertEqual(hev.trial_failure_classification("tcp-read", None, unrelated, None), "transport_timeout")
+        self.assertEqual(hev.trial_failure_classification("tcp-read", 1, unrelated, fixture_error), "driver_exit")
+
     def test_mixed_future_wait_distinguishes_operation_timeout_from_join(self):
         expired = hev.Future()
         underlying = TimeoutError("socket read expired")
@@ -1197,6 +1290,21 @@ class HevTunContractTests(unittest.TestCase):
         self.assertEqual(deadline.exception.evidence["timeoutSeconds"], 0)
         active.set_result({"observed": "completed-after-wait"})
         self.assertEqual(hev.wait_for_mixed_client(active), {"observed": "completed-after-wait"})
+
+        late = hev.Future()
+
+        def wait_until_ready(futures, timeout):
+            self.assertEqual(futures, (late,))
+            if timeout <= 4:
+                return SimpleNamespace(not_done={late})
+            late.set_result({"observed": "completed-within-fixture-budget"})
+            return SimpleNamespace(not_done=set())
+
+        with patch.object(hev, "wait", side_effect=wait_until_ready):
+            with patch.object(hev, "TIMEOUT", 4):
+                with self.assertRaises(hev.MixedCompletionWaitExpired):
+                    hev.wait_for_mixed_client(late)
+            self.assertEqual(hev.wait_for_mixed_client(late), {"observed": "completed-within-fixture-budget"})
 
     def test_rust_diagnostic_reuse_binds_verified_elf_across_modes(self):
         with tempfile.TemporaryDirectory() as work:

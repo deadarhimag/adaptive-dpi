@@ -17,6 +17,7 @@ import org.adaptivedpi.android.engine.TransportOperation
 import org.adaptivedpi.android.engine.TransportSite
 import org.adaptivedpi.android.engine.TransportSubsystem
 import org.adaptivedpi.android.vpn.VpnState
+import org.adaptivedpi.android.vpn.NativeTransportObserver
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,6 +90,65 @@ class TransportJournalTest {
             assertTrue(text.all { it != '\uFFFD' })
             assertTrue(stored.text().contains("Телеметрия сеанса"))
             assertEquals(1L, stored.total)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun nativeLossAndMergedDetailAreAlreadyInOperationTotals() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val directory = temporary.newFolder()
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000) { TransportLogStore(directory) }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            NativeTransportObserver(session).accept(longArrayOf(
+                // Заголовок native: время, затем счётчики потерь по категориям.
+                40, 0, 0, 2, 1, 0, 0,
+                // Один сохранённый ключ TUN_READ / CANCELLED с тремя операциями.
+                6, -1, 0, 3, VpnState.Stopping.ordinal.toLong(), 3, 10, 30,
+            ))
+            session.record(VpnState.EngineRunning, timeout, 11)
+            session.record(VpnState.EngineRunning, TransportFailure(site, TransportCategory.UNKNOWN), 12)
+            session.finish()
+            journal.flush()
+
+            val view = journal.state.value
+            val summary = checkNotNull(view.session)
+            assertEquals(8L, summary.total)
+            assertEquals(5L, summary.expected)
+            assertEquals(2L, summary.unexpected)
+            assertEquals(1L, summary.unknown)
+            assertEquals(mapOf(TransportDropSource.NATIVE to 3L), summary.dropsBySource)
+            assertEquals(2L, summary.merged)
+            assertEquals(5L, view.entries.sumOf { it.repeats })
+            assertEquals(4L, summary.byCategory[TransportCategory.CANCELLED])
+            assertEquals(summary, TransportLogStore(directory).readSummary())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun storageCanLoseOperationsAfterTheirDetailsWereMerged() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000) {
+                throw java.io.IOException("Недоступное хранилище испытания")
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.recordBatch(VpnState.Stopping, timeout, 10, 13, 4)
+            session.finish()
+            journal.flush()
+
+            val view = journal.state.value
+            val summary = checkNotNull(view.session)
+            assertEquals(4L, summary.total)
+            assertEquals(3L, summary.merged)
+            assertEquals(4L, summary.dropped)
+            assertEquals(mapOf(TransportDropSource.STORAGE to 4L), summary.dropsBySource)
+            assertTrue(view.entries.isEmpty())
+            assertTrue(view.storageError)
         } finally {
             scope.cancel()
         }

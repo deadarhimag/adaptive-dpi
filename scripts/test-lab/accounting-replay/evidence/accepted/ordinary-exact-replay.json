@@ -1,0 +1,49 @@
+{
+  "sameAcceptedSummary": true,
+  "sourceFiles": {
+    "instrumentation": {
+      "size": 9686,
+      "sha256": "87972f9670ed2694f4f27a9d15e135f11a6016483f197b703e170bcd5796d337"
+    },
+    "fixture": {
+      "size": 930,
+      "sha256": "e66cb1b5fced4ab77c88f802442ea4e34a1f5a7fe5ecd0457b88f338384aedc1"
+    },
+    "receipt": {
+      "size": 462,
+      "sha256": "52ae90f88e9e9928b80aec5aa66d7523c492b3b2aa2367fff6338c331bcdbf28"
+    },
+    "identity": {
+      "size": 661,
+      "sha256": "20509fb185457996fbd146c7ca862cae63133a2e4d702bbfd53c69e4070875d6"
+    },
+    "summary": {
+      "size": 2926,
+      "sha256": "efc368100ac252cfcec6b020ecb29bcbc438969cd6f48746172663754ef3fdb0"
+    }
+  },
+  "method": "PASS",
+  "vpnGenerations": 1,
+  "sameAppAndAndroidTest": true,
+  "attribution": "RELAY_CONFIRMED",
+  "liveAccounting": "EVIDENCE_MATCH",
+  "finalAccounting": "EVIDENCE_MATCH",
+  "journal": "COMPLETE",
+  "stop": "PASS",
+  "liveRaw": [
+    5,
+    5
+  ],
+  "finalRaw": [
+    5,
+    5
+  ],
+  "livePublished": [
+    5,
+    5
+  ],
+  "finalPublished": [
+    5,
+    5
+  ]
+}

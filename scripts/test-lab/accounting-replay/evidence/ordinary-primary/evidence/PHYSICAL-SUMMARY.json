@@ -1,0 +1,114 @@
+{
+  "selection": {
+    "expectedMode": "ORDINARY",
+    "outcome": "RELAY_CONFIRMED",
+    "networkEvidence": "READS_AGREE",
+    "observations": [
+      {
+        "event": "socket_network",
+        "ms": 1340,
+        "attempt": 1,
+        "phase": "before_create",
+        "mode": "ORDINARY",
+        "readStartedMs": 1331,
+        "stableRead": true,
+        "sameRunningGeneration": true,
+        "active": "OWN_VPN",
+        "bound": "NONE",
+        "uidCallback": "UNBLOCKED",
+        "visibleVpnRoutes": 1,
+        "ownVpnRoute": true,
+        "vpnInternet": true,
+        "vpnValidated": true
+      },
+      {
+        "event": "socket_network",
+        "ms": 1350,
+        "attempt": 1,
+        "phase": "before_connect",
+        "mode": "ORDINARY",
+        "readStartedMs": 1343,
+        "stableRead": true,
+        "sameRunningGeneration": true,
+        "active": "OWN_VPN",
+        "bound": "NONE",
+        "uidCallback": "UNBLOCKED",
+        "visibleVpnRoutes": 1,
+        "ownVpnRoute": true,
+        "vpnInternet": true,
+        "vpnValidated": true
+      }
+    ]
+  },
+  "accounting": {
+    "method": "PASS",
+    "directControl": "A_DIRECT",
+    "vpnAttribution": "RELAY_CONFIRMED",
+    "accounting": "EVIDENCE_MATCH",
+    "liveAccounting": "EVIDENCE_MATCH",
+    "finalAccounting": "EVIDENCE_MATCH",
+    "witnesses": {
+      "raw_owner_match": true,
+      "publish_owner_match": true,
+      "window_isolated": true,
+      "io_completed": true,
+      "raw_sample_after_io": true,
+      "published_sample_after_io": true,
+      "raw_deadline_elapsed": false,
+      "publication_deadline_elapsed": false,
+      "live_sample_by_deadline": true,
+      "live_tun_pairs_advanced": true,
+      "drain_verified": true,
+      "final_ownership_proven": true,
+      "final_window_isolated": true,
+      "io_completed_by_final": true,
+      "raw_live": [
+        5,
+        5
+      ],
+      "raw_after_drain": [
+        5,
+        5
+      ],
+      "raw_final": [
+        5,
+        5
+      ],
+      "published_live": [
+        5,
+        5
+      ],
+      "published_final": [
+        5,
+        5
+      ]
+    },
+    "pairIdentityVerified": true,
+    "observations": {
+      "0": {
+        "clientEcho": true,
+        "fixtureEcho": true,
+        "clientEndpointMatch": true,
+        "relayEndpointMatch": false,
+        "completeExchange": true,
+        "orderedRelayPair": false
+      },
+      "1": {
+        "clientEcho": true,
+        "fixtureEcho": true,
+        "clientEndpointMatch": false,
+        "relayEndpointMatch": true,
+        "completeExchange": true,
+        "orderedRelayPair": true
+      }
+    },
+    "stop": "PASS",
+    "journal": "COMPLETE",
+    "journalCounts": "COMPLETE",
+    "journalDetails": "COMPLETE",
+    "categoryCountsObserved": {
+      "CANCELLED": 1,
+      "UNKNOWN": 1
+    }
+  }
+}

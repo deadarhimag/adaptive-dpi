@@ -1,0 +1,14 @@
+{
+  "profile": "STOCK_115",
+  "appSha256": "84eb1e3749f0cb393a319ab23c0d6423213f8730e7c994e790ad4e1af8f49262",
+  "testSha256": "98ae2de0ab8536e3b2cb53c791f3804b801a4184a7fd25570131376f46413e4f",
+  "sourceTestSha256": "3462481a1c7ce2e83bfccd05400a20043eac4e8b583e88f844de0d1203b4fb25",
+  "certificateSha256": "22f9a4ed6b1bfea5cbededc52d89e3a5597bd166370862ec773a4afaa7d61140",
+  "testTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+  "package": "org.adaptivedpi.android.test",
+  "targetPackage": "org.adaptivedpi.android",
+  "runner": "androidx.test.runner.AndroidJUnitRunner",
+  "effectiveVersionCode": 0,
+  "apkMembersVerified": 81,
+  "signatureV2": true
+}

@@ -1,0 +1,73 @@
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.PhysicalAccountingInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=
+org.adaptivedpi.android.PhysicalAccountingInstrumentedTest:
+INSTRUMENTATION_STATUS: test=attributesOneFiveByteTcpExchangeAndAccountsForStop
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"admission","ms":13,"profile":true,"uidMatches":true,"vpnAbsent":true,"consent":true,"defaultNetwork":"WIFI","packageProfile":"STOCK_115","environment":"PIXEL"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"socket_network","ms":20,"attempt":0,"phase":"before_create","mode":"ORDINARY","readStartedMs":18,"stableRead":true,"sameRunningGeneration":false,"active":"WIFI","bound":"NONE","uidCallback":"UNOBSERVED","visibleVpnRoutes":0,"ownVpnRoute":false,"vpnInternet":null,"vpnValidated":null}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"socket_network","ms":22,"attempt":0,"phase":"before_connect","mode":"ORDINARY","readStartedMs":21,"stableRead":true,"sameRunningGeneration":false,"active":"WIFI","bound":"NONE","uidCallback":"UNOBSERVED","visibleVpnRoutes":0,"ownVpnRoute":false,"vpnInternet":null,"vpnValidated":null}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"socket_stage","ms":28,"attempt":0,"stage":"connect","result":"PASS"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"echo","ms":32,"attempt":0,"matched":true,"client":"c1616cb665331ea51f61a391a231e46a894b961817fa2e0ff2cfdda029a17007"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"client_eof","ms":35,"attempt":0,"observed":true}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"route","ms":1317,"result":"PASS","defaultNetwork":"VPN"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"sample","ms":1329,"phase":"baseline","controllerState":"EngineRunning","sameOwnerGeneration":true,"ownerActive":true,"publishedStartedMs":1321,"publishedEndedMs":1322,"rawStartedMs":1323,"rawEndedMs":1325,"sameRelayOwner":true,"physicalNetworkStillPresent":true,"publisher":"GUARDED_SOURCE","raw":{"sent":0,"received":0,"openedTcp":0,"closedTcp":0,"openedUdp":0,"closedUdp":0,"activeTcp":0,"activeUdp":0,"pending":0},"relayRaw":null,"finalRaw":null,"published":{"generation":"same","running":true,"finalized":false,"sent":0,"received":0,"tunSent":4,"tunReceived":0,"openedTcp":0,"closedTcp":0,"openedUdp":0,"closedUdp":0,"connections":0,"errors":0}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"socket_network","ms":1340,"attempt":1,"phase":"before_create","mode":"ORDINARY","readStartedMs":1331,"stableRead":true,"sameRunningGeneration":true,"active":"OWN_VPN","bound":"NONE","uidCallback":"UNBLOCKED","visibleVpnRoutes":1,"ownVpnRoute":true,"vpnInternet":true,"vpnValidated":true}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"socket_network","ms":1350,"attempt":1,"phase":"before_connect","mode":"ORDINARY","readStartedMs":1343,"stableRead":true,"sameRunningGeneration":true,"active":"OWN_VPN","bound":"NONE","uidCallback":"UNBLOCKED","visibleVpnRoutes":1,"ownVpnRoute":true,"vpnInternet":true,"vpnValidated":true}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"socket_stage","ms":1356,"attempt":1,"stage":"connect","result":"PASS"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"echo","ms":1387,"attempt":1,"matched":true,"client":"93b7516fd5a06c6e56570cae54d5a1c29e3e720bab442312d648e365ed3bfcb2","relay":"2af8ffb507f150894dfa842a261a6daf0649704ec7bad195f608f65f582d3a07","candidateCount":1,"defaultNetwork":"VPN","echoObservedMs":1383,"deadlineMs":9383}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"client_eof","ms":1399,"attempt":1,"observed":true}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"io_complete","ms":1430,"observedMs":1430,"attempt":1,"withinDeadline":true}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"sample","ms":1439,"phase":"after_io","controllerState":"EngineRunning","sameOwnerGeneration":true,"ownerActive":true,"publishedStartedMs":1432,"publishedEndedMs":1432,"rawStartedMs":1434,"rawEndedMs":1434,"sameRelayOwner":true,"physicalNetworkStillPresent":true,"publisher":"GUARDED_SOURCE","raw":{"sent":5,"received":5,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"activeTcp":0,"activeUdp":0,"pending":0},"relayRaw":null,"finalRaw":null,"published":{"generation":"same","running":true,"finalized":false,"sent":0,"received":0,"tunSent":4,"tunReceived":0,"openedTcp":0,"closedTcp":0,"openedUdp":0,"closedUdp":0,"connections":0,"errors":0}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"sample","ms":1812,"phase":"live_match","controllerState":"EngineRunning","sameOwnerGeneration":true,"ownerActive":true,"publishedStartedMs":1803,"publishedEndedMs":1803,"rawStartedMs":1805,"rawEndedMs":1806,"sameRelayOwner":true,"physicalNetworkStillPresent":true,"publisher":"GUARDED_SOURCE","raw":{"sent":5,"received":5,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"activeTcp":0,"activeUdp":0,"pending":0},"relayRaw":null,"finalRaw":null,"published":{"generation":"same","running":true,"finalized":false,"sent":5,"received":5,"tunSent":11,"tunReceived":7,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"connections":0,"errors":0}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"sample","ms":1823,"phase":"before_stop","controllerState":"EngineRunning","sameOwnerGeneration":true,"ownerActive":true,"publishedStartedMs":1818,"publishedEndedMs":1818,"rawStartedMs":1819,"rawEndedMs":1819,"sameRelayOwner":true,"physicalNetworkStillPresent":true,"publisher":"GUARDED_SOURCE","raw":{"sent":5,"received":5,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"activeTcp":0,"activeUdp":0,"pending":0},"relayRaw":null,"finalRaw":null,"published":{"generation":"same","running":true,"finalized":false,"sent":5,"received":5,"tunSent":11,"tunReceived":7,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"connections":0,"errors":0}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"stop","ms":1980,"restored":true,"idle":true,"vpnAbsent":true,"requestedMs":1827,"requestIssued":true,"defaultNetwork":"WIFI"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"sample","ms":1984,"phase":"after_stop","controllerState":"Idle","sameOwnerGeneration":true,"ownerActive":null,"publishedStartedMs":1982,"publishedEndedMs":1982,"rawStartedMs":1982,"rawEndedMs":1983,"sameRelayOwner":true,"physicalNetworkStillPresent":true,"publisher":"GUARDED_SOURCE","raw":{"sent":5,"received":5,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"activeTcp":0,"activeUdp":0,"pending":0},"relayRaw":null,"finalRaw":{"sent":5,"received":5,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"activeTcp":0,"activeUdp":0,"pending":0},"published":{"generation":"same","running":false,"finalized":true,"sent":5,"received":5,"tunSent":11,"tunReceived":7,"openedTcp":1,"closedTcp":1,"openedUdp":0,"closedUdp":0,"connections":0,"errors":2}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"journal_entry","ms":2880,"phase":"Stopping","counts":1,"firstMs":1836,"lastMs":1836,"failure":{"category":"CANCELLED","code":"TUN_READ","subsystem":"TUN","operation":"READ","direction":"OUTBOUND","protocol":"NONE","errno":null}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"journal_entry","ms":2884,"phase":"Stopping","counts":1,"firstMs":1843,"lastMs":1843,"failure":{"category":"UNKNOWN","code":"SOCKET_EXCEPTION","subsystem":"HEV","operation":"ACCEPT","direction":"CONTROL","protocol":"NONE","errno":22}}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"journal","ms":2889,"finished":true,"storageError":false,"dropped":0,"total":2,"byCategory":{"CANCELLED":1,"UNKNOWN":1},"completeRecords":true,"details":2}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"relay_capture","ms":3164,"complete":true,"prepares":1,"foreignRows":0,"rows":2}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"relay","ms":3165,"attempt":1,"phase":"first-read","captureIndex":0,"sameGeneration":true,"bytes":5,"sent":null,"received":null,"stage":null,"category":null,"code":null,"operation":null,"errno":null}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: physicalAccounting={"event":"relay","ms":3166,"attempt":1,"phase":"outcome","captureIndex":1,"sameGeneration":true,"bytes":null,"sent":5,"received":5,"stage":"FIRST_CHUNK","category":"null","code":"null","operation":"null","errno":"null"}
+INSTRUMENTATION_STATUS_CODE: 2
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.PhysicalAccountingInstrumentedTest
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: stream=.
+INSTRUMENTATION_STATUS: test=attributesOneFiveByteTcpExchangeAndAccountsForStop
+INSTRUMENTATION_STATUS_CODE: 0
+INSTRUMENTATION_RESULT: stream=
+
+Time: 3,178
+
+OK (1 test)
+
+
+INSTRUMENTATION_CODE: -1

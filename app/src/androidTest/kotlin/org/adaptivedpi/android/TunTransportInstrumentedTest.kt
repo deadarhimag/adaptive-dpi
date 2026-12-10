@@ -248,7 +248,14 @@ class TunTransportInstrumentedTest {
     internal fun exchangeAll(ip: InetAddress, trace: TcpTrace? = null, verified: (String, Int, Int) -> Unit) {
         val tcp = byteArrayOf(1, 2, 3, 4, 97)
         Socket(Proxy.NO_PROXY).use { client ->
-            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, trace))
+            val response = exchangeTcp(client, ip, tcp, trace)
+            try {
+                assertArrayEquals("TCP echo", tcp, response)
+            } catch (failure: AssertionError) {
+                trace?.record("read", "PayloadMismatch", response.size)
+                throw failure
+            }
+            trace?.record("read", "verified", response.size)
         }
         verified("TCP", tcp.size, tcp.size)
 
@@ -291,7 +298,6 @@ class TunTransportInstrumentedTest {
                         if (count < 0) throw java.io.EOFException()
                         received += count
                     }
-                    trace.record(phase, "ok", received)
                 }
             }
         } catch (error: java.io.IOException) {

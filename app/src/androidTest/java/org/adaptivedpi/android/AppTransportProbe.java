@@ -16,6 +16,7 @@ import android.util.Base64;
 
 import java.io.ByteArrayInputStream;
 import java.io.DataInputStream;
+import java.io.EOFException;
 import java.io.IOException;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
@@ -24,12 +25,17 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
 import java.net.Socket;
+import java.net.SocketException;
+import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
 import java.security.KeyStore;
 import java.security.cert.Certificate;
 import java.security.cert.CertificateFactory;
 import java.util.Arrays;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 
 import javax.net.ssl.HttpsURLConnection;
 import javax.net.ssl.SSLContext;
@@ -38,13 +44,25 @@ import javax.net.ssl.TrustManagerFactory;
 /** Работает с UID пакета тестов, отдельно от процесса инструментализации VPN. */
 public final class AppTransportProbe extends BroadcastReceiver {
     private static final int TIMEOUT = 4_000;
+    static final int IPC_PENDING = 2;
+    private static final AtomicReference<ParkedOpen> parkedOpen = new AtomicReference<>();
+
+    private static final class ParkedOpen {
+        final long ticket;
+        final CountDownLatch release = new CountDownLatch(1);
+
+        ParkedOpen(long ticket) { this.ticket = ticket; }
+    }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onReceive(Context context, Intent intent) {
         ResultReceiver receiver = intent.getParcelableExtra("reply");
         if (receiver == null) return;
-        PendingResult pending = goAsync();
+        // Только исследовательская ветка: отложенная работа переживает доставку broadcast.
+        // В первом опыте держатель PendingResult задерживал проверку сети до истечения барьера.
+        PendingResult pending = "park-before-open".equals(intent.getStringExtra("capacityIpcControl"))
+                ? null : goAsync();
         new Thread(() -> {
             Bundle result = new Bundle();
             try {
@@ -52,7 +70,9 @@ public final class AppTransportProbe extends BroadcastReceiver {
                 if (intent.hasExtra("target")) {
                     InetAddress ip = InetAddresses.parseNumericAddress(intent.getStringExtra("target"));
                     require(ip instanceof Inet4Address && ip.isSiteLocalAddress(), "Недопустимый адрес стенда");
-                    if (intent.hasExtra("tracePort")) {
+                    if (intent.hasExtra("capacityOperation")) {
+                        if (capacityRequest(ip, intent, receiver, result)) return;
+                    } else if (intent.hasExtra("tracePort")) {
                         traceTcp(ip, intent.getIntExtra("tracePort", -1), result);
                     } else {
                         if (intent.getBooleanExtra("scopeProbe", false)) {
@@ -67,13 +87,59 @@ public final class AppTransportProbe extends BroadcastReceiver {
                 result.putString("error", error.getClass().getSimpleName() + ": " + error.getMessage());
                 receiver.send(1, result);
             } finally {
-                pending.finish();
+                if (pending != null) pending.finish();
             }
         }, "Проверка транспорта приложения").start();
     }
 
+    /** Возвращает true, когда заданный испытательный сценарий намеренно оставляет запрос без итогового ответа. */
+    private static boolean capacityRequest(InetAddress ip, Intent intent, ResultReceiver receiver, Bundle result)
+            throws Exception {
+        long ticket = intent.getLongExtra("capacityTicket", 0);
+        String operation = intent.getStringExtra("capacityOperation");
+        int slot = intent.getIntExtra("capacitySlot", -1);
+        int round = intent.getIntExtra("capacityRound", 0);
+        String control = intent.getStringExtra("capacityIpcControl");
+        if (control == null) {
+            HevCapacityProbe.run(ip, ticket, operation, slot, round, result);
+            return false;
+        }
+        require("10.0.2.2".equals(ip.getHostAddress()) && ticket > 0 && "open".equals(operation)
+                && (slot == 32 || slot == 33) && round == 1, "Недопустимый IPC-контроль");
+        switch (control) {
+            case "exit-after-open":
+            case "omit-result":
+                require(slot == 32, "Неверный слот контроля результата");
+                HevCapacityProbe.run(ip, ticket, operation, slot, round, result);
+                require("ok".equals(result.getString("capacityResult")), "Контрольный обмен не завершился");
+                receiver.send(IPC_PENDING, result);
+                if ("exit-after-open".equals(control)) Process.killProcess(Process.myPid());
+                return true;
+            case "park-before-open":
+                require(slot == 33, "Неверный слот задержанного open");
+                ParkedOpen gate = new ParkedOpen(ticket);
+                require(parkedOpen.compareAndSet(null, gate), "Запрос уже ожидает разрешения");
+                try {
+                    receiver.send(IPC_PENDING, result);
+                    require(gate.release.await(8, TimeUnit.SECONDS), "Барьер open не был снят");
+                    HevCapacityProbe.run(ip, ticket, operation, slot, round, result);
+                } finally {
+                    parkedOpen.compareAndSet(gate, null);
+                }
+                return false;
+            case "release-open":
+                ParkedOpen waiting = parkedOpen.get();
+                require(slot == 33 && waiting != null && waiting.ticket == ticket, "Билет ожидающего запроса не совпадает");
+                waiting.release.countDown();
+                return false;
+            default:
+                throw new IOException("Неизвестный IPC-контроль");
+        }
+    }
+
     private static void inspectNetwork(Context context, Bundle result) {
         result.putInt("uid", Process.myUid());
+        result.putInt("pid", Process.myPid());
         ConnectivityManager manager = context.getSystemService(ConnectivityManager.class);
         Network network = manager.getActiveNetwork();
         if (network == null) return;
@@ -203,5 +269,147 @@ public final class AppTransportProbe extends BroadcastReceiver {
 
     private static void require(boolean valid, String message) throws IOException {
         if (!valid) throw new IOException(message);
+    }
+
+    /** Удерживает синтетические сокеты отдельного UID между запросами AndroidTest. */
+    static final class HevCapacityProbe {
+        static final int PORT = 39060;
+        private static final int TIMEOUT = 4000;
+        private static final Socket[] sockets = new Socket[35];
+        private static DatagramSocket scopedUdp;
+        private static long owner;
+        private static long retiredThrough;
+
+        static synchronized void run(InetAddress ip, long ticket, String operation, int slot, int round, Bundle result)
+                throws IOException {
+            if (!"10.0.2.2".equals(ip.getHostAddress()) || ticket <= 0 || slot < 0 || slot >= sockets.length) {
+                throw new IOException("Недопустимый адрес или индекс стенда HEV");
+            }
+            if (owner != 0 && owner != ticket) throw new IOException("Сокеты принадлежат другому запуску");
+            if ("close-all".equals(operation)) {
+                retiredThrough = Math.max(retiredThrough, ticket);
+                closeAll(result);
+                if (scopedUdp == null && Arrays.stream(sockets).allMatch(socket -> socket == null)) owner = 0;
+                return;
+            }
+            // Broadcast, чей ответ уже перестали ждать, может войти в monitor после очистки.
+            if (ticket <= retiredThrough) throw new IOException("Запуск стенда уже завершён");
+            owner = ticket;
+            try {
+                switch (operation) {
+                    case "open":
+                        if (sockets[slot] != null) throw new IOException("Слот уже открыт");
+                        Socket socket = new Socket(Proxy.NO_PROXY);
+                        sockets[slot] = socket;
+                        socket.setTcpNoDelay(true);
+                        socket.setSoTimeout(TIMEOUT);
+                        socket.connect(new InetSocketAddress(ip, PORT + slot), TIMEOUT);
+                        exchange(socket, slot, round);
+                        break;
+                    case "echo":
+                        exchange(sockets[slot], slot, round);
+                        break;
+                    case "peer-close":
+                        result.putString("capacityResult", sockets[slot].getInputStream().read() == -1 ? "eof" : "data");
+                        return;
+                    case "udp":
+                        udp(ip, slot, round);
+                        break;
+                    case "udp-hold":
+                        if (scopedUdp != null) throw new IOException("Ассоциация UDP уже открыта");
+                        scopedUdp = new DatagramSocket();
+                        scopedUdp.setSoTimeout(TIMEOUT);
+                        scopedUdp.connect(ip, 39188);
+                        udpExchange(scopedUdp, slot, round);
+                        break;
+                    case "udp-echo":
+                        if (scopedUdp == null) throw new IOException("Ассоциация UDP отсутствует");
+                        udpExchange(scopedUdp, slot, round);
+                        break;
+                    case "close":
+                        close(slot);
+                        break;
+                    default:
+                        throw new IOException("Недопустимая операция стенда HEV");
+                }
+                result.putString("capacityResult", "ok");
+            } catch (EOFException expected) {
+                result.putString("capacityResult", "eof");
+            } catch (SocketTimeoutException expected) {
+                result.putString("capacityResult", "timeout");
+            } catch (SocketException expected) {
+                result.putString("capacityResult", "socket-error");
+            }
+        }
+
+        private static void close(int slot) throws IOException {
+            Socket socket = sockets[slot];
+            if (socket == null) return;
+            try {
+                socket.close();
+                sockets[slot] = null;
+            } finally {
+                if (socket.isClosed()) sockets[slot] = null;
+            }
+        }
+
+        private static void closeAll(Bundle result) {
+            StringBuilder failures = new StringBuilder();
+            for (int slot = 0; slot < sockets.length; slot++) {
+                try {
+                    close(slot);
+                } catch (IOException | RuntimeException error) {
+                    if (failures.length() != 0) failures.append(',');
+                    failures.append(slot).append(':').append(error.getClass().getSimpleName());
+                }
+            }
+            if (scopedUdp != null) {
+                try {
+                    scopedUdp.close();
+                } catch (RuntimeException error) {
+                    if (failures.length() != 0) failures.append(',');
+                    failures.append("udp:").append(error.getClass().getSimpleName());
+                } finally {
+                    if (scopedUdp.isClosed()) scopedUdp = null;
+                }
+            }
+            result.putString("capacityResult", failures.length() == 0 ? "ok" : "close-errors");
+            result.putString("capacityFailures", failures.toString());
+        }
+
+        static void direct(InetAddress ip) throws IOException {
+            try (Socket socket = new Socket(Proxy.NO_PROXY)) {
+                socket.setTcpNoDelay(true);
+                socket.setSoTimeout(TIMEOUT);
+                socket.connect(new InetSocketAddress(ip, PORT + 33), TIMEOUT);
+                exchange(socket, 33, 1);
+            }
+        }
+
+        private static void exchange(Socket socket, int slot, int round) throws IOException {
+            byte[] frame = {72, (byte) slot, (byte) round};
+            byte[] received = new byte[frame.length];
+            socket.getOutputStream().write(frame);
+            new DataInputStream(socket.getInputStream()).readFully(received);
+            if (!Arrays.equals(frame, received)) throw new IOException("Ответ из другого слота или раунда");
+        }
+
+        private static void udp(InetAddress ip, int slot, int round) throws IOException {
+            try (DatagramSocket socket = new DatagramSocket()) {
+                socket.setSoTimeout(TIMEOUT);
+                socket.connect(ip, PORT + slot);
+                udpExchange(socket, slot, round);
+            }
+        }
+
+        private static void udpExchange(DatagramSocket socket, int slot, int round) throws IOException {
+            byte[] frame = {85, (byte) slot, (byte) round};
+            socket.send(new DatagramPacket(frame, frame.length));
+            DatagramPacket reply = new DatagramPacket(new byte[frame.length + 1], frame.length + 1);
+            socket.receive(reply);
+            if (!Arrays.equals(frame, Arrays.copyOf(reply.getData(), reply.getLength()))) {
+                throw new IOException("Неверный UDP-ответ слота");
+            }
+        }
     }
 }

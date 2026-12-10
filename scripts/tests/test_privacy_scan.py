@@ -12,7 +12,7 @@ from zipfile import ZipFile, ZipInfo
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from evidence_export import export_member, profile_patterns
-from privacy_scan import file_id, scan_archive, scan_bytes, scan_candidate, scan_history, scan_index, scan_worktree
+from privacy_scan import ANDROID_TEST_AVD_LINES, file_id, scan_archive, scan_bytes, scan_candidate, scan_history, scan_index, scan_worktree
 
 
 class PrivacyScanTest(unittest.TestCase):
@@ -61,6 +61,25 @@ class PrivacyScanTest(unittest.TestCase):
         address = ".".join(("10", "0", "2", "2"))
         self.assertEqual(self.categories(address, name=".github/scripts/test-diagnostics-on-emulator.sh"), set())
         self.assertEqual(self.categories(address, name="notes.txt"), {"private-network-literal"})
+        root = Path(__file__).resolve().parents[2]
+        private_address = ".".join(("192", "168", "50", "30")).encode()
+        for name, (fingerprint, approved_lines) in ANDROID_TEST_AVD_LINES.items():
+            raw = (root / name).read_bytes().replace(b"\r\n", b"\n")
+            self.assertEqual(sha256(raw).hexdigest(), fingerprint)
+            for number in approved_lines:
+                self.assertIn(address.encode(), raw.splitlines()[number - 1])
+            for contents in (raw, raw.replace(b"\n", b"\r\n")):
+                self.assertEqual(scan_bytes(name, contents, ()), [])
+            self.assertEqual(scan_bytes("source/" + name, raw, (), archive_member=True), [])
+            private_profile = profile_patterns([address])
+            self.assertEqual({row["category"] for row in scan_bytes(name, raw, private_profile)}, {"local-profile"})
+            for modified_name, modified in (
+                (name + ".bak", raw), ("production/" + name, raw), (name, raw + b"\n"),
+                (name, raw.replace(address.encode(), private_address)),
+                (name, raw + b"// " + private_address + b"\n"),
+            ):
+                self.assertIn("private-network-literal", {x["category"] for x in scan_bytes(modified_name, modified, ())})
+
 
     def test_profile_unicode_in_json_and_path_outputs_opaque_id(self):
         value = "МеткаПрофиля"

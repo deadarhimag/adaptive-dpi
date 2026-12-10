@@ -1,0 +1,1613 @@
+{
+  "buildPins": {
+    "build-set.json": "553cbdb8e0a75b02af1120c1e233d38942e424984212cbc574da539dc8bcce88",
+    "jvm-build.json": "f67c5d98c435ca7a1180a2199a74b3d6261d9906e6916b732d473c5b0a607f04",
+    "java": "f5aed21d3a0b0f4b05d3a3f9fe71263916d5bc0d47b53aa52a3340b90f0b4805",
+    "javac": "50d09f424b513525af1f0b05cd948ed7890a8d60fef7f7797e20892705b0067d"
+  },
+  "commit": "32ee72a9c68cb66720a94594cd578a6be724b431",
+  "tree": "7b8ff840aa0623e2abe4ec4570a360461cafea83",
+  "source": {
+    "identity": {
+      "commit": "32ee72a9c68cb66720a94594cd578a6be724b431",
+      "tree": "7b8ff840aa0623e2abe4ec4570a360461cafea83",
+      "status": "",
+      "branch": null,
+      "sourceArchiveSha256": "8a942f54091f4b90f1890103950aacaaa8dc7457511ec0a97210a4c5e5a0051d",
+      "sourceManifestSha256": "6086c2788289a9247c0b995033427f659b4a0b3573f91d9ad794ff64aa7ab9a8"
+    },
+    "files": 402,
+    "projectGitIndexPresent": false
+  },
+  "scope": {
+    "stockPreflightExit": 1,
+    "scopedReady": 47,
+    "scenariosStarted": 0,
+    "excludedByPermission": [
+      "CHECK-TEST-LAB-PCAP"
+    ],
+    "checkpoint": "6ddb77692734ed4809ef838184aaa49b9ab3528db7d77ff731972a51cb3ed36a",
+    "fullPresetAdmitted": false
+  },
+  "runnerPermissions": {
+    "isolatedPcapWorker": false,
+    "isolatedTunWorker": true
+  },
+  "exits": {
+    "evidence/source-before.exit": 0,
+    "evidence/release-before.exit": 0,
+    "evidence/apt-before.exit": 0,
+    "evidence/source-after.exit": 0,
+    "evidence/prepare.exit": 0,
+    "evidence/native-check-after.exit": 0,
+    "evidence/vm-before.exit": 0,
+    "evidence/apt-after.exit": 0,
+    "evidence/native-inputs.exit": 0,
+    "evidence/vm-after.exit": 0,
+    "evidence/release-validated-after.exit": 0,
+    "evidence/release-after.exit": 0,
+    "evidence/source-rescan.exit": 0,
+    "evidence/release-validated-before.exit": 0,
+    "evidence/plan.exit": 0,
+    "evidence/guard.exit": 0,
+    "evidence/tools.exit": 0,
+    "evidence/namespace-smoke.exit": 0,
+    "evidence/restore.exit": 0,
+    "evidence/registry.exit": 0,
+    "evidence/build-inputs.exit": 0,
+    "operator/operator.exit": 1,
+    "operator/resources.exit": 0,
+    "operator/source-before.exit": 0,
+    "operator/competing.exit": 0,
+    "operator/qualify.exit": 1,
+    "operator/source-after.exit": 0,
+    "operator/vm-before.exit": 0,
+    "operator/release-launch.exit": 0,
+    "operator/vm-after.exit": 0,
+    "operator/transports.exit": 0,
+    "operator/release-after.exit": 0,
+    "operator/precontrols.exit": 0,
+    "operator/guard.exit": 0,
+    "operator/native-after.exit": 0,
+    "operator/lifecycle.exit": 0,
+    "operator/scoped-preflight.exit": 1,
+    "operator/full-gate.exit": 1
+  },
+  "rows": [
+    {
+      "id": "CHECK-1B-DNS-RESEARCH",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:41:34.142436+00:00",
+      "finishedAt": "2026-12-10T15:42:16.516761+00:00",
+      "unittest": {
+        "ran": 8,
+        "passed": 8,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-DNS-RESEARCH/result.json",
+        "results/CHECK-1B-DNS-RESEARCH/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-RUNNER",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:42:26.513885+00:00",
+      "finishedAt": "2026-12-10T15:43:07.905997+00:00",
+      "unittest": {
+        "ran": 86,
+        "passed": 86,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-RUNNER/result.json",
+        "results/CHECK-1B-RUNNER/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-SOURCE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:43:18.177629+00:00",
+      "finishedAt": "2026-12-10T15:43:18.400634+00:00",
+      "unittest": {
+        "ran": 22,
+        "passed": 22,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-SOURCE/result.json",
+        "results/CHECK-TEST-LAB-SOURCE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-INFRA",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:43:28.197018+00:00",
+      "finishedAt": "2026-12-10T15:43:30.266799+00:00",
+      "unittest": {
+        "ran": 59,
+        "passed": 59,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-INFRA/result.json",
+        "results/CHECK-1B-INFRA/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-HOST",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:43:40.089883+00:00",
+      "finishedAt": "2026-12-10T15:44:13.727328+00:00",
+      "unittest": {
+        "ran": 17,
+        "passed": 17,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-HOST/result.json",
+        "results/CHECK-1B-HOST/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-JVM",
+      "applicable": true,
+      "status": "collection_error",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0,
+        "gradleExitCode": 0
+      },
+      "collection": {
+        "status": "incomplete",
+        "exitCode": 1
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:44:23.845660+00:00",
+      "finishedAt": "2026-12-10T15:47:38.834138+00:00",
+      "indexedRecords": [
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.ClientHelloInspectorTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.FlowTelemetryTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.HevLoopbackRelayTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.OutboundTransportTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.RelayHandshakeInputTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.SocketClosuresTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/engine/TEST-org.adaptivedpi.android.engine.TransportFailureReporterTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/validation.json",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.NativeTransportObserverTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportPollTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportUdpStopObservationTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnAvailabilityTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleAuditTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleJournalTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnShutdownTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnStateTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticAuditTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest.xml",
+        "results/CHECK-1B-JVM/primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest.xml",
+        "results/CHECK-1B-JVM/result.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-ANDROID-BUILD",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:47:49.746932+00:00",
+      "finishedAt": "2026-12-10T15:50:26.045523+00:00",
+      "indexedRecords": [
+        "results/CHECK-1B-ANDROID-BUILD/result.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-DOMAIN",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:50:36.359994+00:00",
+      "finishedAt": "2026-12-10T15:50:36.571737+00:00",
+      "unittest": {
+        "ran": 15,
+        "passed": 15,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-DOMAIN/result.json",
+        "results/CHECK-1B-DOMAIN/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-DOMAIN-ORACLE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:50:46.647667+00:00",
+      "finishedAt": "2026-12-10T15:50:46.758476+00:00",
+      "unittest": {
+        "ran": 4,
+        "passed": 4,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-DOMAIN-ORACLE/result.json",
+        "results/CHECK-1B-DOMAIN-ORACLE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-CATALOG",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:50:56.748296+00:00",
+      "finishedAt": "2026-12-10T15:50:58.357843+00:00",
+      "unittest": {
+        "ran": 28,
+        "passed": 28,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-CATALOG/result.json",
+        "results/CHECK-1B-CATALOG/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-EXPORT",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:51:08.441981+00:00",
+      "finishedAt": "2026-12-10T15:51:08.545113+00:00",
+      "unittest": {
+        "ran": 13,
+        "passed": 13,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-EXPORT/result.json",
+        "results/CHECK-1B-EXPORT/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-NETWORK-MODEL",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:51:18.624754+00:00",
+      "finishedAt": "2026-12-10T15:51:18.691600+00:00",
+      "unittest": {
+        "ran": 4,
+        "passed": 4,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-NETWORK-MODEL/result.json",
+        "results/CHECK-1B-NETWORK-MODEL/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-PRIVACY",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:51:28.701413+00:00",
+      "finishedAt": "2026-12-10T15:51:29.206190+00:00",
+      "unittest": {
+        "ran": 21,
+        "passed": 21,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-PRIVACY/result.json",
+        "results/CHECK-PRIVACY/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-PRIVACY-WORKTREE",
+      "applicable": false,
+      "status": "unavailable",
+      "execution": {
+        "status": "not_started",
+        "exitCode": null
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "indexedRecords": []
+    },
+    {
+      "id": "CHECK-PUBLICATION-RANGE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:51:39.167835+00:00",
+      "finishedAt": "2026-12-10T15:51:40.065551+00:00",
+      "unittest": {
+        "ran": 15,
+        "passed": 15,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-PUBLICATION-RANGE/result.json",
+        "results/CHECK-PUBLICATION-RANGE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-TRANSPORT-PROGRESS",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:51:50.071634+00:00",
+      "finishedAt": "2026-12-10T15:51:52.222368+00:00",
+      "unittest": {
+        "ran": 14,
+        "passed": 14,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-TRANSPORT-PROGRESS/result.json",
+        "results/CHECK-1B-TRANSPORT-PROGRESS/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-TRANSPORT-CONTRACT",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:52:02.339264+00:00",
+      "finishedAt": "2026-12-10T15:52:02.556343+00:00",
+      "unittest": {
+        "ran": 17,
+        "passed": 17,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-TRANSPORT-CONTRACT/result.json",
+        "results/CHECK-1B-TRANSPORT-CONTRACT/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-PROVENANCE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:52:12.577085+00:00",
+      "finishedAt": "2026-12-10T15:52:12.657095+00:00",
+      "unittest": {
+        "ran": 6,
+        "passed": 6,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-PROVENANCE/result.json",
+        "results/CHECK-1B-PROVENANCE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-ADAPTER-EVIDENCE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:52:22.715448+00:00",
+      "finishedAt": "2026-12-10T15:52:23.048843+00:00",
+      "unittest": {
+        "ran": 17,
+        "passed": 17,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-ADAPTER-EVIDENCE/result.json",
+        "results/CHECK-1B-ADAPTER-EVIDENCE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-DIAGNOSTIC-STATISTICS",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:52:33.081126+00:00",
+      "finishedAt": "2026-12-10T15:52:33.179970+00:00",
+      "unittest": {
+        "ran": 24,
+        "passed": 24,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-DIAGNOSTIC-STATISTICS/result.json",
+        "results/CHECK-1B-DIAGNOSTIC-STATISTICS/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-ARCHITECTURE-CONTRACT",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:52:43.237717+00:00",
+      "finishedAt": "2026-12-10T15:52:43.368864+00:00",
+      "unittest": {
+        "ran": 7,
+        "passed": 7,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-ARCHITECTURE-CONTRACT/result.json",
+        "results/CHECK-1B-ARCHITECTURE-CONTRACT/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-DIAGNOSTIC-HISTORY",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:52:53.381619+00:00",
+      "finishedAt": "2026-12-10T15:52:53.464633+00:00",
+      "unittest": {
+        "ran": 15,
+        "passed": 15,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-DIAGNOSTIC-HISTORY/result.json",
+        "results/CHECK-1B-DIAGNOSTIC-HISTORY/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1C-PLATFORM",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:53:03.470391+00:00",
+      "finishedAt": "2026-12-10T15:53:10.106851+00:00",
+      "unittest": {
+        "ran": 1,
+        "passed": 1,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1C-PLATFORM/result.json",
+        "results/CHECK-1C-PLATFORM/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-QWEN-ORACLE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:53:20.156019+00:00",
+      "finishedAt": "2026-12-10T15:53:20.722870+00:00",
+      "unittest": {
+        "ran": 34,
+        "passed": 34,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-QWEN-ORACLE/result.json",
+        "results/CHECK-TEST-LAB-QWEN-ORACLE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-UPSTREAM-ORACLE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:53:30.716021+00:00",
+      "finishedAt": "2026-12-10T15:53:31.021483+00:00",
+      "unittest": {
+        "ran": 14,
+        "passed": 14,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-UPSTREAM-ORACLE/result.json",
+        "results/CHECK-TEST-LAB-UPSTREAM-ORACLE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-NATIVE-ORACLE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:53:40.919662+00:00",
+      "finishedAt": "2026-12-10T15:53:43.882175+00:00",
+      "unittest": {
+        "ran": 10,
+        "passed": 10,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-NATIVE-ORACLE/result.json",
+        "results/CHECK-TEST-LAB-NATIVE-ORACLE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-C-RELAY",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:53:53.933899+00:00",
+      "finishedAt": "2026-12-10T15:53:59.582619+00:00",
+      "unittest": {
+        "ran": 6,
+        "passed": 6,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-C-RELAY/result.json",
+        "results/CHECK-TEST-LAB-C-RELAY/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-BUILD",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:54:09.717793+00:00",
+      "finishedAt": "2026-12-10T15:54:26.642078+00:00",
+      "unittest": {
+        "ran": 1,
+        "passed": 1,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-BUILD/result.json",
+        "results/CHECK-TEST-LAB-HEV-BUILD/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-ORACLE",
+      "applicable": true,
+      "status": "failed",
+      "execution": {
+        "status": "failed",
+        "exitCode": 1
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:54:36.616095+00:00",
+      "finishedAt": "2026-12-10T15:56:54.926600+00:00",
+      "unittest": {
+        "ran": 46,
+        "passed": 45,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 1,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-ORACLE/result.json",
+        "results/CHECK-TEST-LAB-HEV-ORACLE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-CONTRACT-CLOSURE",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:57:04.733550+00:00",
+      "finishedAt": "2026-12-10T15:57:04.888143+00:00",
+      "unittest": {
+        "ran": 1,
+        "passed": 1,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-CONTRACT-CLOSURE/result.json",
+        "results/CHECK-1B-CONTRACT-CLOSURE/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-1B-OBSERVATION-REPLAY",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:57:14.719241+00:00",
+      "finishedAt": "2026-12-10T15:57:15.155730+00:00",
+      "unittest": {
+        "ran": 6,
+        "passed": 6,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-1B-OBSERVATION-REPLAY/result.json",
+        "results/CHECK-1B-OBSERVATION-REPLAY/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-PLAN",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "startedAt": "2026-12-10T15:57:25.214021+00:00",
+      "finishedAt": "2026-12-10T15:57:33.962565+00:00",
+      "unittest": {
+        "ran": 8,
+        "passed": 8,
+        "unexpectedSuccesses": 0,
+        "skipped": 0,
+        "failures": 0,
+        "errors": 0,
+        "expectedFailures": 0
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-PLAN/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-PLAN/unittest.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-PCAP",
+      "applicable": true,
+      "status": "authorization_required",
+      "execution": {
+        "status": "not_started",
+        "exitCode": null
+      },
+      "collection": {
+        "status": "not_started",
+        "exitCode": null
+      },
+      "cleanup": null,
+      "indexedRecords": []
+    },
+    {
+      "id": "CHECK-TEST-LAB-TUN-OWNER",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T15:57:43.823395+00:00",
+      "finishedAt": "2026-12-10T15:57:44.495979+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-TUN-OWNER/result.json",
+        "results/CHECK-TEST-LAB-TUN-OWNER/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-TUN-OWNER/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T15:57:54.861140+00:00",
+      "finishedAt": "2026-12-10T15:58:50.148762+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV/result.json",
+        "results/CHECK-TEST-LAB-HEV/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-01",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T15:59:00.275601+00:00",
+      "finishedAt": "2026-12-10T15:59:20.002734+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-01/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-01/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-01/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-02",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T15:59:30.312048+00:00",
+      "finishedAt": "2026-12-10T15:59:52.940425+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-02/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-02/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-02/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-03",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:00:03.133935+00:00",
+      "finishedAt": "2026-12-10T16:00:23.481323+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-03/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-03/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-03/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-04",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:00:33.768469+00:00",
+      "finishedAt": "2026-12-10T16:00:55.606995+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-04/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-04/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-04/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-05",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:01:05.785110+00:00",
+      "finishedAt": "2026-12-10T16:01:29.591426+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-05/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-05/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-05/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-HEV-JVM-06",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:01:40.022072+00:00",
+      "finishedAt": "2026-12-10T16:02:02.001238+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-HEV-JVM-06/result.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-06/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-HEV-JVM-06/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-GO-TUN",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:02:12.259636+00:00",
+      "finishedAt": "2026-12-10T16:02:58.461362+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-GO-TUN/result.json",
+        "results/CHECK-TEST-LAB-GO-TUN/tun/candidate-build/status.json",
+        "results/CHECK-TEST-LAB-GO-TUN/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-GO-TUN/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-STABILITY",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:03:08.768248+00:00",
+      "finishedAt": "2026-12-10T16:10:37.133053+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-STABILITY/result.json",
+        "results/CHECK-TEST-LAB-STABILITY/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-STABILITY/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-STABILITY-GO",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:10:47.407087+00:00",
+      "finishedAt": "2026-12-10T16:15:33.714574+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-STABILITY-GO/result.json",
+        "results/CHECK-TEST-LAB-STABILITY-GO/tun/candidate-build/status.json",
+        "results/CHECK-TEST-LAB-STABILITY-GO/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-STABILITY-GO/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-LWIP",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:15:43.855634+00:00",
+      "finishedAt": "2026-12-10T16:16:27.765471+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-LWIP/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-adapted/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-lwip/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-upstream/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-adapted/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-lwip/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-upstream/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-adapted/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-lwip/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-upstream/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-adapted/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-lwip/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-upstream/result.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-LWIP/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-DIRECT",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:16:38.141852+00:00",
+      "finishedAt": "2026-12-10T16:16:39.334439+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-QUIC-DIRECT/result.json",
+        "results/CHECK-TEST-LAB-QUIC-DIRECT/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-QUIC-DIRECT/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-HEV",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:16:49.498789+00:00",
+      "finishedAt": "2026-12-10T16:17:10.116818+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-QUIC-HEV/result.json",
+        "results/CHECK-TEST-LAB-QUIC-HEV/tun/IPv4-adapted/result.json",
+        "results/CHECK-TEST-LAB-QUIC-HEV/tun/IPv4-upstream/result.json",
+        "results/CHECK-TEST-LAB-QUIC-HEV/tun/IPv6-adapted/result.json",
+        "results/CHECK-TEST-LAB-QUIC-HEV/tun/IPv6-upstream/result.json",
+        "results/CHECK-TEST-LAB-QUIC-HEV/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-QUIC-HEV/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-GO",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:17:20.423004+00:00",
+      "finishedAt": "2026-12-10T16:18:07.155487+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-QUIC-GO/result.json",
+        "results/CHECK-TEST-LAB-QUIC-GO/tun/IPv4-go/result.json",
+        "results/CHECK-TEST-LAB-QUIC-GO/tun/IPv6-go/result.json",
+        "results/CHECK-TEST-LAB-QUIC-GO/tun/candidate-build/status.json",
+        "results/CHECK-TEST-LAB-QUIC-GO/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-QUIC-GO/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-QUIC-LWIP",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T16:18:17.361877+00:00",
+      "finishedAt": "2026-12-10T16:18:36.627507+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "results/CHECK-TEST-LAB-QUIC-LWIP/result.json",
+        "results/CHECK-TEST-LAB-QUIC-LWIP/tun/IPv4-lwip/result.json",
+        "results/CHECK-TEST-LAB-QUIC-LWIP/tun/IPv6-lwip/result.json",
+        "results/CHECK-TEST-LAB-QUIC-LWIP/tun/owner-cleanup.json",
+        "results/CHECK-TEST-LAB-QUIC-LWIP/tun/status.json"
+      ]
+    }
+  ],
+  "precontrols": [
+    {
+      "id": "CHECK-TEST-LAB-TUN-OWNER",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T15:39:42.442042+00:00",
+      "finishedAt": "2026-12-10T15:39:43.085868+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "precontrols/CHECK-TEST-LAB-TUN-OWNER/result.json",
+        "precontrols/CHECK-TEST-LAB-TUN-OWNER/tun/owner-cleanup.json",
+        "precontrols/CHECK-TEST-LAB-TUN-OWNER/tun/status.json"
+      ]
+    },
+    {
+      "id": "CHECK-TEST-LAB-GO-TUN",
+      "applicable": true,
+      "status": "passed",
+      "execution": {
+        "status": "passed",
+        "exitCode": 0
+      },
+      "collection": {
+        "status": "complete",
+        "exitCode": 0
+      },
+      "cleanup": "released",
+      "startedAt": "2026-12-10T15:39:49.454670+00:00",
+      "finishedAt": "2026-12-10T15:40:30.991834+00:00",
+      "ownerReceipt": {
+        "state": "released",
+        "outcome": "passed",
+        "workerExit": 0
+      },
+      "scenarioReceipt": {
+        "outcome": "passed"
+      },
+      "indexedRecords": [
+        "precontrols/CHECK-TEST-LAB-GO-TUN/result.json",
+        "precontrols/CHECK-TEST-LAB-GO-TUN/tun/candidate-build/status.json",
+        "precontrols/CHECK-TEST-LAB-GO-TUN/tun/owner-cleanup.json",
+        "precontrols/CHECK-TEST-LAB-GO-TUN/tun/status.json"
+      ]
+    }
+  ],
+  "countSelected": {
+    "passed": 45,
+    "collection_error": 1,
+    "unavailable": 1,
+    "failed": 1,
+    "authorization_required": 1
+  },
+  "runnerSuccess": false,
+  "checkpointActive": null,
+  "invalidInputs": false,
+  "runnerIssues": {},
+  "releaseBefore": {
+    "released": true,
+    "counts": {
+      "matchingProcesses": 0,
+      "tunFds": 0,
+      "foreignNetworkRefs": 0,
+      "permissionErrors": 0,
+      "labRoutes": 0,
+      "namedNetns": 0
+    }
+  },
+  "releaseLaunch": {
+    "released": true,
+    "counts": {
+      "matchingProcesses": 0,
+      "tunFds": 0,
+      "foreignNetworkRefs": 0,
+      "permissionErrors": 0,
+      "labRoutes": 0,
+      "namedNetns": 0
+    }
+  },
+  "releaseAfter": {
+    "released": true,
+    "counts": {
+      "matchingProcesses": 0,
+      "tunFds": 0,
+      "foreignNetworkRefs": 0,
+      "permissionErrors": 0,
+      "labRoutes": 0,
+      "namedNetns": 0
+    }
+  },
+  "disk": {
+    "startBytes": 7040860160,
+    "minimumSampleBytes": 6294503424,
+    "endBytes": 6655217664,
+    "samples": 264,
+    "terminalReason": null
+  },
+  "startedAt": "2026-12-10T15:41:10.250888+00:00",
+  "finishedAt": "2026-12-10T16:18:46.737273+00:00"
+}

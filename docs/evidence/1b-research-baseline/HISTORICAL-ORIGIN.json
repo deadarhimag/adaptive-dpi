@@ -1,0 +1,21 @@
+{
+  "historicalCommit": "4aa363e6f9d9f7f639e8b91dae9542570a1afc22",
+  "historicalTree": "5c046a1c6d1ebe5977d996a72b7477f178a74a27",
+  "historicalTag": "research/1b-qualified-baseline",
+  "historicalTagObject": "0a88461b2eca1b628bbb992aca3953e93423b2d0",
+  "sourceSnapshot": {
+    "files": 1435,
+    "archiveSha256": "d9cd9e4d420aa5499a7f66bb125be4763ae1283aa7569bd20160003b867b6176",
+    "manifestSha256": "2b0d202975d81168dfbbc8a736802209ec882dab9253c4ad789a44a0aaafcb9d"
+  },
+  "verifiedWorkstationBundle": {
+    "sha256": "a63753b244542a3ab17f05a5d1ab4442321e5b427626511ec83e0ad610e2b1da",
+    "bytes": 3543669,
+    "prerequisites": 0,
+    "reachableObjects": 5021,
+    "strictFsckExit": 0,
+    "matchesHistoricalSourceSnapshot": true
+  },
+  "historicalRefPublication": "blocked_by_confirmed_private_history",
+  "publicArchiveScope": "clean current research snapshot and sanitized historical provenance"
+}

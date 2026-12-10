@@ -470,6 +470,22 @@ def paced_udp(steps=SERIES_STEPS):
         yield pair
 
 
+def direct_completion_observation(error, operations, fixture, verified_datagrams):
+    observed = time.monotonic_ns()
+    expired = isinstance(error, MixedCompletionWaitExpired)
+    boundary = error.evidence["observedAtNs"] if expired else observed
+    client = {flow: mark for flow, mark in operations.copy().items() if mark["startedNs"] <= boundary}
+    return {
+        "kind": "completion-wait" if expired else "operation",
+        "boundaryNs": boundary, "snapshotAtNs": observed,
+        "clientLastKnownByBoundary": client,
+        "clientFlowsWithoutBoundaryObservation": sorted({str(flow) for flow in range(SERIES_FLOWS)} - client.keys()),
+        "fixtureRequestsByBoundary": {flow: sum(mark <= boundary for mark in marks)
+                                      for flow, marks in fixture["tcp"].copy().items()},
+        "clientUdpVerifiedBeforeJoin": verified_datagrams,
+    }
+
+
 def direct_series(family, *, mixed=False, observe_udp=None, steps=SERIES_STEPS, progress=None):
     if steps == LONG_STEPS and not mixed:
         raise ValueError("long profile requires mixed traffic")
@@ -479,6 +495,8 @@ def direct_series(family, *, mixed=False, observe_udp=None, steps=SERIES_STEPS, 
     phase = progress if progress is not None else {}
     phase["operation"] = "fixture-launch"
     results, spans = [], []
+    tcp_operations = {}
+    failed_join = None
     try:
         with socket.socket(family) as listener, ExitStack() as lifetime, ThreadPoolExecutor(max_workers=2) as pool:
             listener.bind(("127.0.0.1" if family == socket.AF_INET else "::1", 0))
@@ -491,7 +509,7 @@ def direct_series(family, *, mixed=False, observe_udp=None, steps=SERIES_STEPS, 
             if mixed:
                 phase.update(operation="tcp-barrier", lastCompleted="fixture-launch")
                 ready = Event()
-                tcp = pool.submit(series_client, address, observe=ready.set, steps=steps)
+                tcp = pool.submit(series_client, address, observe=ready.set, steps=steps, operations=tcp_operations)
                 if not ready.wait(TIMEOUT):
                     if tcp.done():
                         tcp.result()
@@ -510,7 +528,12 @@ def direct_series(family, *, mixed=False, observe_udp=None, steps=SERIES_STEPS, 
                     if observe_udp is not None and len(spans) == 1:
                         observe_udp()
                 phase.update(operation="tcp-client-completion", lastCompleted="udp-exchanges")
-                client = tcp.result(timeout=TIMEOUT)
+                try:
+                    client = wait_for_mixed_client(tcp)
+                except (OSError, EOFError, ValueError) as error:
+                    phase["beforeWorkerDrain"] = direct_completion_observation(error, tcp_operations, fixture, len(spans))
+                    failed_join = tcp
+                    raise
                 phase.update(operation="udp-queue-check", lastCompleted="tcp-client-completion")
                 native.require_udp_quiet(front, peer)
                 phase["lastCompleted"] = "udp-queue-check"
@@ -519,14 +542,14 @@ def direct_series(family, *, mixed=False, observe_udp=None, steps=SERIES_STEPS, 
                 client = series_client(address, steps=steps)
                 phase["lastCompleted"] = "tcp-client-completion"
             phase["operation"] = "tcp-fixture-completion"
-            upstream = server.result(timeout=TIMEOUT)
+            upstream = wait_for_fixture(server)
             result = {"upstream": upstream, "downstream": client}
             phase["lastCompleted"] = "tcp-fixture-completion"
             if steps == LONG_STEPS:
                 phase["operation"] = "tcp-reconnect"
                 resumed = pool.submit(restart_fixture, listener)
                 client_reconnect = restart_client(address)
-                fixture_reconnect = resumed.result(timeout=TIMEOUT)
+                fixture_reconnect = wait_for_fixture(resumed)
                 verify_restart(fixture_reconnect, client_reconnect)
                 result["reconnect"] = {"fixtureRequests": fixture_reconnect, "client": client_reconnect}
                 phase["lastCompleted"] = "tcp-reconnect"
@@ -544,6 +567,12 @@ def direct_series(family, *, mixed=False, observe_udp=None, steps=SERIES_STEPS, 
         if mixed:
             phase["progress"].update(fixtureUdpReceived=len(fixture["udp"]), clientUdpVerified=len(spans),
                                      expectedUdpCount=len(HEV_UDP_VECTORS) * steps)
+            if failed_join is not None and not failed_join.cancelled():
+                error = failed_join.exception()
+                if error is None:
+                    phase["clientAfterWorkerDrain"] = {"status": "completed", "wallNs": failed_join.result()["wallNs"]}
+                else:
+                    phase["clientAfterWorkerDrain"] = {"status": "failed", "problem": type(error).__name__}
         raise
     if steps == LONG_STEPS:
         result["fixtureCpuNs"] = time.process_time_ns() - cpu
@@ -790,8 +819,21 @@ def serve(listener, lifetime, family=socket.AF_INET, *, dns=False, probe=True, s
                 tuple(datagrams for _, datagrams, _ in sessions))
 
 
+class FixtureCompletionWaitExpired(TimeoutError):
+    def __init__(self, started, finished):
+        super().__init__("fixture result was not ready at the join deadline")
+        self.evidence = {"startedAtNs": started, "finishedAtNs": finished, "timeoutSeconds": TIMEOUT}
+
+
+def wait_for_fixture(future):
+    started = time.monotonic_ns()
+    if wait((future,), timeout=TIMEOUT).not_done:
+        raise FixtureCompletionWaitExpired(started, time.monotonic_ns())
+    return future.result()
+
+
 def finish_udp(served, clients):
-    observations, associations = served.result(timeout=TIMEOUT)
+    observations, associations = wait_for_fixture(served)
     native.require_udp_quiet(*clients, *associations)
     return observations
 
@@ -1059,6 +1101,38 @@ def wait_for_mixed_client(client):
     return client.result()
 
 
+def fixture_failure_at(observed, failed_at, served, stage, error):
+    if isinstance(error, FixtureCompletionWaitExpired):
+        failed_at = min(failed_at, error.evidence["finishedAtNs"])
+    elif isinstance(error, MixedCompletionWaitExpired):
+        failed_at = min(failed_at, error.evidence["observedAtNs"])
+    if observed and observed[0] <= failed_at:
+        return observed[1]
+    # Future.result may wake before the completion callback records the same exception.
+    if (stage in {"fixture-before-stop", "fixture-future"} and served.done()
+            and not served.cancelled() and served.exception() is error):
+        return error
+    return None
+
+
+def trial_failure_classification(stage, code, error, fixture_error):
+    if code is not None and stage not in {"stop", "fixture-future"}:
+        return "driver_exit"
+    if stage == "stop" and isinstance(error, subprocess.TimeoutExpired):
+        return "stop_timeout"
+    if isinstance(error, FixtureCompletionWaitExpired):
+        return "fixture_completion_wait_timeout"
+    if isinstance(error, MixedCompletionWaitExpired):
+        return "mixed_completion_wait_timeout"
+    primary = fixture_error if fixture_error is not None else error
+    if isinstance(primary, TimeoutError) or isinstance(primary.__cause__, TimeoutError):
+        if fixture_error is not None:
+            return "fixture_operation_timeout"
+        if code is None:
+            return "transport_timeout"
+    return "fixture_failure"
+
+
 def trial(directory, label, executable, fd, family, parent, candidate, trial_binding, *, series=False,
           steps=SERIES_STEPS, diagnostic=None, approved_image=None, comparison=None):
     name, _, target, _, _, _ = FAMILIES[family]
@@ -1255,7 +1329,7 @@ def trial(directory, label, executable, fd, family, parent, candidate, trial_bin
                     isolated(parent, family=family)
                     if before_stop is not None:
                         stage = "fixture-before-stop"
-                        observations, associations = before_stop.result(timeout=TIMEOUT)
+                        observations, associations = wait_for_fixture(before_stop)
                         if clients:
                             native.require_udp_quiet(*clients, *(datagrams for _, datagrams, _ in associations))
                         save(directory / f"{label}-transfer.json", {
@@ -1293,15 +1367,12 @@ def trial(directory, label, executable, fd, family, parent, candidate, trial_bin
                     failed_at = time.monotonic_ns()
                     code = child.poll()
                     observed = fixture_failure[0] if fixture_failure else None
-                    primary = observed[1] if observed and observed[0] <= failed_at else error
+                    fixture_error = fixture_failure_at(observed, failed_at, served, stage, error)
+                    primary = fixture_error if fixture_error is not None else error
                     early_exit = code is not None and stage not in {"stop", "fixture-future"}
-                    timeout = isinstance(primary, TimeoutError) or isinstance(primary.__cause__, TimeoutError)
-                    classification = ("driver_exit" if early_exit else
-                                      "stop_timeout" if stage == "stop" and isinstance(error, subprocess.TimeoutExpired)
-                                      else "mixed_completion_wait_timeout" if isinstance(primary, MixedCompletionWaitExpired)
-                                      else "transport_timeout" if timeout and code is None else "fixture_failure")
+                    classification = trial_failure_classification(stage, code, error, fixture_error)
                     lifecycle.update(stage=stage, problem=type(primary).__name__, detail=failure_detail(primary, stage),
-                                     firstReportedBy="fixture" if observed and observed[0] <= failed_at else "trial",
+                                     firstReportedBy="fixture" if fixture_error is not None else "trial",
                                      clientDetail=failure_detail(error, stage),
                                      classification=classification,
                                      payload=getattr(primary, "evidence", None), clientProblem=type(error).__name__,
@@ -1316,6 +1387,8 @@ def trial(directory, label, executable, fd, family, parent, candidate, trial_bin
                         lifecycle["diagnosticProblem"] = type(diagnostic_error).__name__
                     if isinstance(error, MixedCompletionWaitExpired):
                         lifecycle["clientWait"] = error.evidence
+                    if isinstance(error, FixtureCompletionWaitExpired):
+                        lifecycle["fixtureWait"] = error.evidence
                     if series and stage in {"mixed-tcp-barrier", "mixed-tcp-completion"}:
                         lifecycle["mixedTcpProgress"] = {
                             "expectedExchangesPerFlow": steps, "expectedFlows": SERIES_FLOWS,

@@ -864,6 +864,14 @@ def verify_build_evidence(scenario, source=None):
             and type(execution["exitCode"]) is int and execution["exitCode"] == 0)
 
 
+def jvm_catalog_source_report():
+    spec = spec_from_file_location("stage1b_jvm_source", ROOT / ".github/scripts/stage1b_junit.py")
+    validator = module_from_spec(spec)
+    spec.loader.exec_module(validator)
+    catalog = read(ROOT / ".github/scripts/stage1b-jvm-expected.json")
+    return validator.source_catalog(ROOT, catalog)
+
+
 def jvm_worker(directory, collect_only, context=None):
     # Existing CI collector is reused with a local run identity. No CI or PCAP is started.
     sys.path.insert(0, str(ROOT / ".github/scripts"))
@@ -1546,6 +1554,19 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
                                   "applicable": applicable,
                                   "execution": {"status": "not_started", "exitCode": None, "problem": reason},
                                   "collection": {"status": "not_started", "exitCode": None, "problem": None}})
+    if checkpoint_inputs and not blocker:
+        jvm = next((row for row in summary["checks"] if row["id"] == "CHECK-1B-JVM"
+                    and row["selected"] and row["status"] == "not_started"), None)
+        if jvm is not None:
+            try:
+                report = jvm_catalog_source_report()
+            except (OSError, ValueError, TypeError, KeyError) as error:
+                report = {"success": False, "error": type(error).__name__}
+            summary["jvmSourceCatalog"] = report
+            if not report["success"]:
+                reason = "JVM source declarations and independent catalog do not match"
+                jvm.update(status="preparation_error", reason=reason)
+                jvm["execution"]["problem"] = reason
     if blocker:
         if checkpoint_preflight:
             print(json.dumps({"revision": baseline, "environment": tools, "preparationError": blocker,
@@ -1571,8 +1592,11 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
                     blocked.update((key, "approved HEV/JVM input verification failed") for key in series_selected)
             if not inputs_current() or source_revision(source) != baseline:
                 raise ValueError("inputs or source changed during checkpoint preflight")
-            print(json.dumps({"identity": identity, "revision": baseline, "applicable": len(applicable),
-                              "blocked": blocked, "scenariosStarted": 0}, indent=2))
+            receipt = {"identity": identity, "revision": baseline, "applicable": len(applicable),
+                       "blocked": blocked, "scenariosStarted": 0}
+            if "jvmSourceCatalog" in summary:
+                receipt["jvmSourceCatalog"] = summary["jvmSourceCatalog"]
+            print(json.dumps(receipt, indent=2))
             return 0 if applicable and not blocked else 1
         if resume:
             state = checkpoint_restore(destination, identity, summary, catalog)

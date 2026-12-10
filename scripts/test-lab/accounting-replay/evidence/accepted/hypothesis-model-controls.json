@@ -1,0 +1,162 @@
+[
+  {
+    "case": "coherent-owner-two-snapshots",
+    "field": "accounting",
+    "expected": "EVIDENCE_MATCH",
+    "observed": "EVIDENCE_MATCH",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "confirmed-direct-path",
+    "field": "accounting",
+    "expected": "A_DIRECT",
+    "observed": "A_DIRECT",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "same-echo-unattributed",
+    "field": "accounting",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "stale-generation",
+    "field": "accounting",
+    "expected": "UNRESOLVED_COUNTER_OWNERSHIP",
+    "observed": "UNRESOLVED_COUNTER_OWNERSHIP",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "counter-owner-differs",
+    "field": "accounting",
+    "expected": "B_OWNER_MISMATCH",
+    "observed": "B_OWNER_MISMATCH",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "raw-bytes-mismatch-after-deadline",
+    "field": "accounting",
+    "expected": "C_RAW_ACCOUNTING",
+    "observed": "C_RAW_ACCOUNTING",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "published-bytes-mismatch-after-deadline",
+    "field": "accounting",
+    "expected": "C_LIVE_PUBLICATION",
+    "observed": "C_LIVE_PUBLICATION",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "incomplete-operation",
+    "field": "accounting",
+    "expected": "UNRESOLVED_IO_COMPLETION",
+    "observed": "UNRESOLVED_IO_COMPLETION",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "larger-counter-delta-is-rejected",
+    "field": "accounting",
+    "expected": "C_RAW_ACCOUNTING",
+    "observed": "C_RAW_ACCOUNTING",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "nonisolated-aggregate",
+    "field": "accounting",
+    "expected": "UNRESOLVED_WINDOW_ISOLATION",
+    "observed": "UNRESOLVED_WINDOW_ISOLATION",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "raw-finalization",
+    "field": "finalAccounting",
+    "expected": "C_RAW_FINALIZATION",
+    "observed": "C_RAW_FINALIZATION",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "final-publication",
+    "field": "finalAccounting",
+    "expected": "C_FINAL_PUBLICATION",
+    "observed": "C_FINAL_PUBLICATION",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "missing-final-sample",
+    "field": "finalAccounting",
+    "expected": "UNRESOLVED_FINAL_SAMPLE",
+    "observed": "UNRESOLVED_FINAL_SAMPLE",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "unknown-final-generation-owner",
+    "field": "finalAccounting",
+    "expected": "UNRESOLVED_FINAL_SCOPE",
+    "observed": "UNRESOLVED_FINAL_SCOPE",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "lost-late-records",
+    "field": "journal",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE",
+    "journalCounts": "INCOMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  },
+  {
+    "case": "known-total-unknown-detail",
+    "field": "journalDetails",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE",
+    "journalCounts": "COMPLETE",
+    "observedCategories": {
+      "CANCELLED": 2
+    }
+  }
+]

@@ -1,7 +1,7 @@
 """Direct loopback and native inherited-FD controls, with no external destinations."""
 
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, wait
 from contextlib import ExitStack, contextmanager
 from hashlib import sha256
 import json
@@ -93,11 +93,30 @@ def write_then_close(peer, payload):
 
 def tcp_exchange(client, server, *, vectors=TCP_PAYLOADS):
     results = []
-    with ThreadPoolExecutor(max_workers=1) as writer:
-        for (source, sink), payload in zip(((client, server), (server, client)), vectors, strict=True):
-            written = writer.submit(write_then_close, source, payload)
-            results.append(drain_stream(sink, payload))
-            written.result(timeout=TIMEOUT_SECONDS)
+    written = None
+    try:
+        with ThreadPoolExecutor(max_workers=1) as writer:
+            for (source, sink), payload in zip(((client, server), (server, client)), vectors, strict=True):
+                written = writer.submit(write_then_close, source, payload)
+                results.append(drain_stream(sink, payload))
+                if wait((written,), timeout=TIMEOUT_SECONDS).not_done:
+                    error = TimeoutError("TCP writer result was not ready at the join deadline")
+                    error.evidence = {"writePhase": "completion-wait", "timeoutSeconds": TIMEOUT_SECONDS}
+                    raise error
+                written.result()
+    except Exception as error:
+        # The executor has joined the writer. Preserve a distinct write failure
+        # alongside the primary error without exposing peer or payload details.
+        if written is not None and not written.cancelled():
+            secondary = written.exception()
+            if secondary is error:
+                error.add_note("TCP write/half-close raised this operation failure.")
+                error.evidence = {**getattr(error, "evidence", {}), "writePhase": "operation"}
+            elif secondary is not None:
+                problem = type(secondary).__name__
+                error.add_note(f"Concurrent TCP write/half-close failed: {problem}")
+                error.evidence = {**getattr(error, "evidence", {}), "secondaryWriteFailure": problem}
+        raise
     return results
 
 

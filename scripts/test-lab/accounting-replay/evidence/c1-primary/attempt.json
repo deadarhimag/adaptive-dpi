@@ -1,0 +1,11 @@
+{
+  "runId": "18616edea2a140f8b9132993a998a551",
+  "identity": {
+    "app": "84eb1e3749f0cb393a319ab23c0d6423213f8730e7c994e790ad4e1af8f49262",
+    "androidTest": "98ae2de0ab8536e3b2cb53c791f3804b801a4184a7fd25570131376f46413e4f",
+    "signer": "22f9a4ed6b1bfea5cbededc52d89e3a5597bd166370862ec773a4afaa7d61140",
+    "testTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+    "method": "org.adaptivedpi.android.TunTransportInstrumentedTest#tcpUdpAndDnsTraverseTunAcrossTwoSessions"
+  },
+  "maxInstrumentationStarts": 1
+}

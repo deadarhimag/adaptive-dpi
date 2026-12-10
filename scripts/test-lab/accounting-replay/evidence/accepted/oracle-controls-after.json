@@ -1,0 +1,128 @@
+[
+  {
+    "control": "fixture-ready-after-exchange",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "fixture-end-before-start",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "fixture-connection-reused",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "boolean-fixture-attempt",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "boolean-fixture-connection",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "direct-control-after-vpn",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "route-after-live-sample",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "client-eof-after-stop-request",
+    "field": "finalAccounting",
+    "expected": "UNRESOLVED_FINAL_IO",
+    "observed": "UNRESOLVED_FINAL_IO"
+  },
+  {
+    "control": "raw-read-before-published-read",
+    "field": "liveAccounting",
+    "expected": "UNRESOLVED_LIVE_SAMPLE_AFTER_IO",
+    "observed": "UNRESOLVED_LIVE_SAMPLE_AFTER_IO"
+  },
+  {
+    "control": "journal-detail-after-closure",
+    "field": "journal",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE"
+  },
+  {
+    "control": "boolean-journal-drop-count",
+    "field": "journal",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE"
+  },
+  {
+    "control": "fixture-vpn-before-direct",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "floating-payload-counts",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "boolean-release-counts",
+    "field": "stop",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE"
+  },
+  {
+    "control": "io-after-live-at-same-time",
+    "field": "liveAccounting",
+    "expected": "UNRESOLVED_LIVE_SAMPLE_AFTER_IO",
+    "observed": "UNRESOLVED_LIVE_SAMPLE_AFTER_IO"
+  },
+  {
+    "control": "stop-after-final-at-same-time",
+    "field": "stop",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE"
+  },
+  {
+    "control": "boolean-preparation-count",
+    "field": "liveAccounting",
+    "expected": "UNRESOLVED_WINDOW_ISOLATION",
+    "observed": "UNRESOLVED_WINDOW_ISOLATION"
+  },
+  {
+    "control": "boolean-relay-candidate-count",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "fixture-connection-gap",
+    "field": "vpnAttribution",
+    "expected": "UNRESOLVED",
+    "observed": "UNRESOLVED"
+  },
+  {
+    "control": "final-sample-intervals-before-stop",
+    "field": "stop",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE"
+  },
+  {
+    "control": "duplicate-android-json-field",
+    "field": "method",
+    "expected": "INCOMPLETE",
+    "observed": "INCOMPLETE"
+  }
+]

@@ -527,6 +527,31 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
                         runner.run([CHECK], {CHECK["id"]}, output, {}, profile="host",
                                    checkpoint_inputs=(frozen,), checkpoint_preflight=True)
 
+    def test_checkpoint_preflight_rejects_stale_jvm_catalog_without_execution(self):
+        check = {"id": "CHECK-1B-JVM", "kind": "jvm", "systems": ["Windows", "Linux"], "needs": ["python"]}
+        baseline = {key: BASELINE[key] for key in ("commit", "tree", "status")}
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary).resolve()
+            frozen, output = root / "input", root / "results"
+            frozen.write_bytes(b"fixture")
+            for valid in (False, True):
+                with self.subTest(valid=valid):
+                    report = {"success": valid, "modules": {"vpn": {"missing": [] if valid else [["Fixture", "test"]]}}}
+                    with patch.object(runner, "invocation_environment", return_value=(baseline, ENVIRONMENT, None)), \
+                         patch.object(runner, "source_revision", return_value=baseline), \
+                         patch.object(runner, "jvm_catalog_source_report", return_value=report) as catalogue, \
+                         patch.object(runner, "scenario_outcome") as scenario, redirect_stdout(io.StringIO()) as stdout:
+                        status = runner.run([check], {check["id"]}, output, {}, profile="host",
+                                            checkpoint_inputs=(frozen,), checkpoint_preflight=True)
+                        data = json.loads(stdout.getvalue())
+                        self.assertEqual(status, 0 if valid else 1)
+                        self.assertEqual(data["scenariosStarted"], 0)
+                        self.assertEqual(data["jvmSourceCatalog"], report)
+                        self.assertEqual(list(data["blocked"]), [] if valid else [check["id"]])
+                        catalogue.assert_called_once()
+                        scenario.assert_not_called()
+                        self.assertFalse(output.exists())
+
     def test_checkpoint_allows_a_real_child_to_update_working_cache(self):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
