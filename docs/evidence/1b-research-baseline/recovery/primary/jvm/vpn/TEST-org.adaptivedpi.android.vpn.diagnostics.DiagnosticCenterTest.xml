@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" tests="27" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:33.774Z" hostname="[LOCAL_HOST]" time="0.309">
+  <properties/>
+  <testcase name="unreadableHistoryIsRetriedAndMergedBeforeNewEventsReplaceIt" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.015"/>
+  <testcase name="corruptedSlotsStayCountedAcrossRecoveryAndReplacement" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.023"/>
+  <testcase name="expiredRecordsAndCrashSlotAreDeletedFromTheDisk" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.011"/>
+  <testcase name="abandonedProcessLeavesMarkerButAnOrdinaryStopDoesNot" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.008"/>
+  <testcase name="crashIsRecoveredOnceAndMatchedWithTheActiveSessionMarker" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.021"/>
+  <testcase name="anEventRemainsUnreadWhenNotificationsAreDeniedAndIsPostedOnlyOnceAfterPermission" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.005"/>
+  <testcase name="recordWrittenBeforeCodeCleanupWithRetainedValuesIsStillReadable" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.003"/>
+  <testcase name="rotatesByByteSizeAndKeepsTheLatestEntry" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.017"/>
+  <testcase name="aLateCriticalWriteCannotClearTheMarkerOfANewerSession" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.007"/>
+  <testcase name="recoveryWriteFailurePreservesCrashSlotUntilItCanBeRecovered" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.007"/>
+  <testcase name="unreadableErrorsRemainRecordedAfterRewriteAndRestart" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.01"/>
+  <testcase name="persistenceAndNotificationFailuresDoNotCrashTheRecorder" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.001"/>
+  <testcase name="rotatesByCountAndPreservesTheMostRecentItems" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.012"/>
+  <testcase name="clockJumpForwardAcrossProcessRestartKeepsCrashAndJournal" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.006"/>
+  <testcase name="socketCloseWarningDoesNotBlockWhenTheRetryConfirmedRelease" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.007"/>
+  <testcase name="processExitIsRecordedOnceEvenWhenTheFirstWriteFailed" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.008"/>
+  <testcase name="processExitsFilterByReasonButAcceptOldReportedTimestamps" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.003"/>
+  <testcase name="aClockJumpCannotDiscardAProcessExitOrReimportItAfterExpiry" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.006"/>
+  <testcase name="aPersistedCriticalReasonReplacesTheInterruptedSessionMarker" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.005"/>
+  <testcase name="repeatedFaultsKeepJournalEntriesButShareAnAlertCooldown" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.013"/>
+  <testcase name="writesAndReadsAnEventWithItsMetadataAndAcknowledgement" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.005"/>
+  <testcase name="theDeadlineAndFinalRelayStateAreIndependentAndSurviveJournalReload" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.003"/>
+  <testcase name="clockMovedBackwardsKeepsRecentRecordsAndCrashSlot" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.007"/>
+  <testcase name="journalReadsBothEventVersionsAlongsideExitIdsAndHonorsItsQuota" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.087"/>
+  <testcase name="processExitsWithTheSameTimeAreAllRecordedAndRereadingAddsNothing" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.004"/>
+  <testcase name="reportAndJournalExcludeExceptionMessagesFileNamesAndUntrustedFrames" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.003"/>
+  <testcase name="recoveringActiveMarkerDoesNotDiscardAnUnreadCrashSlot" classname="org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest" time="0.009"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.VpnLifecycleTest" tests="12" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:32.557Z" hostname="[LOCAL_HOST]" time="0.015">
+  <properties/>
+  <testcase name="freshProcessRejectsQueuedServiceStartButCanRecoverDeliveredConsent" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <testcase name="acceptsOnlyMatchingConsentAndServiceCommands" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.002"/>
+  <testcase name="declinedSwitchCannotAttachAServiceAndRetryUsesASeparateSession" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <testcase name="permissionRevocationEndsOnlyTheCurrentSession" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <testcase name="runningTunDoesNotConfirmEngineAndAConfirmedEngineCanBeStopped" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <testcase name="runningTestSessionRejectsTransportStartUntilItStops" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.002"/>
+  <testcase name="manualStopCanCompleteAnAlreadyStartedCriticalShutdownOnlyOnce" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.003"/>
+  <testcase name="repeatedStopRequestsInvokeCleanupOnceAndKeepTheTokenUntilServiceEnds" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <testcase name="staleStopAndCleanupLeaveNewSessionIntact" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.0"/>
+  <testcase name="abandoningConsentIgnoresItsLateResult" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.0"/>
+  <testcase name="serviceFailureWhileStoppingLeavesIdleAndAllowsRetry" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <testcase name="stopBeforeServiceAttachmentDoesNotRestoreRunningState" classname="org.adaptivedpi.android.vpn.VpnLifecycleTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.engine.ClientHelloInspectorTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:42:04.142Z" hostname="[LOCAL_HOST]" time="1.398">
+  <properties/>
+  <testcase name="randomAndMutatedPrefixesNeverThrowAndStayWithinTheBuffer" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="1.217"/>
+  <testcase name="sameHelloThroughRecordsAndThroughAssembledMessageGivesTheSameFeatures" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="0.008"/>
+  <testcase name="echIsReportedSeparatelyFromTheVisibleNameAndIdentification" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="0.0"/>
+  <testcase name="rejectsInvalidLengthsAndKeepsNoNameWithoutExtensions" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="0.0"/>
+  <testcase name="readsRealHelloAcrossInputAndRecordBoundaries" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="0.016"/>
+  <testcase name="parsingTimeGrowsLinearlyWithTheInputSize" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="0.124"/>
+  <testcase name="nameRangesAndOffsetsPointAtTheNameBytesEvenWhenARecordBoundaryCutsIt" classname="org.adaptivedpi.android.engine.ClientHelloInspectorTest" time="0.021"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

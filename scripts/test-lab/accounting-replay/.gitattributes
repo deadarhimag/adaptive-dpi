@@ -3,3 +3,4 @@ source/** -text
 evidence/** -text
 changes/** -text
 replay-retained.py -text
+changes/accounting-boundary-order.diff whitespace=cr-at-eol,-blank-at-eol

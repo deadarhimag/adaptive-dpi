@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" tests="11" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:40.331Z" hostname="[LOCAL_HOST]" time="0.082">
+  <properties/>
+  <testcase name="partiallyDamagedHistoryKeepsValidEventsAndReportsTheLoss" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.01"/>
+  <testcase name="failedDiskWritesKeepLiveEventsAndDoNotStopFutureWrites" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.004"/>
+  <testcase name="preservesClockOffsetSessionAndInsertionOrderAcrossProcesses" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.007"/>
+  <testcase name="criticalEventSurvivesOrdinaryRotationDuringDiskFailureAndIsSavedOnRecovery" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.005"/>
+  <testcase name="usesTheActiveSessionWhenAnOlderStartAppearsAfterTheNextRequest" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.024"/>
+  <testcase name="confirmedCrashSupersedesRecoveredInterruptionWithTheSameId" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.005"/>
+  <testcase name="failedReadIsReportedAndDamagedLinesDoNotHideValidRows" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.003"/>
+  <testcase name="clearIsPersistedAndDoesNotDeleteSubsequentEventsOrErrorLog" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.009"/>
+  <testcase name="aStaleActiveMarkerDoesNotReportAnAlreadyStoppedSessionAsInterrupted" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.005"/>
+  <testcase name="rotatesByEntryCountAndByEncodedFileSize" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.005"/>
+  <testcase name="retriesInitialReadBeforeReplacingOlderHistory" classname="org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest" time="0.005"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

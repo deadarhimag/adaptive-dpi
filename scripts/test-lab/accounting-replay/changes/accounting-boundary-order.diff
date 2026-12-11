@@ -1,0 +1,26 @@
+--- a/collect_accounting.py
++++ b/collect_accounting.py
+@@ -276,7 +276,7 @@
+         eof_evidence = only(android, "client_eof", attempt=attempt)
+         completed = (end.get("exact") is True and end.get("eof") is True and
+                      eof_evidence.get("observed") is True and integer(eof_evidence.get("ms")) and
+-                     integer(echo.get("ms")) and echo["ms"] <= eof_evidence["ms"] <= capture.get("ms", -1))
++                     ordered_records(android, echo, eof_evidence, capture) and integer(echo.get("ms")) and echo["ms"] <= eof_evidence["ms"] <= capture.get("ms", -1))
+         ordered = (len(first) == 1 and len(outcomes) == 1 and
+                    integer(first[0].get("captureIndex")) and integer(outcome.get("captureIndex")) and
+                    first[0]["captureIndex"] < outcome["captureIndex"])
+@@ -298,9 +298,11 @@
+                                  "relayEndpointMatch": fields["relay_endpoint_match"], "completeExchange": completed,
+                                  "orderedRelayPair": ordered}
+ 
+-    match = only(android, "sample", phase="live_match")
+-    end = only(android, "sample", phase="window_end")
+-    live = match or end
++    terminal_samples = [*matching(android, "sample", phase="live_match"),
++                        *matching(android, "sample", phase="window_end")]
++    live = terminal_samples[0] if len(terminal_samples) == 1 else {}
++    match = live.get("phase") == "live_match"
++    end = live.get("phase") == "window_end"
+     final = only(android, "sample", phase="after_stop")
+     stop = only(android, "stop")
+     proof = only(android, "io_complete", attempt=1)

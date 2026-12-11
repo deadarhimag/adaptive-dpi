@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.TransportPollTest" tests="2" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:32.287Z" hostname="[LOCAL_HOST]" time="0.201">
+  <properties/>
+  <testcase name="fastPollCancelsWarning" classname="org.adaptivedpi.android.vpn.TransportPollTest" time="0.041"/>
+  <testcase name="warnsOnOwnerContextWhileIoIsBlockedThenReturnsActualResult" classname="org.adaptivedpi.android.vpn.TransportPollTest" time="0.16"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

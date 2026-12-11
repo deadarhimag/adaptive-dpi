@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.engine.OutboundTransportTest" tests="14" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:25.198Z" hostname="[LOCAL_HOST]" time="1.104">
+  <properties/>
+  <testcase name="receiveTimeoutWithoutCancellationLeavesTheSocketUsable" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.203"/>
+  <testcase name="policyRejectionClosesTcpAndUdpWithoutContactingThePeer" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.348"/>
+  <testcase name="udpRejectsExcessAndTruncationAndCanContinueAfterTheError" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.001"/>
+  <testcase name="tcpCarriesBytesInBothDirectionsAfterPolicyAndPreservesHalfClose" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.001"/>
+  <testcase name="closingFlowReportsCancelledDatagramReceiveOnce" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.003"/>
+  <testcase name="pendingUdpPreparationStaysUnconnectedWhenStopIsAcceptedDuringPreparation" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.002"/>
+  <testcase name="stopIsIdempotentAndANewSessionCanSendAgain" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.0"/>
+  <testcase name="closingTransportReportsCancelledDatagramReceiveOnce" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.004"/>
+  <testcase name="networkLossClosesBlockedReadAndRestoredNetworkCanOpenNewFlows" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.002"/>
+  <testcase name="pendingTcpPreparationCannotConnectAfterStopEvenBeforeBackgroundCleanup" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.279"/>
+  <testcase name="udpForwardsDnsWireBytesToLocalFixtureAndCountsDatagrams" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.0"/>
+  <testcase name="stopRejectsNewConnectionsBeforeClosingExistingSockets" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.001"/>
+  <testcase name="inProgressConnectionsConsumeTheSharedBudgetAndAreInvalidatedOnNetworkChange" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.002"/>
+  <testcase name="backgroundStopClosesPendingTcpWithoutClosingActiveConnections" classname="org.adaptivedpi.android.engine.OutboundTransportTest" time="0.255"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.VpnStateTest" tests="7" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:32.927Z" hostname="[LOCAL_HOST]" time="0.001">
+  <properties/>
+  <testcase name="preservesStartErrorAndAllowsRetry" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <testcase name="tracksUnexpectedStopWithoutRevocation" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <testcase name="rejectsDuplicateStarts" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <testcase name="alreadyGrantedConsentStartsDirectly" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <testcase name="startsAfterGrantAndStops" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <testcase name="revokeDuringStartOrRunSurvivesServiceDestruction" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <testcase name="canRetryAfterConsentDenial" classname="org.adaptivedpi.android.vpn.VpnStateTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

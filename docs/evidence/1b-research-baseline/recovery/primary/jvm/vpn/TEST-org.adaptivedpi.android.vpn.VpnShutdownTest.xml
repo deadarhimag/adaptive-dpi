@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.vpn.VpnShutdownTest" tests="8" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:32.578Z" hostname="[LOCAL_HOST]" time="0.348">
+  <properties/>
+  <testcase name="blockedWorkerDoesNotHoldCommandOrDeadlineAndIsReleasedOnlyOnce" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.206"/>
+  <testcase name="sharedBridgeLockModelDelaysStopSignalUntilPollUnlocksWithoutReleasingOwnershipEarly" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.112"/>
+  <testcase name="blockedTransportPollDoesNotDelayStopSignalOrReleaseOwnershipEarly" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.003"/>
+  <testcase name="restartRequiresConfirmationForEachCriticalCleanupStep" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.019"/>
+  <testcase name="criticalStopMakesManualRestartAvailableAfterTheOldServiceEnds" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.001"/>
+  <testcase name="idleRequiresBothResourceAndServiceConfirmationAt100ms3sAnd6s" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.004"/>
+  <testcase name="completionCancelsDeadlineObserver" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.002"/>
+  <testcase name="oneFailedReleaseDoesNotPreventOtherCleanupStepsOrReporting" classname="org.adaptivedpi.android.vpn.VpnShutdownTest" time="0.001"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

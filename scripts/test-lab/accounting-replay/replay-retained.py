@@ -1,4 +1,5 @@
-"""Restore the two collector versions and replay retained evidence offline."""
+"""Replay the accepted collector or check the current collector offline."""
+import argparse
 import json
 from pathlib import Path
 import subprocess
@@ -86,5 +87,47 @@ def main(output):
           f"{len(modeled)} models, 51 Python. ORDINARY exact.")
 
 
+def current(output):
+    """Apply the additional correction in a fresh directory, preserving accepted sources."""
+    accepted = load(ACCEPTED / "source-provenance.json")["researchChangedCollector"]
+    source_collector = RESEARCH / "collect_accounting.py"
+    if identity(source_collector.read_bytes()) != accepted:
+        raise ValueError("Current correction requires the accepted collector bytes")
+    patch = ROOT / "changes/accounting-boundary-order.diff"
+    output.mkdir()
+    with tempfile.TemporaryDirectory(dir=output) as temp:
+        research = Path(temp)
+        for source in RESEARCH.glob("*.py"):
+            (research / source.name).write_bytes(source.read_bytes())
+        name = "test_boundary_order.py"
+        (research / name).write_bytes((ROOT / "changes" / name).read_bytes())
+        run(research, "git", "-c", "core.autocrlf=false", "apply", "--no-index", str(patch))
+        python = (sys.executable, "-B")
+        boundary = run(research, *python, "-m", "unittest", "-v", "test_boundary_order")
+        suite = run(research, *python, "-m", "unittest", "discover", "-s", ".", "-p", "test*accounting*.py")
+        ordinary_replay = run(research, *python, "-c",
+            "import json, sys; from pathlib import Path; from replay_evidence import ordinary; "
+            "print(json.dumps(ordinary(Path(sys.argv[1]))))", str(EVIDENCE / "ordinary-primary"))
+        if ("Ran 5 tests" not in boundary.stderr or "Ran 51 tests" not in suite.stderr
+                or json.loads(ordinary_replay.stdout) != load(ACCEPTED / "ordinary-exact-replay.json")):
+            raise ValueError("Current regression or ORDINARY replay differs")
+        collector = research / source_collector.name
+        corrected = collector.read_bytes()
+        result = dict(acceptedCollector=accepted, correctedCollector=identity(corrected),
+                      patch=identity(patch.read_bytes()), boundaryTestsPassed=5, relatedTestsPassed=51,
+                      ordinaryReplayExact=True, c1Replayed=False)
+        prepared = output / "collector"
+        prepared.mkdir()
+        for source in research.glob("*.py"):
+            (prepared / source.name).write_bytes(source.read_bytes())
+    (output / "current-accounting.json").write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
+    (output / "current-regressions.log").write_text(boundary.stderr + suite.stderr, encoding="utf-8")
+    print("Current collector: 5 boundary tests and 51 related tests, ORDINARY exact.")
+
+
 if __name__ == "__main__":
-    main(Path(sys.argv[1]).resolve())
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("output", type=Path)
+    parser.add_argument("--current", action="store_true", help="apply the additional correction and run local regressions")
+    args = parser.parse_args()
+    (current if args.current else main)(args.output.resolve())

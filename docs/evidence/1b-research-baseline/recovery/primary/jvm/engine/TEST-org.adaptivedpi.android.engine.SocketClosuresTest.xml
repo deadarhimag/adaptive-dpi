@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.engine.SocketClosuresTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:26.306Z" hostname="[LOCAL_HOST]" time="0.106">
+  <properties/>
+  <testcase name="aLateSocketHasTheSameBoundedRetryBudget" classname="org.adaptivedpi.android.engine.SocketClosuresTest" time="0.051"/>
+  <testcase name="confirmedRetryReleasesTheBlockButKeepsTheFirstFailureAsWarning" classname="org.adaptivedpi.android.engine.SocketClosuresTest" time="0.053"/>
+  <testcase name="retryClosesARealSocketThatWasNotClosed" classname="org.adaptivedpi.android.engine.SocketClosuresTest" time="0.001"/>
+  <testcase name="failedAndUnverifiedCloseRemainVisibleInResult" classname="org.adaptivedpi.android.engine.SocketClosuresTest" time="0.001"/>
+  <testcase name="confirmedAndRepeatedCloseAllowRestart" classname="org.adaptivedpi.android.engine.SocketClosuresTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

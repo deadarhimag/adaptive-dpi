@@ -1,2 +1,4 @@
 * -text whitespace=blank-at-eol,blank-at-eof,space-before-tab,cr-at-eol
 gradle-offline.log whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
+primary/apt/apt-console.log whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof
+primary/guest/gradle-online.log whitespace=cr-at-eol,-blank-at-eol,-blank-at-eof

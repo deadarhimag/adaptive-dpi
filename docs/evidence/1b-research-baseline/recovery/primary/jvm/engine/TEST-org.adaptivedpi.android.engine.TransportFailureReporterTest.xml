@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuite name="org.adaptivedpi.android.engine.TransportFailureReporterTest" tests="5" skipped="0" failures="0" errors="0" timestamp="2026-12-11T07:44:26.414Z" hostname="[LOCAL_HOST]" time="0.002">
+  <properties/>
+  <testcase name="udpTimeoutAndPeerRejectionAreNotMaskedByConcurrentCancellation" classname="org.adaptivedpi.android.engine.TransportFailureReporterTest" time="0.0"/>
+  <testcase name="notConnectedDuringHalfCloseIsExpectedOnlyAfterPeerEofOrExplicitClose" classname="org.adaptivedpi.android.engine.TransportFailureReporterTest" time="0.001"/>
+  <testcase name="classifiesTypedCausesAndLinuxErrnoWithoutReadingMessages" classname="org.adaptivedpi.android.engine.TransportFailureReporterTest" time="0.001"/>
+  <testcase name="kernelReadTimeoutKeepsItsCategoryWithEagainCause" classname="org.adaptivedpi.android.engine.TransportFailureReporterTest" time="0.0"/>
+  <testcase name="badDescriptorAndNativeCancellationRequireEvidenceOfClose" classname="org.adaptivedpi.android.engine.TransportFailureReporterTest" time="0.0"/>
+  <system-out><![CDATA[]]></system-out>
+  <system-err><![CDATA[]]></system-err>
+</testsuite>

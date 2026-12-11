@@ -311,5 +311,203 @@
       "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest.xml",
       "sha256": "bf6c0250ab2e54a369dcbb61652622bf921047f54047f0f1d946db79e6901b07"
     }
+  ],
+  "retainedLinked": [
+    {
+      "archiveMember": "evidence/apt/apt-console.log",
+      "path": "primary/apt/apt-console.log",
+      "sha256": "d5598cc807425f0c1c1360187a3a485b6e3dba48a35cf4d446f1c732cf66dcd8",
+      "bytes": 36550,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/gradle-offline-inputs-after.txt",
+      "path": "primary/guest/gradle-offline-inputs-after.txt",
+      "sha256": "b66d3121d63eb2703e03a7b45024b7ddde1604be43da7d8465b30dae8efbec12",
+      "bytes": 125815,
+      "archiveRelationToOriginal": "identical"
+    },
+    {
+      "archiveMember": "evidence/guest/gradle-offline-inputs-before.txt",
+      "path": "primary/guest/gradle-offline-inputs-before.txt",
+      "sha256": "b66d3121d63eb2703e03a7b45024b7ddde1604be43da7d8465b30dae8efbec12",
+      "bytes": 125815,
+      "archiveRelationToOriginal": "identical"
+    },
+    {
+      "archiveMember": "evidence/guest/gradle-online.log",
+      "path": "primary/guest/gradle-online.log",
+      "sha256": "c22fad099a2c75a8dc52437ddc0dd0f6b56a0ec59259f1079cee01edd356bee2",
+      "bytes": 20478,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/gradle-wrapper-dist-after.txt",
+      "path": "primary/guest/gradle-wrapper-dist-after.txt",
+      "sha256": "71bccfcbc236e83327512c73f5061d797467fc5ebc9487ac904f1b496400d766",
+      "bytes": 30642,
+      "archiveRelationToOriginal": "identical"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.ClientHelloInspectorTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.ClientHelloInspectorTest.xml",
+      "sha256": "37291ca2a32e4594dc19664385324dd5ed178b15fb62a77ef889dd7b1489d029",
+      "bytes": 1447,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.FlowTelemetryTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.FlowTelemetryTest.xml",
+      "sha256": "f608a6c261dfde1a46602e9ee05807508836d0376c7fc4fd031ad94e513d47d9",
+      "bytes": 2718,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.HevLoopbackRelayTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.HevLoopbackRelayTest.xml",
+      "sha256": "3713186dd942d3a5e462a824821014f8d7ba46775e99beac5b2151b45a238931",
+      "bytes": 5461,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.OutboundTransportTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.OutboundTransportTest.xml",
+      "sha256": "7d99136ff45b39175eed539ad440464e0901725182d98ed688b01592475892ba",
+      "bytes": 2550,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.RelayHandshakeInputTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.RelayHandshakeInputTest.xml",
+      "sha256": "fc09c65a935f4aed6b44e76e993096004b81531b76c739bbe70422505feca723",
+      "bytes": 478,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.SocketClosuresTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.SocketClosuresTest.xml",
+      "sha256": "49a7067e14a6ca736fd3b7b700ecfe0b5da6c6da23b22c659418c7a1e458047a",
+      "bytes": 1041,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.TransportFailureReporterTest.xml",
+      "path": "primary/jvm/engine/TEST-org.adaptivedpi.android.engine.TransportFailureReporterTest.xml",
+      "sha256": "9e2a9a6edc796b9e39d59af278309d079a664872fc09ac3c4329d2872256f074",
+      "bytes": 1166,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.NativeTransportObserverTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.NativeTransportObserverTest.xml",
+      "sha256": "b280520ab5c3b8838647f1d33a6bb6676c0ec3df1c9422cf769ea2570f832516",
+      "bytes": 660,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportPollTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportPollTest.xml",
+      "sha256": "bce96e120003bbb232a05551c41d57978691770d00f66a8612794f93b3cece3e",
+      "bytes": 598,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportUdpStopObservationTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportUdpStopObservationTest.xml",
+      "sha256": "b9911cd5a7a49dc91de0572b08d720913be49eaab570a741141f31aec174b17f",
+      "bytes": 803,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnAvailabilityTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnAvailabilityTest.xml",
+      "sha256": "4639b6d036d176567255262b20d6a1cdd93bc7d11613cd345da65b758bc047c8",
+      "bytes": 771,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleAuditTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleAuditTest.xml",
+      "sha256": "76534271b35c22c08ec4793f3ea30aaa208cd8c7df6741ff076267457ec19717",
+      "bytes": 803,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleJournalTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleJournalTest.xml",
+      "sha256": "b8b789c2b5933aab8c6c7fe23eede18c559a54c70cd7c725537fb7353c242493",
+      "bytes": 943,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleTest.xml",
+      "sha256": "b01241cf4b757956a468a796d5cf9dad0e29a8dd2b11b548168bcc47dfc22476",
+      "bytes": 2072,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnShutdownTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnShutdownTest.xml",
+      "sha256": "d086ca0462ec40dd26740ccfc553109228418792e057c6ab7660659b9df10a35",
+      "bytes": 1534,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnStateTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnStateTest.xml",
+      "sha256": "6e46095cbd522e097178acfe478ce5d42f47026814f76b160775db5b81555136",
+      "bytes": 1155,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest.xml",
+      "sha256": "200d6006bd048f37a68b6a8fafffaab72418d09f41de3111785825e75670ccdf",
+      "bytes": 1359,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticAuditTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticAuditTest.xml",
+      "sha256": "cb94013c0f489f2c890dd04002038bc0d0457dce347cbb08f9f9e4f2305d2eb3",
+      "bytes": 679,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest.xml",
+      "sha256": "bb06b4d1aea8f13ff5c526b14ef8b211d7ab6e99c747c2e90a5f54c6004550fe",
+      "bytes": 4785,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest.xml",
+      "sha256": "abe87f48791057a8616cbc6281e62aa8711c5ca0e8a50986684f5a7ba5d35e53",
+      "bytes": 3181,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest.xml",
+      "sha256": "6d4c733c1d59f3eda181bd360783fd246064a19fc766ae65234654e0f2c3bb88",
+      "bytes": 1898,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest.xml",
+      "sha256": "c6cf49f0c51d1e6d0842552b03bdb9b6e495196a06820bd8ca8e4da5543d80c1",
+      "bytes": 691,
+      "archiveRelationToOriginal": "redacted"
+    },
+    {
+      "archiveMember": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest.xml",
+      "path": "primary/jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest.xml",
+      "sha256": "bf6c0250ab2e54a369dcbb61652622bf921047f54047f0f1d946db79e6901b07",
+      "bytes": 2149,
+      "archiveRelationToOriginal": "redacted"
+    }
   ]
 }
