@@ -1,0 +1,27 @@
+{
+  "ran": 17,
+  "passed": [
+    "ResourceEvidenceTest.test_conflicting_connection_names_are_not_resolved_by_arrival",
+    "ResourceEvidenceTest.test_connection_reuse_and_network_generation_reject_old_names",
+    "ResourceEvidenceTest.test_expiry_delayed_events_and_backwards_time",
+    "ResourceEvidenceTest.test_ip_only_and_unknown_uid_never_confirm_resource",
+    "ResourceEvidenceTest.test_observation_budget_refuses_growth_then_reuses_expired_capacity",
+    "ResourceEvidenceTest.test_overflow_cannot_turn_discarded_conflict_into_attribution",
+    "ResourceEvidenceTest.test_shared_dns_address_stays_ambiguous_without_flow_evidence",
+    "TransportModelTest.test_close_ownership_and_delayed_ack_do_not_affect_reused_slot",
+    "TransportModelTest.test_connection_token_is_not_shared_between_owners",
+    "TransportModelTest.test_fast_path_shared_and_specialized_receivers_use_equal_workloads",
+    "TransportModelTest.test_flow_decision_is_paid_once_and_ordinary_transfer_survives_saturation",
+    "TransportModelTest.test_many_reuses_do_not_accumulate_resources",
+    "TransportModelTest.test_new_epoch_disowns_old_resources_and_discards_observations",
+    "TransportModelTest.test_non_integer_resource_budgets_do_not_disable_limits",
+    "TransportModelTest.test_observer_stall_disable_and_recovery_leave_payload_untouched",
+    "TransportModelTest.test_partial_progress_and_budget_do_not_silently_consume_bytes",
+    "TransportModelTest.test_preparation_failure_and_cancellation_return_capacity"
+  ],
+  "unexpectedSuccesses": [],
+  "skipped": [],
+  "failures": [],
+  "errors": [],
+  "expectedFailures": []
+}

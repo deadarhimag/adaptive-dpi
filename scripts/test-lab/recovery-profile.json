@@ -27,6 +27,66 @@
       "sha256": "22988be9792f39c8e07068504612bd83aae8f8317e2aaf7515079f5cd9421675",
       "checksums": "https://download.virtualbox.org/virtualbox/7.2.4/SHA256SUMS",
       "status": "existing_binary_version_observed_publisher_checksum_recorded"
+    },
+    "temurinJdk": {
+      "name": "OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz",
+      "url": "https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.20.1%2B1/OpenJDK17U-jdk_x64_linux_hotspot_17.0.20.1_1.tar.gz",
+      "sha256": "3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e",
+      "bytes": 193252603,
+      "publisherRelease": "https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.20.1%2B1",
+      "status": "retained_linux_bytes_match_publisher_metadata"
+    },
+    "androidPlatform": {
+      "name": "platform-36_r02.zip",
+      "sha256": "37607369a28c5b640b3a7998868d45898ebcb777565a0e85f9acf36f29631d2e",
+      "bytes": 65878410,
+      "package": "platforms;android-36",
+      "revision": 2,
+      "host": null,
+      "publishedChecksumType": "sha1",
+      "publishedChecksum": "2c1a80dd4d9f7d0e6dd336ec603d9b5c55a6f576",
+      "url": "https://dl.google.com/android/repository/platform-36_r02.zip",
+      "publisherMetadata": "https://dl.google.com/android/repository/repository2-3.xml",
+      "status": "retained_linux_bytes_match_publisher_metadata"
+    },
+    "androidNdk": {
+      "name": "android-ndk-r28c-linux.zip",
+      "sha256": "dfb20d396df28ca02a8c708314b814a4d961dc9074f9a161932746f815aa552f",
+      "bytes": 722261334,
+      "package": "ndk;28.2.13676358",
+      "revision": "28.2.13676358",
+      "host": "linux",
+      "publishedChecksumType": "sha1",
+      "publishedChecksum": "a7b54a5de87fecd125a17d54f73c446199e72a64",
+      "url": "https://dl.google.com/android/repository/android-ndk-r28c-linux.zip",
+      "publisherMetadata": "https://dl.google.com/android/repository/repository2-3.xml",
+      "status": "retained_linux_bytes_match_publisher_metadata"
+    },
+    "androidBuildTools": {
+      "name": "build-tools_r35_linux.zip",
+      "sha256": "bd3a4966912eb8b30ed0d00b0cda6b6543b949d5ffe00bea54c04c81e1561d88",
+      "bytes": 61958799,
+      "package": "build-tools;35.0.0",
+      "revision": "35.0.0",
+      "host": "linux",
+      "publishedChecksumType": "sha1",
+      "publishedChecksum": "2cfaa0bbb2336e9ec18ed3ecea84fa2e2af607bc",
+      "url": "https://dl.google.com/android/repository/build-tools_r35_linux.zip",
+      "publisherMetadata": "https://dl.google.com/android/repository/repository2-3.xml",
+      "status": "retained_linux_bytes_match_publisher_metadata"
+    },
+    "androidCommandLineTools": {
+      "name": "commandlinetools-linux-15859902_latest.zip",
+      "sha256": "4e4c464f145a7512b57d088ac6c278c03c9eea610886b35a5e0804e74eedf583",
+      "bytes": 181833628,
+      "package": "cmdline-tools;22.0",
+      "revision": "22.0",
+      "host": "linux",
+      "publishedChecksumType": "sha1",
+      "publishedChecksum": "040d3996a65543d22ec4bf73e4c37aa37a8d4af4",
+      "url": "https://dl.google.com/android/repository/commandlinetools-linux-15859902_latest.zip",
+      "publisherMetadata": "https://dl.google.com/android/repository/repository2-3.xml",
+      "status": "retained_linux_bytes_match_publisher_metadata"
     }
   },
   "gitInputs": {
@@ -39,13 +99,14 @@
     "sourceVerification": "scripts/test-lab/verify-source.py",
     "portablePack": "scripts/test-lab/pack-lab.py",
     "portableVerification": "scripts/test-lab/portable-lab.py",
-    "runner": "scripts/test_runner.py"
+    "runner": "scripts/test_runner.py",
+    "installerVerifier": "scripts/test-lab/verify-recovery-inputs.py"
   },
   "deploymentStatus": "not_executed",
   "qualificationGaps": [
     "approved fresh guest deployment and signature verification",
     "fixed signed Ubuntu package snapshot and resolved package inventory",
-    "qualified JDK and exact Android SDK and NDK distributions with provenance and licenses",
+    "signature and license acceptance, installed JDK/Android SDK/NDK inventory on a clean guest",
     "sealed resolved Gradle inputs and independent offline assembly",
     "measured free space through peak preparation, build and cleanup"
   ]

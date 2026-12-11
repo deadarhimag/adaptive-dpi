@@ -1,0 +1,2 @@
+# Independently authenticated originals retain their original bytes.
+exact/** -text

@@ -1,0 +1,20 @@
+E
+======================================================================
+ERROR: test_gradle_timeout_is_recorded_and_retry_requires_exact_success (test_test_runner.RunnerTest.test_gradle_timeout_is_recorded_and_retry_requires_exact_success)
+----------------------------------------------------------------------
+Traceback (most recent call last):
+  File "[LOCAL-SNAPSHOT]/scripts/tests/test_test_runner.py", line 570, in test_gradle_timeout_is_recorded_and_retry_requires_exact_success
+    self.assertEqual(runner.wrapper_version(wrapper, {}, 12), success)
+                     ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^
+  File "[LOCAL-SNAPSHOT]/scripts/test_runner.py", line 125, in wrapper_version
+    if process_group_warning(process):
+       ~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^
+  File "[LOCAL-SNAPSHOT]/scripts/test_runner.py", line 554, in process_group_warning
+    os.killpg(process.pid, 0)
+    ~~~~~~~~~^^^^^^^^^^^^^^^^
+TypeError: 'Mock' object cannot be interpreted as an integer
+
+----------------------------------------------------------------------
+Ran 1 test in 0.004s
+
+FAILED (errors=1)

@@ -1,0 +1,320 @@
+{
+  "historical": "4aa363e6f9d9f7f639e8b91dae9542570a1afc22",
+  "baseline": "7bb43adfd56708d9070829e4c24b0057028facda",
+  "publicParent": "694a2d2300b699a908d0639571941bd339040224",
+  "measured": {
+    "historicalFiles": 1435,
+    "baselineFiles": 440,
+    "missingPaths": 1076,
+    "missingPathsWithUnreachableBlob": 969,
+    "missingEvidencePathsWithUnreachableBlob": 965,
+    "missingPathsWithReachableBlob": 107,
+    "bytesReachableAtOtherTipPath": 106,
+    "sameAtSamePath": 295,
+    "changedAtSamePath": 64,
+    "newPaths": 81,
+    "missingEvidenceDistinctBlobs": 775,
+    "unreachableAllPaths": 1017
+  },
+  "groups": {
+    "closure": 30,
+    "legacy-workflow-docs-runners": 4,
+    "preflight": 26,
+    "qualification": 881,
+    "regression": 16,
+    "review-preflight": 4,
+    "review-qualification": 8
+  },
+  "sourceRecords": {
+    "closure/linux-review/linux-unittest.json": {
+      "path": "docs/evidence/1b-lab-host/closure/linux-review/linux-unittest.json",
+      "mode": "100644",
+      "blob": "a8e6d05a6c722708007919aaebb7de8777431cd3",
+      "sha256": "84ac2cd0029e9d063fb73e5f095d7a8125e6abd1dae7a08854afa7bd1e86d01a",
+      "bytes": 7032,
+      "export": "exact/closure/linux-review/linux-unittest.json",
+      "relation": "byte-identical"
+    },
+    "qualification/guest/results/CHECK-1B-TRANSPORT-PROGRESS/unittest.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-1B-TRANSPORT-PROGRESS/unittest.json",
+      "mode": "100644",
+      "blob": "c256ab37017da8776ff2f3912242de860335c31f",
+      "sha256": "0b9eab99e32ff9844296bb4de406d16c73aa95768a04808067b7c8e83ae073ff",
+      "bytes": 1276,
+      "export": "exact/qualification/guest/results/CHECK-1B-TRANSPORT-PROGRESS/unittest.json",
+      "relation": "byte-identical"
+    },
+    "qualification/guest/results/CHECK-1B-TRANSPORT-CONTRACT/unittest.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-1B-TRANSPORT-CONTRACT/unittest.json",
+      "mode": "100644",
+      "blob": "44e88479d53757c9f3f50941d4bf16bf3cbbe671",
+      "sha256": "4b104851c26b48fea5d266f47a1e608cea2591333aeb6f98b7f7df46471c6b1e",
+      "bytes": 1616,
+      "export": "exact/qualification/guest/results/CHECK-1B-TRANSPORT-CONTRACT/unittest.json",
+      "relation": "byte-identical"
+    },
+    "qualification/guest/results/CHECK-1B-DIAGNOSTIC-STATISTICS/unittest.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-1B-DIAGNOSTIC-STATISTICS/unittest.json",
+      "mode": "100644",
+      "blob": "c73b1bff77c419ff8dfce1a146c574ecf6d84ff6",
+      "sha256": "9ffeff595b5d23b37efde6a77f24ab6ce68d0df755d8f483faee3b415e6fbe3d",
+      "bytes": 2119,
+      "export": "exact/qualification/guest/results/CHECK-1B-DIAGNOSTIC-STATISTICS/unittest.json",
+      "relation": "byte-identical"
+    },
+    "review-qualification/ORIGINAL-TEST.log": {
+      "path": "docs/evidence/1b-lab-host/review-qualification/ORIGINAL-TEST.log",
+      "mode": "100644",
+      "blob": "93d2842f3da0c5ee8b0feda838b1848fa80a0b41",
+      "sha256": "bc8dc6e72046a894ecac08d4afefe54dde876c7248b0b4913fbdfa6454712e76",
+      "bytes": 1091,
+      "export": "exact/review-qualification/ORIGINAL-TEST.log",
+      "relation": "byte-identical"
+    },
+    "review-qualification/FIXTURE-TEST.log": {
+      "path": "docs/evidence/1b-lab-host/review-qualification/FIXTURE-TEST.log",
+      "mode": "100644",
+      "blob": "5403ebe9bd715137228b60bd57498edb36543f82",
+      "sha256": "6299c61ecefc2c6e262ba2dccd92b35e4ade4e41b723fe2eac602dbd7b324b98",
+      "bytes": 103,
+      "export": "exact/review-qualification/FIXTURE-TEST.log",
+      "relation": "byte-identical"
+    },
+    "review-qualification/LONG-REPLAY.log": {
+      "path": "docs/evidence/1b-lab-host/review-qualification/LONG-REPLAY.log",
+      "mode": "100644",
+      "blob": "be3a394eeb171a0cee0218066aa718ba18fa9f10",
+      "sha256": "afdd9b7702bd11d9957284406c6245c404c3fa1d822eabaf3cd5752187e6ed14",
+      "bytes": 519,
+      "export": "exact/review-qualification/LONG-REPLAY.log",
+      "relation": "byte-identical"
+    },
+    "qualification/guest/results/CHECK-1B-RUNNER/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-1B-RUNNER/result.json",
+      "mode": "100644",
+      "blob": "7b32e879ab230db4c57f7a29e416dc215e1940ca",
+      "sha256": "fa31aab2f749dce28e7ea99c1764e4a51f25bf25cbca804f9fa68f9e93812576",
+      "bytes": 1443,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/tun/owner-cleanup.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/tun/owner-cleanup.json",
+      "mode": "100644",
+      "blob": "575f3596811c54813b8b5c14106dd446516b598b",
+      "sha256": "8820ae6321131e0e4efa1cd3e97ac3fa31f8f34a5dd7b4d0863de1ae0abeab01",
+      "bytes": 779,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/tun/worker-cleanup.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/tun/worker-cleanup.json",
+      "mode": "100644",
+      "blob": "b5373efa763c99bce58dfbf113ca23fa0a5e61ee",
+      "sha256": "b95da347b4ad944e7938f3e8225bac6ac7ef012b937023e01ac781c845ccf5e2",
+      "bytes": 811,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/tun/probe.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-TUN-OWNER/tun/probe.json",
+      "mode": "100644",
+      "blob": "f19b665d89c7d8641fe95ce31f1a288a50ca9c53",
+      "sha256": "e7d9ad25a4582658892ff6f41f7bc8dab30dccdd72ebe4b3dee91e3aa977dbd0",
+      "bytes": 138,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-adapted/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-adapted/result.json",
+      "mode": "100644",
+      "blob": "5fa8daee9bed051b589d021827282e104878b001",
+      "sha256": "4f7876ef6e58aeacb48145b712a0722c17a8d3a3d2897bdeb4fb719468022f1f",
+      "bytes": 3023,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-lwip/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-lwip/result.json",
+      "mode": "100644",
+      "blob": "a9cbd21960d7c4c805b5e1ae85080b5b79ee3ce1",
+      "sha256": "ff50f912d2d7ad1d5e577b7c3a0ed8ac06502161138e92d58919593bd0818d2b",
+      "bytes": 3019,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-upstream/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp2-upstream/result.json",
+      "mode": "100644",
+      "blob": "4696e5199e516bf93c58ab8a9e7781e5e3e1b1f2",
+      "sha256": "2019e8ea78e1d10884965c1a57f26d05428d743f70a24947d23c4aca91389a4a",
+      "bytes": 3024,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-adapted/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-adapted/result.json",
+      "mode": "100644",
+      "blob": "6235705509b9cd3f5f90a7572d2ab5169652224a",
+      "sha256": "ee9878dc245967acfaccba03d2ac91c5a247cf48b15446f20b3f1130674afd2f",
+      "bytes": 7703,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-lwip/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-lwip/result.json",
+      "mode": "100644",
+      "blob": "62be33bd6572fd20e3b23184b52a0bdeb25bd3b4",
+      "sha256": "ff156e8052c5bfda89c61057811c62d620bf976dd1c709f80c16aa259e3ab8cc",
+      "bytes": 7701,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-upstream/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv4-udp8-upstream/result.json",
+      "mode": "100644",
+      "blob": "d2b7331cfc3bc900ba2830d6fb93e414e9799965",
+      "sha256": "76f6cf3661ecb2c692bc98c0c7e480c94910924ac4b2a326da282febff6e955e",
+      "bytes": 7704,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-adapted/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-adapted/result.json",
+      "mode": "100644",
+      "blob": "de47616d8a69c77b83c288e6e3952cbf4eaea487",
+      "sha256": "89ded54ed0ed61eb00dbd368f8c7c5d7b8e4c9554166a46757355c92da43ac6a",
+      "bytes": 3023,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-lwip/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-lwip/result.json",
+      "mode": "100644",
+      "blob": "37b5f683c3b1bcb2975f9247b898bb2c58c51af9",
+      "sha256": "701819cf6efeb03f941de5d6b2a218b9c56da511841197abbeef3f46cda966ae",
+      "bytes": 3020,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-upstream/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp2-upstream/result.json",
+      "mode": "100644",
+      "blob": "30260a0bd58e113ccf92e4a427653485369bf90f",
+      "sha256": "8379b764d03982be7e3d0d6c25b2df2a07d9978abd71051efc49bd5b7b7a8fe7",
+      "bytes": 3024,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-adapted/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-adapted/result.json",
+      "mode": "100644",
+      "blob": "5b96ef7250008476a81fc41801a67b0006ce0734",
+      "sha256": "7bf966a4cfb13d82783967a363f527e7fc215df7acae36e3223789e6f72ed352",
+      "bytes": 7705,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-lwip/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-lwip/result.json",
+      "mode": "100644",
+      "blob": "fac7fe0a9d3daee0b6a465bf01d05fa33afc8429",
+      "sha256": "2710aa8841cf051d382875a943e10f21fa9f2ab265b43d54e616d43ead9a90ca",
+      "bytes": 7702,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-upstream/result.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-LWIP/tun/IPv6-udp8-upstream/result.json",
+      "mode": "100644",
+      "blob": "6072125c18d1e28c6993e562ea70cc76b71a9a7b",
+      "sha256": "d0985de8bbc78376029017884744cbadeeeafece0ebfb14641409c9fe102ba0c",
+      "bytes": 7706,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/tun/primary.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/tun/primary.json",
+      "mode": "100644",
+      "blob": "ddb9aaa045280348773951bb6d5768607f4212d4",
+      "sha256": "308c7b1bbf0db2af4724133db243d763249d25b2d6a85f00d3d813fd8198ced4",
+      "bytes": 844,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/tun/IPv4-native.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/tun/IPv4-native.json",
+      "mode": "100644",
+      "blob": "e83b60d6234c7c1933557eb366b266ea27ec7ffd",
+      "sha256": "861dd2970a672f152648502cf2ba8f1a283a20412cdda986fcd52ce13a94cf60",
+      "bytes": 132,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/tun/IPv6-native.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-QUIC-DIRECT/tun/IPv6-native.json",
+      "mode": "100644",
+      "blob": "9a1493fab50031f3db10b5cbbb2ccfba6e38e959",
+      "sha256": "8f32345bc932c6a597df2738b496c761871a9ef1a0b842c206a4fb006cf74995",
+      "bytes": 131,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv4-1.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv4-1.json",
+      "mode": "100644",
+      "blob": "d67dae52f6fafdca2ce7b13e5f4ee0206948fa04",
+      "sha256": "28bfb53b5cf54b2fc74101c67e828813c3fccd9a206ec593ff06565238a7e234",
+      "bytes": 23604,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv4-2.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv4-2.json",
+      "mode": "100644",
+      "blob": "3e09856aecd4fac8767809fef2a80ccc8e22f2da",
+      "sha256": "9361aa03a4fdbe68f3ba7f73a53faf4aa9d099e6ca2cccd052f59f4129ccd694",
+      "bytes": 23609,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv6-1.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv6-1.json",
+      "mode": "100644",
+      "blob": "f906be36988df0d7c8272188890ca0725e3114bc",
+      "sha256": "fc73eda71fc3c2ef289f2bb60b8f2478b2ece5fb44cb7680fdfdceb1c0a1d784",
+      "bytes": 23607,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv6-2.json": {
+      "path": "docs/evidence/1b-lab-host/qualification/guest/results/CHECK-TEST-LAB-GO-TUN/tun/go-IPv6-2.json",
+      "mode": "100644",
+      "blob": "156212f06f4f2a7693cd8362e7af4fdaab4bd8d7",
+      "sha256": "802ebce8cf6c0b87f32a4714ad17df58be70b39908435796682704733ad5c8b9",
+      "bytes": 23604,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "closure/home-retention/RUST-RETENTION.json": {
+      "path": "docs/evidence/1b-lab-host/closure/home-retention/RUST-RETENTION.json",
+      "mode": "100644",
+      "blob": "a4a94959738e9cc0832265e793840162c5c3d02e",
+      "sha256": "e524029c294cc8a1d68497c19428db3cc04a0e0e5c8e570bfea74883ef93d2de",
+      "bytes": 63647,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    },
+    "closure/home-retention/RUST-RESULT-DETAIL.json": {
+      "path": "docs/evidence/1b-lab-host/closure/home-retention/RUST-RESULT-DETAIL.json",
+      "mode": "100644",
+      "blob": "b4629505f73276b39a989e0a1d8de682fb4a4604",
+      "sha256": "492c699371a5344ec50a48b82bf42531dcf4fb8122a9e18e96fb9bc9a8561ff5",
+      "bytes": 4276,
+      "relation": "explicit-field-projection",
+      "export": "projected-results.json"
+    }
+  },
+  "selectedOriginalFiles": 7,
+  "projectedSourceFiles": 25
+}

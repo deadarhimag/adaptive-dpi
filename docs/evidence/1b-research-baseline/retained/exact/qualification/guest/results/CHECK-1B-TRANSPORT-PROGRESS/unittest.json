@@ -1,0 +1,24 @@
+{
+  "ran": 14,
+  "passed": [
+    "TransportProgressTests.test_application_reconnect_is_a_new_exchange",
+    "TransportProgressTests.test_cancel_pending_progress_during_generation_cutover",
+    "TransportProgressTests.test_eight_simultaneous_stalls_keep_independent_identity",
+    "TransportProgressTests.test_local_relay_withholds_bytes_already_received_from_server",
+    "TransportProgressTests.test_no_progress_within_three_bounded_windows",
+    "TransportProgressTests.test_one_way_stall_while_opposite_direction_continues",
+    "TransportProgressTests.test_partial_success_before_peer_end",
+    "TransportProgressTests.test_periodic_reply_gaps",
+    "TransportProgressTests.test_reduced_directional_payload_with_progress_and_recovery",
+    "TransportProgressTests.test_resumption_keeps_order_and_transaction_identity",
+    "TransportProgressTests.test_same_resource_on_new_generation_rejects_late_old_context",
+    "TransportProgressTests.test_slow_fixture_is_an_independent_negative_control",
+    "TransportProgressTests.test_sustained_exchange_then_orderly_eof",
+    "TransportProgressTests.test_sustained_exchange_then_reset_while_neighbor_remains_healthy"
+  ],
+  "unexpectedSuccesses": [],
+  "skipped": [],
+  "failures": [],
+  "errors": [],
+  "expectedFailures": []
+}

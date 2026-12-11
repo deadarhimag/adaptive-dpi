@@ -1,0 +1,14 @@
+STABILITY adapted-IPv4-1.json PASS
+negative rejected SeriesEvidenceError incomplete or inconsistent mixed timestamps
+STABILITY adapted-IPv4-2.json PASS
+STABILITY adapted-IPv6-1.json PASS
+STABILITY adapted-IPv6-2.json PASS
+STABILITY upstream-IPv4-1.json PASS
+STABILITY upstream-IPv4-2.json PASS
+STABILITY upstream-IPv6-1.json PASS
+STABILITY upstream-IPv6-2.json PASS
+STABILITY-GO go-IPv4-1.json PASS
+STABILITY-GO go-IPv4-2.json PASS
+STABILITY-GO go-IPv6-1.json PASS
+STABILITY-GO go-IPv6-2.json PASS
+long mixed replay 12

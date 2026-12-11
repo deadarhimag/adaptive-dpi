@@ -1,0 +1,26 @@
+[
+  {
+    "upstream": "1711a443d72d89679c0a2044f36085358a101bc4",
+    "pinned": "fc3f90040b8d4b537341c96538669a9b2e35d514",
+    "status": "diverged",
+    "aheadBy": 22,
+    "behindBy": 5,
+    "mergeBase": "f25382d034a8485aecca30ceed1bf6f6190efa94"
+  },
+  {
+    "upstream": "e3839498a821b45d2dd19e0603e5894355a32d29",
+    "pinned": "fc3f90040b8d4b537341c96538669a9b2e35d514",
+    "status": "ahead",
+    "aheadBy": 5,
+    "behindBy": 0,
+    "mergeBase": "e3839498a821b45d2dd19e0603e5894355a32d29"
+  },
+  {
+    "upstream": "74a76b9eca60f34b72f333f8664d353a0c9adf20",
+    "pinned": "fc3f90040b8d4b537341c96538669a9b2e35d514",
+    "status": "behind",
+    "aheadBy": 0,
+    "behindBy": 23,
+    "mergeBase": "fc3f90040b8d4b537341c96538669a9b2e35d514"
+  }
+]
