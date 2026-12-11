@@ -1,0 +1,43 @@
+{
+  "schemaVersion": 1,
+  "externalReview": "accepted_in_verified_scope",
+  "reviewedCommit": "55ea2d185407c86a081bd2ec137075a77bb34fbc",
+  "reviewedTree": "58ec9b8ad19aa088cee741b8199aee5d2d1f58a7",
+  "reviewArchive": {
+    "file": "adaptive-dpi-review-1B-P1-engineering-decisions.zip",
+    "sha256": "db323906d499e3863ce71068e22e8f16df6dda9966c1966b93fbf1d8e65d47cc",
+    "integrityAccepted": true,
+    "manifestEntries": 28,
+    "checksumEntries": 27
+  },
+  "git": {
+    "reviewedChangedBlobs": 10,
+    "forwardAndReverseDiffConfirmed": true,
+    "exactSourceRestorationConfirmed": true
+  },
+  "runner": {
+    "id": "C1-RUNNER-SUMMARY-REV-001",
+    "status": "CLOSED_IN_REVIEWED_SCOPE",
+    "independentCases": 8,
+    "previousCorrect": 5,
+    "correctedCorrect": 8,
+    "historicalVerdict": "FAIL",
+    "historicalCause": "UNKNOWN",
+    "historicalJournalSha256": "2d4ef4d523405751b69821783fab6676a7d419a21436a8cc4e746fbb643859fa"
+  },
+  "apk": {
+    "originalResearchArtifacts": 3,
+    "bytesSha256CrcAndZipCompositionConfirmed": true
+  },
+  "blockingReviewFindings": 0,
+  "openP1": [
+    "TRANSPORT-REV-001",
+    "HEV-CAP32-REV-001",
+    "ANDROID-C1-ACCOUNTING-REV-001"
+  ],
+  "availableResearch": "exhausted",
+  "pcap": "authorization_required",
+  "fullLabHostAccepted": false,
+  "stage1B": "IN_PROGRESS",
+  "stage1C": "PROVISIONAL"
+}
