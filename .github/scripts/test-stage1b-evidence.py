@@ -774,6 +774,17 @@ class AndroidCiContract(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.scope.verify_junit(xml, self.scope.APPLICATION_SCOPE_SUITE, expected)
 
+    def test_scope_rejects_success_summary_after_one_method_fails(self):
+        expected = self.scope.APPLICATION_SCOPE_TESTS
+        first, second = sorted(expected)
+        prefix, _, result = self.instrument((first, second)).rpartition("INSTRUMENTATION_STATUS_CODE: 0")
+        mixed = prefix + "INSTRUMENTATION_STATUS_CODE: -2" + result
+        failure = mixed.replace("OK (2 tests)", "FAILURES!!!\nTests run: 2,  Failures: 1")
+        completed, _ = self.scope.read_protocol(failure, self.scope.APPLICATION_SCOPE_SUITE, expected)
+        self.assertEqual(completed, {first: 0, second: -2})
+        with self.assertRaises(ValueError):
+            self.scope.read_protocol(mixed, self.scope.APPLICATION_SCOPE_SUITE, expected)
+
     def test_scope_requires_both_exact_trace_exchanges(self):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "fixture.log"

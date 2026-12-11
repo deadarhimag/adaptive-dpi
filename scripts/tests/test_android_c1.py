@@ -128,8 +128,18 @@ class AndroidC1Test(unittest.TestCase):
                 self.assertEqual(C1.analyze(malformed, code)["scenario"], "INCOMPLETE")
 
     def test_documented_terminal_failure_is_preserved(self):
-        failure = PROTOCOL.replace("INSTRUMENTATION_STATUS_CODE: 0", "INSTRUMENTATION_STATUS_CODE: -2")
-        self.assertEqual(C1.analyze(failure, 0)["scenario"], "FAIL")
+        for status in (-1, -2):
+            transcript = PROTOCOL.replace("INSTRUMENTATION_STATUS_CODE: 0", f"INSTRUMENTATION_STATUS_CODE: {status}")
+            failure = transcript.replace("OK (1 test)", "FAILURES!!!\nTests run: 1,  Failures: 1")
+            with self.subTest(status=status):
+                self.assertEqual(C1.analyze(failure, 0)["scenario"], "FAIL")
+                self.assertEqual(C1.analyze(transcript, 0)["scenario"], "INCOMPLETE")
+
+        for status in (-3, -4):
+            skipped = PROTOCOL.replace("INSTRUMENTATION_STATUS_CODE: 0", f"INSTRUMENTATION_STATUS_CODE: {status}")
+            with self.subTest(status=status):
+                result = C1.analyze(skipped, 0)
+                self.assertEqual((result["scenario"], result["methodStatus"]), ("INCOMPLETE", status))
 
     def test_before_after_and_restore_independent(self):
         C1.verify_before(BASELINE, BASELINE)

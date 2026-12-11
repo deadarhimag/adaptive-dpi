@@ -1,0 +1,200 @@
+{
+  "archiveSha256": "02b95db71c07e7c757f998f2599347b27dbd35c77d953c2655efdbfbc476eff8",
+  "originalsMatchArchive": true,
+  "existingReceiptsOriginalTree": "4475683ab436f1c7cfea4ba7ecbd08cb4e1907a9",
+  "newBuild": false,
+  "artifactMetadata": {
+    "A": {
+      "package": "org.adaptivedpi.android",
+      "versionCode": 25,
+      "targetPackage": null,
+      "sha256": "799c30e7e996ab88698b1f12cfa7f2a5b1b721a31a916885a24e21e3daa09f04",
+      "size": 25643322,
+      "signer": "f83633bf396bcbe2997143441e6c5985432c1c94eea94e69dc6ad277585d6c3e",
+      "verifiedAtApi": 37,
+      "schemes": {
+        "1": false,
+        "2": true,
+        "3": false,
+        "3.1": false,
+        "4": false
+      },
+      "nativeHev": {
+        "arm64-v8a": {
+          "sha256": "8b27faf775756f534ede75cfda95582bb80acc61fe7a8125620532cc8f260997",
+          "elfMachine": 183,
+          "loadAlignment": [
+            16384,
+            16384,
+            16384
+          ],
+          "supports16KiBLoadAlignment": true,
+          "zipStored": true
+        },
+        "x86_64": {
+          "sha256": "fabee1a1d0f3a03cf17c6631e138e3a80e08031a8d8de30f853f72dbcb8edf64",
+          "elfMachine": 62,
+          "loadAlignment": [
+            16384,
+            16384,
+            16384
+          ],
+          "supports16KiBLoadAlignment": true,
+          "zipStored": true
+        }
+      },
+      "zipalignCheckExit": 0,
+      "apkZipCRC": "PASS"
+    },
+    "B": {
+      "package": "org.adaptivedpi.android",
+      "versionCode": 25,
+      "targetPackage": null,
+      "sha256": "27821ca7831d4da3532e8d918b01df49f03454891da9ec28a877bcceedc594dd",
+      "size": 26926708,
+      "signer": "f83633bf396bcbe2997143441e6c5985432c1c94eea94e69dc6ad277585d6c3e",
+      "verifiedAtApi": 37,
+      "schemes": {
+        "1": false,
+        "2": true,
+        "3": false,
+        "3.1": false,
+        "4": false
+      },
+      "nativeHev": {
+        "arm64-v8a": {
+          "sha256": "b4f727ff60da11e392db630976383dd3a5ce2cc2760fd8c064680efd87216912",
+          "elfMachine": 183,
+          "loadAlignment": [
+            16384,
+            16384,
+            16384
+          ],
+          "supports16KiBLoadAlignment": true,
+          "zipStored": true
+        },
+        "x86_64": {
+          "sha256": "2c3e23e79c6260d854a3d52db8c63534384af4a18020da7e8cc7b339e698801a",
+          "elfMachine": 62,
+          "loadAlignment": [
+            16384,
+            16384,
+            16384
+          ],
+          "supports16KiBLoadAlignment": true,
+          "zipStored": true
+        }
+      },
+      "zipalignCheckExit": 0,
+      "apkZipCRC": "PASS"
+    },
+    "test": {
+      "package": "org.adaptivedpi.android.test",
+      "versionCode": 0,
+      "targetPackage": "org.adaptivedpi.android",
+      "sha256": "c19fac7477040fd95a5b4650adcbf98563b142fd02b6e98eae3d7d8aba521b7e",
+      "size": 2786175,
+      "signer": "f83633bf396bcbe2997143441e6c5985432c1c94eea94e69dc6ad277585d6c3e",
+      "verifiedAtApi": 37,
+      "schemes": {
+        "1": false,
+        "2": true,
+        "3": false,
+        "3.1": false,
+        "4": false
+      },
+      "nativeHev": {},
+      "zipalignCheckExit": 0,
+      "apkZipCRC": "PASS"
+    },
+    "C1_app": {
+      "package": "org.adaptivedpi.android",
+      "versionCode": 115,
+      "targetPackage": null,
+      "sha256": "84eb1e3749f0cb393a319ab23c0d6423213f8730e7c994e790ad4e1af8f49262",
+      "size": 25607598,
+      "signer": "22f9a4ed6b1bfea5cbededc52d89e3a5597bd166370862ec773a4afaa7d61140",
+      "verifiedAtApi": 37,
+      "schemes": {
+        "1": false,
+        "2": true,
+        "3": false,
+        "3.1": false,
+        "4": false
+      },
+      "nativeHev": {
+        "arm64-v8a": {
+          "sha256": "705501025aa0622d5891eec81e3aeddf1e44d95e73bc81f8ecbe086e00ec3927",
+          "elfMachine": 183,
+          "loadAlignment": [
+            16384,
+            16384,
+            16384
+          ],
+          "supports16KiBLoadAlignment": true,
+          "zipStored": true
+        },
+        "x86_64": {
+          "sha256": "90b357ec028766894dd633d081d1c8814438b95ff4215da1bd007ebb062469f7",
+          "elfMachine": 62,
+          "loadAlignment": [
+            16384,
+            16384,
+            16384
+          ],
+          "supports16KiBLoadAlignment": true,
+          "zipStored": true
+        }
+      },
+      "zipalignCheckExit": 0,
+      "apkZipCRC": "PASS"
+    },
+    "C1_test": {
+      "package": "org.adaptivedpi.android.test",
+      "versionCode": 0,
+      "targetPackage": "org.adaptivedpi.android",
+      "sha256": "98ae2de0ab8536e3b2cb53c791f3804b801a4184a7fd25570131376f46413e4f",
+      "size": 3468144,
+      "signer": "22f9a4ed6b1bfea5cbededc52d89e3a5597bd166370862ec773a4afaa7d61140",
+      "verifiedAtApi": 37,
+      "schemes": {
+        "1": false,
+        "2": true,
+        "3": false,
+        "3.1": false,
+        "4": false
+      },
+      "nativeHev": {},
+      "zipalignCheckExit": 0,
+      "apkZipCRC": "PASS"
+    }
+  },
+  "exactDifferences": {
+    "lib/arm64-v8a/libadaptive-hev.so": [
+      "8b27faf775756f534ede75cfda95582bb80acc61fe7a8125620532cc8f260997",
+      "b4f727ff60da11e392db630976383dd3a5ce2cc2760fd8c064680efd87216912"
+    ],
+    "lib/x86_64/libadaptive-hev.so": [
+      "fabee1a1d0f3a03cf17c6631e138e3a80e08031a8d8de30f853f72dbcb8edf64",
+      "2c3e23e79c6260d854a3d52db8c63534384af4a18020da7e8cc7b339e698801a"
+    ]
+  },
+  "historicalStockReceiptConfirmedOriginalPair": true,
+  "currentDeviceStateObserved": false,
+  "apkInstallationAttempted": false,
+  "ordinaryUpdate": {
+    "appPackageCollides": true,
+    "testPackageCollides": true,
+    "appLowerVersionCode": true,
+    "stockCertificateMatchesAB": false,
+    "signerRotationProofPresentInAvailableArtifacts": false,
+    "existingOriginalsRequireSeparateNonconflictingTargetOrAuthorizedNewPair": true,
+    "testCertificateMatchesAB": false
+  },
+  "officialTools": {
+    "buildTools": "35.0.0",
+    "apksignerArgs": "verify --min-sdk-version 37 --max-sdk-version 37 --verbose --print-certs",
+    "zipalignArgs": "-c -P 16 4"
+  },
+  "ABNamedZipMemberCount": 127
+}

@@ -154,6 +154,8 @@ def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=Fa
         raise ValueError(f"Неполный прогон. Нет результата для {sorted(tests - completed.keys())}")
     successes = [line for line in summary if line.startswith("OK (")]
     expected_summary = f"OK ({len(tests)} {'test' if len(tests) == 1 else 'tests'})"
+    if successes and any(status in (-1, -2) for status in completed.values()):
+        raise ValueError("Итог runner противоречит статусам тестов")
     if all(status == 0 for status in completed.values()) and (
         successes != [expected_summary] or any("FAILURES!!!" in line for line in summary)
     ):

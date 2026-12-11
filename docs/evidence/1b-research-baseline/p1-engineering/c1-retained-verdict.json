@@ -1,0 +1,17 @@
+{
+  "scenario": "FAIL",
+  "methodStatus": -2,
+  "adbExit": 0,
+  "elapsed": null,
+  "orderedProgress": false,
+  "progressCount": 4,
+  "phaseCount": 38,
+  "sha256": "2d4ef4d523405751b69821783fab6676a7d419a21436a8cc4e746fbb643859fa",
+  "verifier": "scripts/test-lab/android-c1.py verify-log --exit-code 0",
+  "matchesAllPriorVerdictFields": true,
+  "numReportedTests": 1,
+  "numReportedFailures": 1,
+  "protocolRunnerCode": -1,
+  "physicalCause": "UNKNOWN",
+  "newDeviceObservation": false
+}
