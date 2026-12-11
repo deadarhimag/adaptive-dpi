@@ -1,0 +1,9 @@
+# Узкие системные пробы 1B
+
+[Протоколы и принятые свидетельства](../../../docs/evidence/1b-research-baseline/system-contracts/README.md).
+
+- Linux. В непривилегированном гостевом Linux x86_64 передай `linux-owned-read.py` на стандартный ввод `timeout -k 2 14 python3 -I -B -`. Программа не создаёт IP-сокеты, слушатели, именованные namespace или постоянные файлы. Наблюдение /proc относится только к собственным потокам и дескрипторам.
+- JVM. Собери `PublicationProbe.kt` компилятором Kotlin 2.3.21 для JVM 17 и запусти `PublicationProbeKt` с kotlin-stdlib 2.3.21 и kotlinx-coroutines-core-jvm 1.10.2 на JDK 21. Для `ObserverBoundaryProbeKt` тем же компилятором в одном модуле добавь неизменённые `flow/FlowPipeline.kt`, `flow/FlowTypes.kt`, `ClientHelloInspector.kt` и `TransportFailure.kt` из `engine`. Сетевой обмен этой пробы ограничен собственными Java loopback-соединениями.
+- Android. В PowerShell 7 запусти `build-android.ps1 -Sdk <существующий SDK> -Output <новый каталог>` с JDK 21. Утилита использует android-34 и Build Tools 34.0.0, проверяет наличие всех собранных классов в DEX и отсутствие разрешений. Подпись временная, закрытый ключ удаляется. Запускай только на подтверждённом выделенном AVD API 34 x86_64, используя прежний avd_guard, явные `ANDROID_SERIAL` и `adb -s`. Убедись, что пакет `org.adaptivedpi.contractprobe` отсутствует до установки. Единственный сценарий — `adb -s <AVD> shell am instrument -w -r org.adaptivedpi.contractprobe/.ContractProbe`. Проверь полный набор случаев, `INSTRUMENTATION_CODE: -1`, отсутствие `PROBE_FAILED`, затем удали только установленный собственный пакет и подтверди его отсутствие. Недоступный или изменившийся AVD запрещает операции на других целях.
+
+При потере предпосылки сохраняй фазу и фактические данные. Сценарии ограничены тестом механики платформы. Продуктовая сборка и системные сценарии сохраняют свои критерии.

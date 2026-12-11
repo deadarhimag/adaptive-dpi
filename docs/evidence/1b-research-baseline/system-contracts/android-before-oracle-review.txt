@@ -1,0 +1,9 @@
+INSTRUMENTATION_RESULT: stream=
+{"case":"ownership","wrapperCloseProducedEof":false,"adoptedOwnerByte":5}
+{"case":"ownership","actualOwnerCloseEof":true}
+{"case":"generation","guard":true,"delayedCallbackDelivered":true,"staleByteObserved":false,"currentByte":2}
+{"case":"generation","guard":false,"delayedCallbackDelivered":true,"staleByteObserved":true,"currentByte":2}
+{"case":"storage","explicitAbortPreservedPrior":true,"interleavedReadCommitObserved":false,"serializedCommitPersisted":true}
+{"case":"complete","status":"PASS"}
+
+INSTRUMENTATION_CODE: -1

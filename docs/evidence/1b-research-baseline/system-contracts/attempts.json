@@ -1,0 +1,61 @@
+{
+  "attempts": [
+    {
+      "case": "ssh_before_guest_ready",
+      "attempts": 2,
+      "exit": 255,
+      "observable": "Connection timed out during banner exchange",
+      "guestCommandsExecuted": false,
+      "subsequentOutcome": "authenticated after guest reached login"
+    },
+    {
+      "case": "unprivileged_network_namespace",
+      "observable": "unshare: write failed /proc/self/uid_map: Operation not permitted",
+      "outcome": "not_available",
+      "dependency": "AF_UNIX probe is process-local and does not require network namespaces"
+    },
+    {
+      "case": "api34_javac_public_surface",
+      "observable": "cannot find symbol: method write(...) on AtomicFile",
+      "response": "use public startWrite/finishWrite/failWrite"
+    },
+    {
+      "case": "java_bootclasspath",
+      "observable": "cannot find symbol: method LambdaMetafactory.metafactory(...)",
+      "response": "keep javac JDK platform types and resolve Android APIs with explicit SDK classpath"
+    },
+    {
+      "case": "first_generation_oracle",
+      "observable": "marker B was written directly from instrumentation",
+      "response": "both callbacks use the same Handler, guard and observed pipe"
+    },
+    {
+      "case": "first_channel_label",
+      "observable": "trySend rejection proved, no independent coverage verifier",
+      "response": "retain observed rejection and remove stronger claim"
+    },
+    {
+      "case": "android_incomplete_dex",
+      "observable": "INSTRUMENTATION_CODE: 0, NoClassDefFoundError: ContractProbe$Policy",
+      "cause": "initial dex input named only the outer compiled class",
+      "response": "inventory all javac outputs and require their DEX descriptors before packaging"
+    },
+    {
+      "case": "avd_shutdown_confirmation",
+      "observable": "owned AVD remained listed in initial confirmation window",
+      "finalOutcome": "after emu kill, exact ADB target disappeared and owned process exited without intervention"
+    },
+    {
+      "case": "d8_nested_policy_enum",
+      "observable": "D8 8.2.2-dev internal NullPointerException on nested Policy.class",
+      "observedWith": [
+        "class-file input",
+        "archive input"
+      ],
+      "underlyingToolCause": "unknown",
+      "response": "simple fixture policy identifiers, with no toolchain upgrade"
+    }
+  ],
+  "priorObservationsRetained": true,
+  "offlineRecoveryBuild": "retained on 5869e02; prior clean profile and offline inputs were not restaged"
+}

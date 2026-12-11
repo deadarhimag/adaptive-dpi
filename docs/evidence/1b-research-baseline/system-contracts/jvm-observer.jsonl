@@ -1,0 +1,3 @@
+{"case":"flow_observer","gateEntered":true,"mainBlockedBeforeRelease":true,"neighborExactByteAndEof":true}
+{"case":"flow_observer","mainExactByteAndEofAfterRelease":true,"observerErrors":false}
+{"case":"complete","workersTerminated":true,"status":"PASS"}

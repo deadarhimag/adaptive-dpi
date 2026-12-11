@@ -1,0 +1,10 @@
+{"case": "environment", "kernel": "6.8.0-155-generic", "machine": "x86_64", "python": "3.12.3", "socketFamily": "AF_UNIX", "watchdogSeconds": 3}
+{"case": "close_only", "enteredKernelRead": true}
+{"case": "close_only", "kernelReadStillPending": true, "numericDescriptorGone": true}
+{"case": "close_only", "descriptorGone": true, "exactResult": true, "independentPeerEof": true, "returnedBytes": 5, "workerJoined": true}
+{"case": "shutdown", "enteredKernelRead": true}
+{"case": "shutdown", "descriptorGone": true, "exactResult": true, "independentPeerEof": true, "returnedBytes": 0, "workerJoined": true}
+{"case": "duplicate", "ownedPeerReadExactlyFive": true, "prematureReleaseRejected": true}
+{"case": "duplicate", "descriptorGone": true, "independentPeerEof": true}
+{"case": "neighbor", "exactFiveBytes": true}
+{"case": "complete", "status": "PASS"}

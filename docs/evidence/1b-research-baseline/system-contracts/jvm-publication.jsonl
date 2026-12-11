@@ -1,0 +1,3 @@
+{"case":"state_flow","producerSamples":[1, 2, 3, 4, 5],"published":5,"collector":[0, 5],"completeHistoryClaimRejected":true}
+{"case":"bounded_channel","firstAccepted":true,"secondRejectedWhileFull":true,"drained":true}
+{"case":"complete","subscriberJoined":true,"mailboxClosed":true,"status":"PASS"}

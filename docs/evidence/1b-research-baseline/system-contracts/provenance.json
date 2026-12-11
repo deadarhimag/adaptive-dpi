@@ -1,0 +1,78 @@
+{
+  "inputCommit": "4a5f5dfe22110dff6ec80655d524fe3fc3c48c5a",
+  "inputTree": "bfd8920536a2bd7fcfa3a21cb1ae6f9a3e22715c",
+  "publishedBaseline": "1a6f2f5bd5ef0781d28a689303e91382ad0fa6ae",
+  "windowsInputs": {
+    "scripts/test-lab/system-contracts/AndroidManifest.xml": {
+      "size": 506,
+      "sha256": "411a9e228aebe683f62c27da14c6a1b035ddac3251ef1fe9cccf1e3dd9367184"
+    },
+    "scripts/test-lab/system-contracts/build-android.ps1": {
+      "size": 3460,
+      "sha256": "3ce4ea7e4052c6fe9511876b04689aff7532b715177d055cc80f2888a3099945"
+    },
+    "scripts/test-lab/system-contracts/ContractProbe.java": {
+      "size": 9279,
+      "sha256": "b5c35b4a17d21daf24ce291b99cf1b85c65d5070dcbf5b2a98c70a2a1b352bd9"
+    },
+    "scripts/test-lab/system-contracts/linux-owned-read.py": {
+      "size": 4461,
+      "sha256": "0cd8e382c8fc507a1cec2ad21737053f24120e1398e999e1a55c821bd7f1873b"
+    },
+    "scripts/test-lab/system-contracts/ObserverBoundaryProbe.kt": {
+      "size": 3016,
+      "sha256": "5c4ef1404d0ede0b401e94e45d26aa0ce6784a64800c02834efc8121cd4cf235"
+    },
+    "scripts/test-lab/system-contracts/PublicationProbe.kt": {
+      "size": 2464,
+      "sha256": "c80a3efc6c19744f562b67accb9445e059bb22beb3f551c2225536a30101d78c"
+    },
+    "scripts/test-lab/system-contracts/README.md": {
+      "size": 2817,
+      "sha256": "cd956d15c85794fe161ee8d233435c24ecea504cbbd7481d9cd69147d8542b9d"
+    }
+  },
+  "gitMayNormalizeLineEndings": true,
+  "linux": {
+    "repeatRowsIdentical": true,
+    "python": "3.12.3",
+    "kernel": "6.8.0-155-generic",
+    "machine": "x86_64",
+    "transport": "AF_UNIX",
+    "sshPinnedAndNonRoot": true,
+    "guestTemporarySourceFileWritten": false,
+    "vmRestoredToOff": true,
+    "namespaceAvailable": false
+  },
+  "jvm": {
+    "jdk": "21.0.12.1",
+    "compiler": "2.3.21",
+    "target": 17,
+    "coroutines": "1.10.2",
+    "appWorkerThreadsMaximum": 2,
+    "channelCapacity": 1,
+    "neighborAndAffectedWorkersTerminated": true
+  },
+  "android": {
+    "api": 34,
+    "abi": "x86_64",
+    "buildTools": "34.0.0",
+    "noDeclaredPermissions": true,
+    "independentFixtureApk": {
+      "size": 12691,
+      "sha256": "f94c237066a910c11e4071e3a9afc0234fb6e34a8bd7fd4d3de8ea62a6eff3a7"
+    },
+    "certificateSha256": "322e43dce5568fed4999b574452353f640dcf6240e03257cf546e71165673ec8",
+    "guard": {
+      "size": 3886,
+      "sha256": "2786bb94a4b0eac86cc14034b9be45e73e403084b15bd885460fc061020e84e5"
+    },
+    "packageAbsentBeforeAndAfter": true,
+    "emulatorRestoredToStopped": true,
+    "ephemeralKeysRemoved": true
+  },
+  "productExperiments": false,
+  "physicalDevicesTargeted": false,
+  "pcap": false,
+  "fullLabHost": false
+}
