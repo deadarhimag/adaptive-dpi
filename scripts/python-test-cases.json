@@ -178,6 +178,7 @@
       "AndroidCiContract.test_scope_connection_identifiers_are_positive_integers_and_unique",
       "AndroidCiContract.test_scope_rejects_assumption_skip_instead_of_success",
       "AndroidCiContract.test_scope_rejects_missing_extra_initialization_or_incomplete_runner",
+      "AndroidCiContract.test_scope_rejects_success_summary_after_one_method_fails",
       "AndroidCiContract.test_scope_requires_both_exact_trace_exchanges",
       "AndroidCiContract.test_uid_attribution_requires_positive_witnesses_and_no_excluded_exchanges",
       "AndroidTransportFixture.test_conflict_after_first_socket_never_announces_ready_and_closes_owned_socket",
