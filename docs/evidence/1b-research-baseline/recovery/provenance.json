@@ -1,0 +1,315 @@
+{
+  "schemaVersion": 1,
+  "archive": "adaptive-dpi-review-1B-clean-lab-recovery.zip",
+  "archiveSha256": "99083d156a9066ca387e349d275d20438dce359c7ff224433610520c65855689",
+  "buildCommit": "5869e02c821f34e63813b232760f87534c84ca5d",
+  "buildTree": "961b2de9befce06925d4342942d4823effcf52d5",
+  "reviewedHistoricalCommit": "ddbf9904fc173f78ad52e00d99a81b1eae70a37e",
+  "reviewedHistoricalTree": "53acc2482d2de59263a6455c3c11ba836d7a1ee7",
+  "copies": [
+    {
+      "path": "apt/apt-base.tsv",
+      "archiveMember": "evidence/apt/apt-base.tsv",
+      "sha256": "b5db71f91afc639b320e90a188007f5bb8bf045096a5d88c8fe7c3e1c5cbffa9",
+      "bytes": 24793,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "apt/apt-final.tsv",
+      "archiveMember": "evidence/apt/apt-final.tsv",
+      "sha256": "34b68f6f8dc2a13ba04ac9cd772a84ae0479f50afe238fbc8cbfcbad15158ccf",
+      "bytes": 26928,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "apt/apt-downloads.sha256",
+      "archiveMember": "evidence/apt/apt-downloads.sha256",
+      "sha256": "a1207c66e4206266c98bcbbe0a973cc578b4c190fa44fc6faa4df17fe1b61e88",
+      "bytes": 7627,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "apt/apt-license-sha256.txt",
+      "archiveMember": "evidence/apt/apt-license-sha256.txt",
+      "sha256": "6387ee76952dc396c43d52f6e7bba2111f6c2eb437ed18aeadebfe52bf518603",
+      "bytes": 827,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "apt/apt-plan.txt",
+      "archiveMember": "evidence/apt/apt-plan.txt",
+      "sha256": "79113d785db02c3ccf03e94150f0a14e46438c349e81a574d3f15341f6e82a8b",
+      "bytes": 16012,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "apt/apt-release.txt",
+      "archiveMember": "evidence/apt/apt-release.txt",
+      "sha256": "0644b94b0c7705c8bf39eb2d4a86a00161c6ecc748fc5e0631d0c524707f35c2",
+      "bytes": 413,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "gradle/gradle-resolved.sha256",
+      "archiveMember": "evidence/guest/gradle-resolved.sha256",
+      "sha256": "52171615ff80a6a920408870707f6d194aee41b51dfca33863d663ba7e678f99",
+      "bytes": 190543,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "gradle/verification-metadata.xml",
+      "archiveMember": "evidence/guest/verification-metadata.xml",
+      "sha256": "dbf570e28ad4c93db65dd9c4ef89959796e9ace48f144a0c3285de61794940b5",
+      "bytes": 226283,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "gradle/gradle-wrapper-dist.sha256",
+      "archiveMember": "evidence/guest/gradle-wrapper-dist.sha256",
+      "sha256": "3a412987e9092d722ba44baa7ad2cac9b38be8decbf6ca1098b73ed51527ba07",
+      "bytes": 50048,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "guest-status.json",
+      "archiveMember": "evidence/guest-status.json",
+      "sha256": "26952b094c7ef5f1cd423e0faf9a7c96856e4c75e83c3f7262518fc48774fb45",
+      "bytes": 8134,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "official-inputs.md",
+      "archiveMember": "evidence/official-inputs.md",
+      "sha256": "e2ccc97196891b262127075c5e939531f092e172d7f978098d5aac5ebb2f9463",
+      "bytes": 2398,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "android-inputs.json",
+      "archiveMember": "evidence/android-inputs.json",
+      "sha256": "97bc1f4a82daff8ce4fd65e8d7ded357e08cb28fc45974db8ab441cf22169eeb",
+      "bytes": 2017,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "temurin-input.json",
+      "archiveMember": "evidence/temurin-input.json",
+      "sha256": "9a59937ab46e16e33382ad38a2e29f7bc3a8c8ae76390dab7b239d29a16e35f1",
+      "bytes": 518,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "virtualbox-input.json",
+      "archiveMember": "evidence/virtualbox-input.json",
+      "sha256": "10e18845646820550cbed959af9088358a3465fa38c9b7b8c922db4eb30d142b",
+      "bytes": 376,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "ubuntu-image.json",
+      "archiveMember": "evidence/ubuntu-image.json",
+      "sha256": "c2289a010d196c1a238563ab6ab627c1c3ea99cf8c848c80976395ea135b2dab",
+      "bytes": 394,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "gradle-offline.log",
+      "archiveMember": "evidence/guest/gradle-offline.log",
+      "sha256": "1103ee344a9f027e4d7ea4804c639f4a07bca984ff31c7688267a44c51e2cb14",
+      "bytes": 20988,
+      "originalRelation": "redacted"
+    },
+    {
+      "path": "installer-hashes.txt",
+      "archiveMember": "evidence/guest/installer-hashes.txt",
+      "sha256": "5349b5bfcdde3a2f7eeca0d71fb05122353f535d1cfd1e6ad7f45da46cf47e7d",
+      "bytes": 779,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "installer-notices.sha256",
+      "archiveMember": "evidence/guest/installer-notices.sha256",
+      "sha256": "b47345b7acc77d6128c85768d776167d42d36553c7d7938c31e46e409c4c5a2f",
+      "bytes": 2406,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "toolchain.txt",
+      "archiveMember": "evidence/guest/toolchain.txt",
+      "sha256": "2dfd5fb04dc0d77e780803b9cba510a0a4120f5021ea4047cdf0da4f993f1509",
+      "bytes": 1561,
+      "originalRelation": "redacted"
+    },
+    {
+      "path": "native-notices.sha256",
+      "archiveMember": "evidence/guest/native-notices.sha256",
+      "sha256": "63ef5b0f0cfca4895e8ab292e21d703d80a96c500729d687aed640616c58200b",
+      "bytes": 565,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "lint-results-debug.xml",
+      "archiveMember": "evidence/guest/lint-results-debug.xml",
+      "sha256": "632a6ed741abd483b8a5fdcc28f5e69106013b33752f225747598cc00ec3705f",
+      "bytes": 2852,
+      "originalRelation": "redacted"
+    },
+    {
+      "path": "lint-results-release.xml",
+      "archiveMember": "evidence/guest/lint-results-release.xml",
+      "sha256": "632a6ed741abd483b8a5fdcc28f5e69106013b33752f225747598cc00ec3705f",
+      "bytes": 2852,
+      "originalRelation": "redacted"
+    },
+    {
+      "path": "offline-apk.sha256",
+      "archiveMember": "evidence/guest/offline-apk.sha256",
+      "sha256": "c5ace58f64c7325e6ee6e667bf4f7cf1372a245fa93e05ce5efb280c352fd93b",
+      "bytes": 361,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "resources.tsv",
+      "archiveMember": "evidence/guest/resources.tsv",
+      "sha256": "0971e36d01e317c7b272abb674684ff687a46a2e3d1fdb36b7ee24b58a68ee3f",
+      "bytes": 16754,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "offline-carrier-monitor.txt",
+      "archiveMember": "evidence/guest/offline-carrier-monitor.txt",
+      "sha256": "59e5c9478e065e823f7b873cf72eb2df0acd2f4712feb759a483d318a02a5b7c",
+      "bytes": 7770,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "df-cleanup-before.txt",
+      "archiveMember": "evidence/guest/df-cleanup-before.txt",
+      "sha256": "ea3dfffe84c4441a1f9c7055c7c7e33912459fb942f8baa47dbd3f45ac16d390",
+      "bytes": 85,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "df-cleanup-after.txt",
+      "archiveMember": "evidence/guest/df-cleanup-after.txt",
+      "sha256": "3d921da83e7cbef5b8ce5e1c0c3823f1a75707e6b197683551c2928c167b42ab",
+      "bytes": 85,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "cleanup-copies.tsv",
+      "archiveMember": "evidence/guest/cleanup-copies.tsv",
+      "sha256": "0017f0f6f3e0c1a28cbcce5de9b22ed1987c13f0110eaf21eef0c1e4a111df81",
+      "bytes": 216,
+      "originalRelation": "identical"
+    },
+    {
+      "path": "os.txt",
+      "archiveMember": "evidence/apt/os.txt",
+      "sha256": "6df5b290f47cfb2cf355af355c72da35a99b4d2f0f6f3a5a9bb4b323692cd77a",
+      "bytes": 121,
+      "originalRelation": "identical"
+    }
+  ],
+  "linkedArchiveMembers": {
+    "evidence/guest/gradle-offline-inputs-before.txt": "b66d3121d63eb2703e03a7b45024b7ddde1604be43da7d8465b30dae8efbec12",
+    "evidence/guest/gradle-offline-inputs-after.txt": "b66d3121d63eb2703e03a7b45024b7ddde1604be43da7d8465b30dae8efbec12",
+    "evidence/guest/gradle-wrapper-dist-after.txt": "71bccfcbc236e83327512c73f5061d797467fc5ebc9487ac904f1b496400d766",
+    "evidence/apt/apt-console.log": "d5598cc807425f0c1c1360187a3a485b6e3dba48a35cf4d446f1c732cf66dcd8",
+    "evidence/guest/gradle-online.log": "c22fad099a2c75a8dc52437ddc0dd0f6b56a0ec59259f1079cee01edd356bee2"
+  },
+  "linkedJUnitReports": [
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.ClientHelloInspectorTest.xml",
+      "sha256": "37291ca2a32e4594dc19664385324dd5ed178b15fb62a77ef889dd7b1489d029"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.FlowTelemetryTest.xml",
+      "sha256": "f608a6c261dfde1a46602e9ee05807508836d0376c7fc4fd031ad94e513d47d9"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.HevLoopbackRelayTest.xml",
+      "sha256": "3713186dd942d3a5e462a824821014f8d7ba46775e99beac5b2151b45a238931"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.OutboundTransportTest.xml",
+      "sha256": "7d99136ff45b39175eed539ad440464e0901725182d98ed688b01592475892ba"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.RelayHandshakeInputTest.xml",
+      "sha256": "fc09c65a935f4aed6b44e76e993096004b81531b76c739bbe70422505feca723"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.SocketClosuresTest.xml",
+      "sha256": "49a7067e14a6ca736fd3b7b700ecfe0b5da6c6da23b22c659418c7a1e458047a"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/engine/TEST-org.adaptivedpi.android.engine.TransportFailureReporterTest.xml",
+      "sha256": "9e2a9a6edc796b9e39d59af278309d079a664872fc09ac3c4329d2872256f074"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.NativeTransportObserverTest.xml",
+      "sha256": "b280520ab5c3b8838647f1d33a6bb6676c0ec3df1c9422cf769ea2570f832516"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportPollTest.xml",
+      "sha256": "bce96e120003bbb232a05551c41d57978691770d00f66a8612794f93b3cece3e"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.TransportUdpStopObservationTest.xml",
+      "sha256": "b9911cd5a7a49dc91de0572b08d720913be49eaab570a741141f31aec174b17f"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnAvailabilityTest.xml",
+      "sha256": "4639b6d036d176567255262b20d6a1cdd93bc7d11613cd345da65b758bc047c8"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleAuditTest.xml",
+      "sha256": "76534271b35c22c08ec4793f3ea30aaa208cd8c7df6741ff076267457ec19717"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleJournalTest.xml",
+      "sha256": "b8b789c2b5933aab8c6c7fe23eede18c559a54c70cd7c725537fb7353c242493"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnLifecycleTest.xml",
+      "sha256": "b01241cf4b757956a468a796d5cf9dad0e29a8dd2b11b548168bcc47dfc22476"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnShutdownTest.xml",
+      "sha256": "d086ca0462ec40dd26740ccfc553109228418792e057c6ab7660659b9df10a35"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.VpnStateTest.xml",
+      "sha256": "6e46095cbd522e097178acfe478ce5d42f47026814f76b160775db5b81555136"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest.xml",
+      "sha256": "200d6006bd048f37a68b6a8fafffaab72418d09f41de3111785825e75670ccdf"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticAuditTest.xml",
+      "sha256": "cb94013c0f489f2c890dd04002038bc0d0457dce347cbb08f9f9e4f2305d2eb3"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest.xml",
+      "sha256": "bb06b4d1aea8f13ff5c526b14ef8b211d7ab6e99c747c2e90a5f54c6004550fe"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest.xml",
+      "sha256": "abe87f48791057a8616cbc6281e62aa8711c5ca0e8a50986684f5a7ba5d35e53"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest.xml",
+      "sha256": "6d4c733c1d59f3eda181bd360783fd246064a19fc766ae65234654e0f2c3bb88"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest.xml",
+      "sha256": "c6cf49f0c51d1e6d0842552b03bdb9b6e495196a06820bd8ca8e4da5543d80c1"
+    },
+    {
+      "member": "evidence/guest/offline-jvm/vpn/TEST-org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest.xml",
+      "sha256": "bf6c0250ab2e54a369dcbb61652622bf921047f54047f0f1d946db79e6901b07"
+    }
+  ]
+}

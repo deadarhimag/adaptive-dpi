@@ -1,0 +1,10 @@
+{
+  "download": "https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.20.1%2B1",
+  "status": "verified exact vendor archive and freshly acquired publisher signature",
+  "versionInCleanGuest": "17.0.20.1+1",
+  "publisherSignature": "3B04D753C9050D9A5D343F39843C48A565F8F04B",
+  "sha256": "3808d1d15e3ec6bd5b84057fb5d84c33d8a1536a258146bcea2e603fc726e08e",
+  "usedExistingBuildCache": false,
+  "size": 193252603,
+  "input": "Eclipse Temurin vendor distribution retained as original download"
+}

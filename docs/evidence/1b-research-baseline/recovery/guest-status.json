@@ -1,0 +1,288 @@
+{
+  "testedCommit": "5869e02c821f34e63813b232760f87534c84ca5d",
+  "testedTree": "961b2de9befce06925d4342942d4823effcf52d5",
+  "environment": "one existing VirtualBox VM; clean detached replacement disk",
+  "guestOS": "Ubuntu 24.04.5 LTS",
+  "guestInitialCpus": 4,
+  "guestInitialMemoryMiB": 8192,
+  "guestDiskLogicalGiB": 40,
+  "image": {
+    "sha256": "97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8",
+    "bytes": 4080486400,
+    "name": "ubuntu-24.04.5-live-server-amd64.iso",
+    "signatureFingerprint": "843938DF228D22F7B3742BC0D94AA3F0EFE21092"
+  },
+  "installed": true,
+  "installerNetworkDisabled": true,
+  "installedBootVerified": true,
+  "installerSourceReceipt": {
+    "sha256": "99c46238bf8f13070adb265fad41fcccd80cf651c05fd441bbedf1aace0b9e9c",
+    "selectedTerminalMarkers": {
+      "finish: subiquity/Install/install:": "finish: subiquity/Install/install: ",
+      "start: subiquity/Shutdown/shutdown:": "start: subiquity/Shutdown/shutdown: mode=POWEROFF",
+      "reboot: Power down": "[  357.250930] reboot: Power down"
+    }
+  },
+  "aptSnapshot": "20261211T000000Z",
+  "aptBefore": 690,
+  "aptAfter": 748,
+  "aptDebHashed": 71,
+  "aptDpkgAuditExit": 0,
+  "aptDpkgAuditFindings": 0,
+  "gradleOnlineExit": 0,
+  "gradleOfflineExit": 0,
+  "gradleOfflineScriptExit": 0,
+  "completeOfflineEvidence": true,
+  "offlineHostStart": {
+    "utc": "2026-12-11T07:40:59.2268961Z",
+    "cableConnected": false,
+    "otherAdaptersDisabled": 7,
+    "hosting": "single isolated temporary clean guest"
+  },
+  "offlineHostFinish": {
+    "utc": "2026-12-11T07:48:10.2513463Z",
+    "cableConnected": false,
+    "otherAdaptersDisabled": 7,
+    "wholeScriptExitObserved": 0,
+    "completeEvidenceObserved": true
+  },
+  "offlineBeforeCarrier": [
+    "0"
+  ],
+  "offlineAfterCarrier": [
+    "0"
+  ],
+  "gradleArtifactsHashed": 1044,
+  "offlineJvm": {
+    "tests": 199,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0,
+    "suites": [
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.ClientHelloInspectorTest.xml",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.FlowTelemetryTest.xml",
+        "tests": 16,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.HevLoopbackRelayTest.xml",
+        "tests": 32,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.OutboundTransportTest.xml",
+        "tests": 14,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.RelayHandshakeInputTest.xml",
+        "tests": 1,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.SocketClosuresTest.xml",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "engine",
+        "file": "TEST-org.adaptivedpi.android.engine.TransportFailureReporterTest.xml",
+        "tests": 5,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.NativeTransportObserverTest.xml",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.TransportPollTest.xml",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.TransportUdpStopObservationTest.xml",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.VpnAvailabilityTest.xml",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.VpnLifecycleAuditTest.xml",
+        "tests": 3,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.VpnLifecycleJournalTest.xml",
+        "tests": 4,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.VpnLifecycleTest.xml",
+        "tests": 12,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.VpnShutdownTest.xml",
+        "tests": 8,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.VpnStateTest.xml",
+        "tests": 7,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest.xml",
+        "tests": 6,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticAuditTest.xml",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest.xml",
+        "tests": 27,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.ResourceProbeTest.xml",
+        "tests": 18,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.TransportJournalTest.xml",
+        "tests": 9,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest.xml",
+        "tests": 2,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      {
+        "module": "vpn",
+        "file": "TEST-org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryTest.xml",
+        "tests": 11,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      }
+    ]
+  },
+  "resources": {
+    "guestBaseline": {
+      "totalBytes": 41953755136,
+      "usedBytes": 7162363904,
+      "freeBytes": 32627290112
+    },
+    "toolchain": {
+      "totalBytes": 41953755136,
+      "usedBytes": 12332474368,
+      "freeBytes": 27457179648
+    },
+    "online": {
+      "totalBytes": 41953755136,
+      "usedBytes": 13801603072,
+      "freeBytes": 25988050944
+    },
+    "offline": {
+      "totalBytes": 41953755136,
+      "usedBytes": 15443333120,
+      "freeBytes": 24346320896
+    },
+    "sampleCount": 288,
+    "observedPeakUsedBytes": 15443451904,
+    "observedLowestFreeBytes": 24346202112,
+    "beforeDerivedCleanup": {
+      "totalBytes": 41953755136,
+      "usedBytes": 15443460096,
+      "freeBytes": 24346193920
+    },
+    "afterDerivedCleanup": {
+      "totalBytes": 41953755136,
+      "usedBytes": 14218264576,
+      "freeBytes": 25571389440
+    },
+    "freedGuestBytes": 1225195520
+  },
+  "originalVmRestored": true,
+  "cleanVdiDetached": true,
+  "systemAndPhysicalQualificationExecuted": false,
+  "pcapRun": false
+}

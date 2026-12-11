@@ -1,5 +1,5 @@
 from copy import deepcopy
-from hashlib import sha256
+from hashlib import sha1, sha256
 import importlib.util
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -36,6 +36,32 @@ class RecoveryInputsTest(unittest.TestCase):
         self.assertTrue(report["passed"])
         self.assertFalse(report["publisherSignatureVerified"])
         self.assertEqual(report["deploymentStatus"], "not_executed")
+
+    def test_guest_archives_exclude_host_media_but_require_all_five_archives(self):
+        (self.root / "guest.iso").unlink()
+        (self.root / "host.exe").unlink()
+        report = VERIFIER.verify(self.pins, self.root, guest_archives=True)
+        self.assertEqual(report["scope"], "local_guest_archive_bytes")
+        self.assertTrue(report["passed"])
+        self.assertEqual(set(report["results"]),
+                         {"temurinJdk", "androidCommandLineTools", "androidPlatform", "androidBuildTools", "androidNdk"})
+        self.assertFalse(VERIFIER.verify(self.pins, self.root)["passed"])
+        (self.root / "ndk.zip").unlink()
+        report = VERIFIER.verify(self.pins, self.root, guest_archives=True)
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["results"]["androidNdk"]["status"], "missing")
+
+    def test_guest_android_metadata_sha1_must_match_supplied_pin(self):
+        pin = self.pins["publisherInputs"]["androidPlatform"]
+        pin.update(publishedChecksumType="sha1", publishedChecksum=sha1(b"platform.zip").hexdigest())
+        report = VERIFIER.verify(self.pins, self.root, guest_archives=True)
+        self.assertTrue(report["passed"])
+        self.assertEqual(report["results"]["androidPlatform"]["observedPublisherSha1"], pin["publishedChecksum"])
+        pin["publishedChecksum"] = sha1(b"other").hexdigest()
+        report = VERIFIER.verify(self.pins, self.root, guest_archives=True)
+        self.assertFalse(report["passed"])
+        self.assertEqual(report["results"]["androidPlatform"]["status"], "sha_mismatch")
+        self.assertEqual(report["results"]["androidPlatform"]["observedSha256"], pin["sha256"])
 
     def test_mutation_with_original_size_is_rejected(self):
         (self.root / "guest.iso").write_bytes(b"guext")

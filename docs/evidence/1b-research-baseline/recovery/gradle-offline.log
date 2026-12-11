@@ -1,0 +1,448 @@
+Cloning into 'offline-source'...
+waiting for hypervisor cable disconnect
+HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514.
+HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514.
+
+Welcome to Gradle 8.13!
+
+Here are the highlights of this release:
+ - Daemon JVM auto-provisioning
+ - Enhancements for Scala plugin and JUnit testing
+ - Improvements for build authors and plugin developers
+
+For more details see https://docs.gradle.org/8.13/release-notes.html
+
+To honour the JVM settings for this build a single-use Daemon process will be forked. For more on this, please refer to https://docs.gradle.org/8.13/userguide/gradle_daemon.html#sec:disabling_the_daemon in the Gradle documentation.
+Daemon will be stopped at the end of the build 
+Shared read-only dependency cache is an incubating feature.
+[=========                              ] 25%                                   WARNING: platform-tools package is not installed.
+> Task :engine:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :engine:processResources NO-SOURCE
+> Task :app:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :app:preBuild UP-TO-DATE
+> Task :app:preDebugBuild UP-TO-DATE
+> Task :designsystem:preBuild UP-TO-DATE
+> Task :designsystem:preDebugBuild UP-TO-DATE
+> Task :designsystem:writeDebugAarMetadata
+> Task :vpn:preBuild UP-TO-DATE
+> Task :vpn:preDebugBuild UP-TO-DATE
+> Task :vpn:writeDebugAarMetadata
+> Task :app:checkDebugAarMetadata
+> Task :designsystem:processDebugNavigationResources
+> Task :vpn:processDebugNavigationResources
+> Task :app:processDebugNavigationResources
+> Task :app:compileDebugNavigationResources
+> Task :app:generateDebugResValues
+> Task :designsystem:generateDebugResValues
+> Task :designsystem:generateDebugResources
+> Task :designsystem:packageDebugResources
+> Task :vpn:generateDebugResValues
+> Task :vpn:generateDebugResources
+> Task :vpn:packageDebugResources
+> Task :app:mapDebugSourceSetPaths
+> Task :app:generateDebugResources
+> Task :app:mergeDebugResources
+> Task :app:packageDebugResources
+> Task :app:parseDebugLocalResources
+> Task :app:createDebugCompatibleScreenManifests
+> Task :app:extractDeepLinksDebug
+> Task :designsystem:extractDeepLinksDebug
+> Task :designsystem:processDebugManifest
+> Task :vpn:extractDeepLinksDebug
+> Task :vpn:processDebugManifest
+> Task :app:processDebugMainManifest
+> Task :app:processDebugManifest
+> Task :app:processDebugManifestForPackage
+> Task :designsystem:compileDebugLibraryResources
+> Task :designsystem:parseDebugLocalResources
+> Task :designsystem:generateDebugRFile
+> Task :vpn:compileDebugLibraryResources
+> Task :vpn:parseDebugLocalResources
+> Task :vpn:generateDebugRFile
+> Task :app:processDebugResources
+> Task :designsystem:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :designsystem:compileDebugKotlin
+> Task :designsystem:javaPreCompileDebug
+> Task :designsystem:compileDebugJavaWithJavac NO-SOURCE
+> Task :designsystem:bundleLibCompileToJarDebug
+> Task :vpn:checkKotlinGradlePluginConfigurationErrors SKIPPED
+> Task :vpn:javaPreCompileDebug
+> Task :app:javaPreCompileDebug
+> Task :app:preDebugUnitTestBuild UP-TO-DATE
+> Task :app:javaPreCompileDebugUnitTest
+> Task :designsystem:bundleLibRuntimeToJarDebug
+> Task :designsystem:processDebugJavaRes
+> Task :engine:processTestResources NO-SOURCE
+> Task :vpn:preDebugUnitTestBuild UP-TO-DATE
+> Task :vpn:generateDebugUnitTestStubRFile
+> Task :vpn:javaPreCompileDebugUnitTest
+> Task :app:mergeDebugNativeDebugMetadata NO-SOURCE
+> Task :app:mergeDebugShaders
+> Task :app:compileDebugShaders NO-SOURCE
+> Task :app:generateDebugAssets UP-TO-DATE
+> Task :designsystem:mergeDebugShaders
+> Task :designsystem:compileDebugShaders NO-SOURCE
+> Task :designsystem:generateDebugAssets UP-TO-DATE
+> Task :designsystem:mergeDebugAssets
+> Task :vpn:mergeDebugShaders
+> Task :vpn:compileDebugShaders NO-SOURCE
+> Task :vpn:generateDebugAssets UP-TO-DATE
+> Task :vpn:mergeDebugAssets
+> Task :app:mergeDebugAssets
+> Task :app:compressDebugAssets
+> Task :engine:compileKotlin
+> Task :engine:compileJava NO-SOURCE
+> Task :engine:classes UP-TO-DATE
+> Task :engine:jar
+> Task :engine:compileTestKotlin
+> Task :engine:compileTestJava NO-SOURCE
+> Task :engine:testClasses UP-TO-DATE
+
+> Task :vpn:compileDebugKotlin
+w: file://[LOCAL_PATH]/recovery/offline-source/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/AdaptiveVpnService.kt:705:25 'static field FOREGROUND_SERVICE_TYPE_NONE: Int' is deprecated. Deprecated in Java.
+w: file://[LOCAL_PATH]/recovery/offline-source/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/VpnAvailability.kt:22:21 Unnecessary safe call on a non-null receiver of type 'NetworkCapabilities'.
+w: file://[LOCAL_PATH]/recovery/offline-source/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/diagnostics/ResourceProbe.kt:129:121 Unnecessary non-null assertion (!!) on a non-null receiver of type 'URI'.
+
+> Task :engine:test
+> Task :vpn:compileDebugJavaWithJavac NO-SOURCE
+> Task :vpn:bundleLibCompileToJarDebug
+> Task :vpn:bundleLibRuntimeToJarDebug
+> Task :vpn:processDebugJavaRes
+> Task :vpn:compileDebugUnitTestKotlin
+> Task :vpn:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :vpn:processDebugUnitTestJavaRes
+
+> Task :app:compileDebugKotlin
+w: file://[LOCAL_PATH]/recovery/offline-source/app/src/main/kotlin/org/adaptivedpi/android/ui/AdaptiveDpiApp.kt:66:50 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file://[LOCAL_PATH]/recovery/offline-source/app/src/main/kotlin/org/adaptivedpi/android/ui/AdaptiveDpiApp.kt:66:78 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+
+> Task :vpn:testDebugUnitTest
+> Task :app:compileDebugJavaWithJavac NO-SOURCE
+> Task :app:bundleDebugClassesToRuntimeJar
+> Task :app:bundleDebugClassesToCompileJar
+> Task :app:compileDebugUnitTestKotlin NO-SOURCE
+> Task :app:compileDebugUnitTestJavaWithJavac NO-SOURCE
+> Task :app:processDebugJavaRes
+> Task :app:processDebugUnitTestJavaRes NO-SOURCE
+> Task :app:testDebugUnitTest NO-SOURCE
+> Task :app:desugarDebugFileDependencies
+> Task :app:dexBuilderDebug
+> Task :app:mergeDebugGlobalSynthetics
+> Task :app:checkDebugDuplicateClasses
+> Task :app:mergeDebugJavaResource
+> Task :designsystem:bundleLibRuntimeToDirDebug
+> Task :app:mergeExtDexDebug
+> Task :vpn:bundleLibRuntimeToDirDebug
+> Task :app:mergeProjectDexDebug
+> Task :app:mergeDebugJniLibFolders
+> Task :designsystem:mergeDebugJniLibFolders
+> Task :designsystem:mergeDebugNativeLibs NO-SOURCE
+> Task :designsystem:copyDebugJniLibsProjectOnly
+> Task :vpn:configureNdkBuildDebug[arm64-v8a]
+> Task :vpn:buildNdkBuildDebug[arm64-v8a]
+> Task :app:mergeLibDexDebug
+> Task :vpn:configureNdkBuildDebug[x86_64]
+> Task :vpn:buildNdkBuildDebug[x86_64]
+> Task :vpn:mergeDebugJniLibFolders
+> Task :vpn:mergeDebugNativeLibs
+> Task :app:validateSigningDebug
+> Task :app:writeDebugAppMetadata
+> Task :vpn:copyDebugJniLibsProjectOnly
+> Task :app:writeDebugSigningConfigVersions
+> Task :app:preDebugAndroidTestBuild SKIPPED
+> Task :app:mergeDebugNativeLibs
+> Task :app:checkDebugAndroidTestAarMetadata
+> Task :app:processDebugAndroidTestNavigationResources
+> Task :app:compileDebugAndroidTestNavigationResources
+
+> Task :app:stripDebugDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libadaptive-hev.so. Run with --info option to learn more.
+
+> Task :app:generateDebugAndroidTestResValues
+> Task :app:mapDebugAndroidTestSourceSetPaths
+> Task :app:generateDebugAndroidTestResources
+> Task :app:packageDebug
+> Task :app:createDebugApkListingFileRedirect
+> Task :app:assembleDebug
+> Task :app:mergeDebugAndroidTestResources
+> Task :app:processDebugAndroidTestManifest
+> Task :app:javaPreCompileDebugAndroidTest
+> Task :app:mergeDebugAndroidTestShaders
+> Task :app:compileDebugAndroidTestShaders NO-SOURCE
+> Task :app:generateDebugAndroidTestAssets UP-TO-DATE
+> Task :app:mergeDebugAndroidTestAssets
+> Task :app:compressDebugAndroidTestAssets
+> Task :app:desugarDebugAndroidTestFileDependencies
+> Task :app:processDebugAndroidTestResources
+> Task :app:checkDebugAndroidTestDuplicateClasses
+> Task :app:mergeExtDexDebugAndroidTest
+> Task :app:mergeLibDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestJniLibFolders
+> Task :app:mergeDebugAndroidTestNativeLibs NO-SOURCE
+> Task :app:stripDebugAndroidTestDebugSymbols NO-SOURCE
+> Task :app:validateSigningDebugAndroidTest
+> Task :app:writeDebugAndroidTestSigningConfigVersions
+> Task :app:preReleaseBuild UP-TO-DATE
+> Task :app:mergeReleaseJniLibFolders
+> Task :designsystem:preReleaseBuild UP-TO-DATE
+> Task :designsystem:mergeReleaseJniLibFolders
+> Task :designsystem:mergeReleaseNativeLibs NO-SOURCE
+> Task :designsystem:copyReleaseJniLibsProjectOnly
+> Task :vpn:preReleaseBuild UP-TO-DATE
+> Task :vpn:configureNdkBuildRelease[arm64-v8a]
+
+> Task :app:compileDebugAndroidTestKotlin
+w: file://[LOCAL_PATH]/recovery/offline-source/app/src/androidTest/kotlin/org/adaptivedpi/android/DiagnosticsInstrumentedTest.kt:838:24 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+w: file://[LOCAL_PATH]/recovery/offline-source/app/src/androidTest/kotlin/org/adaptivedpi/android/ExtendedTunTransportInstrumentedTest.kt:194:41 'val allNetworks: Array<(out) Network!>' is deprecated. Deprecated in Java.
+
+> Task :vpn:buildNdkBuildRelease[arm64-v8a]
+> Task :app:compileDebugAndroidTestJavaWithJavac
+> Task :app:dexBuilderDebugAndroidTest
+> Task :app:mergeDebugAndroidTestGlobalSynthetics
+> Task :app:processDebugAndroidTestJavaRes
+> Task :app:mergeProjectDexDebugAndroidTest
+> Task :app:mergeDebugAndroidTestJavaResource
+> Task :vpn:configureNdkBuildRelease[x86_64]
+> Task :vpn:buildNdkBuildRelease[x86_64]
+> Task :vpn:mergeReleaseJniLibFolders
+> Task :app:packageDebugAndroidTest
+> Task :app:createDebugAndroidTestApkListingFileRedirect
+> Task :app:assembleDebugAndroidTest
+> Task :designsystem:generateReleaseResValues
+> Task :designsystem:generateReleaseResources
+> Task :vpn:mergeReleaseNativeLibs
+> Task :designsystem:packageReleaseResources
+> Task :designsystem:processReleaseNavigationResources
+> Task :vpn:copyReleaseJniLibsProjectOnly
+> Task :designsystem:parseReleaseLocalResources
+> Task :app:mergeReleaseNativeLibs
+> Task :designsystem:generateReleaseRFile
+
+> Task :app:stripReleaseDebugSymbols
+Unable to strip the following libraries, packaging them as they are: libadaptive-hev.so. Run with --info option to learn more.
+
+> Task :app:extractReleaseNativeSymbolTables
+> Task :app:mergeReleaseNativeDebugMetadata NO-SOURCE
+> Task :designsystem:javaPreCompileRelease
+> Task :vpn:generateReleaseResValues
+> Task :vpn:generateReleaseResources
+> Task :vpn:packageReleaseResources
+> Task :vpn:processReleaseNavigationResources
+> Task :vpn:parseReleaseLocalResources
+> Task :vpn:generateReleaseRFile
+> Task :designsystem:compileReleaseKotlin
+> Task :designsystem:compileReleaseJavaWithJavac NO-SOURCE
+> Task :designsystem:bundleLibRuntimeToDirRelease
+> Task :vpn:javaPreCompileRelease
+> Task :app:checkReleaseDuplicateClasses
+> Task :app:buildKotlinToolingMetadata
+> Task :designsystem:writeReleaseAarMetadata
+> Task :vpn:writeReleaseAarMetadata
+> Task :app:checkReleaseAarMetadata
+> Task :app:processReleaseNavigationResources
+> Task :app:compileReleaseNavigationResources
+> Task :app:generateReleaseResValues
+> Task :app:mapReleaseSourceSetPaths
+> Task :app:generateReleaseResources
+> Task :app:mergeReleaseResources
+> Task :app:packageReleaseResources
+> Task :app:parseReleaseLocalResources
+> Task :app:createReleaseCompatibleScreenManifests
+> Task :app:extractDeepLinksRelease
+> Task :designsystem:extractDeepLinksRelease
+> Task :designsystem:processReleaseManifest
+> Task :vpn:extractDeepLinksRelease
+> Task :vpn:processReleaseManifest
+> Task :app:processReleaseMainManifest
+> Task :app:processReleaseManifest
+> Task :app:processReleaseManifestForPackage
+> Task :designsystem:compileReleaseLibraryResources
+> Task :vpn:compileReleaseLibraryResources
+> Task :app:processReleaseResources
+> Task :designsystem:bundleLibCompileToJarRelease
+> Task :app:javaPreCompileRelease
+> Task :app:desugarReleaseFileDependencies
+> Task :app:mergeReleaseStartupProfile
+
+> Task :vpn:compileReleaseKotlin
+w: file://[LOCAL_PATH]/recovery/offline-source/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/AdaptiveVpnService.kt:705:25 'static field FOREGROUND_SERVICE_TYPE_NONE: Int' is deprecated. Deprecated in Java.
+w: file://[LOCAL_PATH]/recovery/offline-source/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/VpnAvailability.kt:22:21 Unnecessary safe call on a non-null receiver of type 'NetworkCapabilities'.
+w: file://[LOCAL_PATH]/recovery/offline-source/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/diagnostics/ResourceProbe.kt:129:121 Unnecessary non-null assertion (!!) on a non-null receiver of type 'URI'.
+
+> Task :vpn:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:mergeExtDexRelease
+> Task :vpn:bundleLibRuntimeToDirRelease
+> Task :vpn:bundleLibCompileToJarRelease
+> Task :designsystem:prepareReleaseArtProfile
+> Task :vpn:prepareReleaseArtProfile
+> Task :app:mergeReleaseArtProfile
+> Task :designsystem:bundleLibRuntimeToJarRelease
+> Task :vpn:bundleLibRuntimeToJarRelease
+> Task :app:mergeReleaseShaders
+> Task :app:compileReleaseShaders NO-SOURCE
+> Task :app:generateReleaseAssets UP-TO-DATE
+> Task :designsystem:mergeReleaseShaders
+> Task :designsystem:compileReleaseShaders NO-SOURCE
+> Task :designsystem:generateReleaseAssets UP-TO-DATE
+> Task :designsystem:mergeReleaseAssets
+> Task :vpn:mergeReleaseShaders
+> Task :vpn:compileReleaseShaders NO-SOURCE
+> Task :vpn:generateReleaseAssets UP-TO-DATE
+> Task :vpn:mergeReleaseAssets
+> Task :app:mergeReleaseAssets
+> Task :app:compressReleaseAssets
+> Task :app:extractReleaseVersionControlInfo
+> Task :app:extractProguardFiles
+> Task :designsystem:processReleaseJavaRes
+> Task :designsystem:createFullJarRelease
+> Task :designsystem:extractProguardFiles
+> Task :designsystem:generateReleaseLintModel
+> Task :designsystem:prepareLintJarForPublish
+> Task :vpn:processReleaseJavaRes
+> Task :vpn:createFullJarRelease
+> Task :vpn:extractProguardFiles
+> Task :vpn:generateReleaseLintModel
+> Task :vpn:prepareLintJarForPublish
+> Task :designsystem:checkReleaseAarMetadata
+> Task :designsystem:stripReleaseDebugSymbols NO-SOURCE
+> Task :designsystem:copyReleaseJniLibsProjectAndLocalJars
+> Task :designsystem:extractDeepLinksForAarRelease
+
+> Task :app:compileReleaseKotlin
+w: file://[LOCAL_PATH]/recovery/offline-source/app/src/main/kotlin/org/adaptivedpi/android/ui/AdaptiveDpiApp.kt:66:50 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+w: file://[LOCAL_PATH]/recovery/offline-source/app/src/main/kotlin/org/adaptivedpi/android/ui/AdaptiveDpiApp.kt:66:78 This annotation is currently applied to the value parameter only, but in the future it will also be applied to field.
+- To opt in to applying to both value parameter and field, add '-Xannotation-default-target=param-property' to your compiler arguments.
+- To keep applying to the value parameter only, use the '@param:' annotation target.
+
+See https://youtrack.jetbrains.com/issue/KT-73255 for more details.
+
+> Task :designsystem:extractReleaseAnnotations
+> Task :app:compileReleaseJavaWithJavac NO-SOURCE
+> Task :app:dexBuilderRelease
+> Task :app:mergeReleaseGlobalSynthetics
+> Task :app:mergeDexRelease
+> Task :app:generateReleaseLintVitalReportModel
+> Task :designsystem:mergeReleaseGeneratedProguardFiles
+> Task :designsystem:mergeReleaseConsumerProguardFiles
+> Task :designsystem:mergeReleaseJavaResource
+> Task :designsystem:syncReleaseLibJars
+> Task :designsystem:bundleReleaseLocalLintAar
+> Task :vpn:checkReleaseAarMetadata
+> Task :vpn:stripReleaseDebugSymbols
+> Task :vpn:copyReleaseJniLibsProjectAndLocalJars
+> Task :vpn:extractDeepLinksForAarRelease
+> Task :vpn:extractReleaseAnnotations
+> Task :vpn:mergeReleaseGeneratedProguardFiles
+> Task :vpn:mergeReleaseConsumerProguardFiles
+> Task :vpn:mergeReleaseJavaResource
+> Task :vpn:syncReleaseLibJars
+> Task :vpn:bundleReleaseLocalLintAar
+> Task :app:compileReleaseArtProfile
+> Task :designsystem:writeReleaseLintModelMetadata
+> Task :designsystem:lintVitalAnalyzeRelease
+> Task :vpn:writeReleaseLintModelMetadata
+> Task :designsystem:generateReleaseLintVitalModel
+> Task :vpn:generateReleaseLintVitalModel
+> Task :app:processReleaseJavaRes
+> Task :app:mergeReleaseJavaResource
+> Task :app:optimizeReleaseResources
+> Task :app:collectReleaseDependencies
+> Task :app:sdkReleaseDependencyData
+> Task :app:writeReleaseAppMetadata
+> Task :app:writeReleaseSigningConfigVersions
+> Task :designsystem:checkDebugAarMetadata
+> Task :designsystem:stripDebugDebugSymbols NO-SOURCE
+> Task :designsystem:copyDebugJniLibsProjectAndLocalJars
+> Task :designsystem:extractDebugAnnotations
+> Task :designsystem:extractDeepLinksForAarDebug
+> Task :designsystem:mergeDebugGeneratedProguardFiles
+> Task :designsystem:mergeDebugConsumerProguardFiles
+> Task :designsystem:prepareDebugArtProfile
+> Task :designsystem:mergeDebugJavaResource
+> Task :designsystem:syncDebugLibJars
+> Task :designsystem:bundleDebugLocalLintAar
+> Task :vpn:checkDebugAarMetadata
+> Task :vpn:stripDebugDebugSymbols
+> Task :vpn:copyDebugJniLibsProjectAndLocalJars
+> Task :vpn:extractDebugAnnotations
+> Task :vpn:extractDeepLinksForAarDebug
+> Task :vpn:mergeDebugGeneratedProguardFiles
+> Task :vpn:mergeDebugConsumerProguardFiles
+> Task :vpn:prepareDebugArtProfile
+> Task :vpn:mergeDebugJavaResource
+> Task :vpn:syncDebugLibJars
+> Task :vpn:bundleDebugLocalLintAar
+> Task :designsystem:createFullJarDebug
+> Task :designsystem:writeDebugLintModelMetadata
+> Task :vpn:createFullJarDebug
+> Task :vpn:writeDebugLintModelMetadata
+> Task :app:generateDebugAndroidTestLintModel
+> Task :designsystem:generateDebugLintModel
+> Task :vpn:generateDebugLintModel
+> Task :app:generateDebugLintReportModel
+> Task :app:generateDebugUnitTestLintModel
+> Task :designsystem:lintAnalyzeDebug
+> Task :vpn:lintVitalAnalyzeRelease
+> Task :app:lintVitalAnalyzeRelease
+> Task :app:lintVitalReportRelease SKIPPED
+> Task :app:lintVitalRelease SKIPPED
+> Task :app:packageRelease
+> Task :app:createReleaseApkListingFileRedirect
+> Task :app:assembleRelease
+> Task :vpn:lintAnalyzeDebug
+> Task :app:lintAnalyzeDebugAndroidTest
+> Task :app:lintAnalyzeDebugUnitTest
+> Task :designsystem:preDebugAndroidTestBuild UP-TO-DATE
+> Task :designsystem:generateDebugAndroidTestResValues
+> Task :designsystem:generateDebugAndroidTestLintModel
+> Task :designsystem:preDebugUnitTestBuild UP-TO-DATE
+> Task :designsystem:generateDebugUnitTestLintModel
+> Task :designsystem:lintAnalyzeDebugAndroidTest
+> Task :designsystem:lintAnalyzeDebugUnitTest
+> Task :vpn:preDebugAndroidTestBuild UP-TO-DATE
+> Task :vpn:generateDebugAndroidTestResValues
+> Task :vpn:generateDebugAndroidTestLintModel
+> Task :vpn:generateDebugUnitTestLintModel
+> Task :vpn:lintAnalyzeDebugAndroidTest
+> Task :vpn:lintAnalyzeDebugUnitTest
+> Task :app:generateReleaseLintReportModel
+> Task :app:bundleReleaseClassesToCompileJar
+> Task :app:preReleaseUnitTestBuild UP-TO-DATE
+> Task :app:generateReleaseUnitTestLintModel
+> Task :app:lintAnalyzeDebug
+
+> Task :app:lintReportDebug
+Wrote HTML report to file://[LOCAL_PATH]/recovery/offline-source/app/build/reports/lint-results-debug.html
+
+> Task :app:lintDebug
+> Task :designsystem:lintAnalyzeRelease
+> Task :app:lintAnalyzeReleaseUnitTest
+> Task :designsystem:preReleaseUnitTestBuild UP-TO-DATE
+> Task :designsystem:generateReleaseUnitTestLintModel
+> Task :designsystem:lintAnalyzeReleaseUnitTest
+> Task :vpn:preReleaseUnitTestBuild UP-TO-DATE
+> Task :vpn:generateReleaseUnitTestLintModel
+> Task :vpn:lintAnalyzeReleaseUnitTest
+> Task :vpn:lintAnalyzeRelease
+> Task :app:lintAnalyzeRelease
+
+> Task :app:lintReportRelease
+Wrote HTML report to file://[LOCAL_PATH]/recovery/offline-source/app/build/reports/lint-results-release.html
+
+> Task :app:lintRelease
+
+BUILD SUCCESSFUL in 6m 18s
+310 actionable tasks: 310 executed
+OFFLINE_EXIT=0

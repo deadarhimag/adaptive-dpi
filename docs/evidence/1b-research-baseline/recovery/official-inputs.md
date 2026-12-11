@@ -1,0 +1,8 @@
+# Источники установочных входов
+
+- Образ Ubuntu закреплён по файл-строке подписанной таблицы. Отпечаток ключа проверен отдельно по официальной документации. [Образы Ubuntu Server 24.04](https://releases.ubuntu.com/noble/) · [Проверка образов Canonical](https://documentation.ubuntu.com/security/software-integrity/image-verification/).
+- Точные версии DEB определяет подписанный снимок `20261211T000000Z`. Состав транзакции, SHA каждой скачанной записи и итоговая dpkg-ведомость сохранены отдельно. [Ubuntu Snapshot Service](https://snapshot.ubuntu.com/).
+- Архив JDK проверен по издательской подписи и официально опубликованному отпечатку. [Проверка GPG Eclipse Adoptium](https://adoptium.net/installation/gpg-verification/) · [Temurin 17.0.20.1+1](https://github.com/adoptium/temurin17-binaries/releases/tag/jdk-17.0.20.1%2B1).
+- Метаданные Google сверены по точным идентификаторам пакетов, имени файла, ОС, размеру и SHA-1. Независимый SHA-256 каждого файла закреплён в Git-профиле. [Android SDK repository](https://dl.google.com/android/repository/repository2-3.xml) · [Условия Android SDK](https://developer.android.com/studio/terms).
+- Использован имеющийся Oracle VirtualBox 7.2.4r170995. Сверена Authenticode-подпись фактического VBoxManage. [Контрольные суммы выпуска](https://download.virtualbox.org/virtualbox/7.2.4/SHA256SUMS) · [VBoxManage и временное оборудование одного гостя](https://docs.oracle.com/en/virtualization/virtualbox/7.2/user/vboxmanage.html).
+- Раскладка Gradle RO cache соответствует закреплённому Wrapper. Проверка зависимостей использует отдельный перечень контрольных сумм выбранного разрешения. [Gradle dependency caching](https://docs.gradle.org/current/userguide/dependency_caching.html).

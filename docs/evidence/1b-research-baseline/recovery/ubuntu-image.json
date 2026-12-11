@@ -1,0 +1,8 @@
+{
+  "sha256": "97f3d7ffb032c3eb3b23d2c8be9cc76e60c2c1f2c0146ba5ba9fe01cafae0fd8",
+  "bytes": 4080486400,
+  "name": "ubuntu-24.04.5-live-server-amd64.iso",
+  "signatureFingerprint": "843938DF228D22F7B3742BC0D94AA3F0EFE21092",
+  "verification": "Ubuntu signed SHA256SUMS + exact ISO bytes; installed from generated offline autoinstall",
+  "officialSource": "https://releases.ubuntu.com/noble/"
+}

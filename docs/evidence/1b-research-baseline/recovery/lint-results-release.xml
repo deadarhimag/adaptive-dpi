@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<issues format="6" by="lint 8.13.2">
+
+    <issue
+        id="UnusedResources"
+        severity="Warning"
+        message="The resource `R.string.engine_confirmed` appears to be unused"
+        category="Performance"
+        priority="3"
+        summary="Unused resources"
+        explanation="Unused resources make applications larger and slow down builds.&#xA;&#xA;&#xA;The unused resource check can ignore tests. If you want to include resources that are only referenced from tests, consider packaging them in a test source set instead.&#xA;&#xA;You can include test sources in the unused resource check by setting the system property lint.unused-resources.include-tests =true, and to exclude them (usually for performance reasons), use lint.unused-resources.exclude-tests =true.&#xA;,"
+        errorLine1="    &lt;string name=&quot;engine_confirmed&quot;>Сигнал рабочего цикла получен&lt;/string>"
+        errorLine2="            ~~~~~~~~~~~~~~~~~~~~~~~">
+        <location
+            file="[LOCAL_PATH]/recovery/offline-source/app/src/main/res/values/strings.xml"
+            line="60"
+            column="13"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        severity="Warning"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        category="Productivity"
+        priority="6"
+        summary="Use KTX extension function"
+        explanation="The Android KTX libraries decorates the Android platform SDK as well as various libraries with more convenient extension functions available from Kotlin, allowing you to use default parameters, named parameters, and more."
+        errorLine1="        settings.edit().putString(&quot;theme&quot;, mode.name).apply()"
+        errorLine2="        ~~~~~~~~~~~~~~~">
+        <location
+            file="[LOCAL_PATH]/recovery/offline-source/app/src/main/kotlin/org/adaptivedpi/android/MainActivity.kt"
+            line="300"
+            column="9"/>
+    </issue>
+
+    <issue
+        id="UseKtx"
+        severity="Warning"
+        message="Use the KTX extension function `SharedPreferences.edit` instead?"
+        category="Productivity"
+        priority="6"
+        summary="Use KTX extension function"
+        explanation="The Android KTX libraries decorates the Android platform SDK as well as various libraries with more convenient extension functions available from Kotlin, allowing you to use default parameters, named parameters, and more."
+        errorLine1="            settings.edit().putBoolean(NOTIFICATION_REQUESTED, true).apply()"
+        errorLine2="            ~~~~~~~~~~~~~~~">
+        <location
+            file="[LOCAL_PATH]/recovery/offline-source/app/src/main/kotlin/org/adaptivedpi/android/MainActivity.kt"
+            line="457"
+            column="13"/>
+    </issue>
+
+</issues>
