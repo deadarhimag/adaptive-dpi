@@ -15,6 +15,7 @@ CLASSES = {
     PACKAGE + "BuildAndDiagnosticsUiTest": (
         "uiTracksTheRunningServiceAndReturnsToIdleAfterStop",
         "diagnosticsShowsExportAndVpnHistoryWithoutScrollingPastTheStatus",
+        "vpnJournalSummarySeparatesMeasuredPartialAndUnknownInBothThemes",
         "individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel",
         "transportExportOffersSaveShareAndCancelFromOneButton",
         "aboutShowsBuildNumberAndPackagedCommit",

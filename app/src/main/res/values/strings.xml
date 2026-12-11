@@ -95,6 +95,15 @@
     <string name="diagnostic_missing">Отчёт больше недоступен</string>
     <string name="diagnostic_export_all">Экспортировать диагностику</string>
     <string name="vpn_journal_title">Журнал событий VPN</string>
+    <string name="vpn_journal_show_summary">Показать сводку журнала</string>
+    <string name="vpn_journal_hide_summary">Скрыть сводку журнала</string>
+    <string name="vpn_journal_summary_scope">Подсчёт по текущим записям журнала. Журнал хранит ограниченную историю.</string>
+    <string name="vpn_journal_summary_partial">Неполные данные. В подсчёт вошли только доступные записи.</string>
+    <string name="vpn_journal_summary_unknown">Число записей неизвестно. Доступных записей для подсчёта нет.</string>
+    <string name="vpn_journal_summary_total">Записей в подсчёте: %1$d</string>
+    <string name="vpn_journal_summary_info">Информационные записи: %1$d</string>
+    <string name="vpn_journal_summary_warning">Предупреждения: %1$d</string>
+    <string name="vpn_journal_summary_error">Ошибки: %1$d</string>
     <string name="vpn_journal_empty">В журнале пока нет событий VPN</string>
     <string name="vpn_journal_loading">Загрузка журнала событий</string>
     <string name="vpn_journal_unreadable">Повреждённых записей на диске: %1$d. История неполная.</string>

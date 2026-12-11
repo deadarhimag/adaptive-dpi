@@ -22,7 +22,7 @@ class CacheReadyTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
-        self.suite = ET.Element("testsuite", tests="45", errors="0", skipped="0", failures="0")
+        self.suite = ET.Element("testsuite", tests="46", errors="0", skipped="0", failures="0")
         for selected in android.selected_methods():
             klass, method = selected.split("#")
             ET.SubElement(self.suite, "testcase", classname=klass, name=method)
@@ -46,8 +46,8 @@ class CacheReadyTest(unittest.TestCase):
 
     def test_completed_success_qualifies_and_can_seed_cache(self):
         self.write()
-        self.assertEqual(self.cache_ready(), 45)
-        self.assertEqual(android.verify(self.root, self.consent)["executed"], 46)
+        self.assertEqual(self.cache_ready(), 46)
+        self.assertEqual(android.verify(self.root, self.consent)["executed"], 47)
 
     def test_assertion_failure_can_seed_cache_but_fails_qualification(self):
         self.suite.set("failures", "1")
@@ -56,7 +56,7 @@ class CacheReadyTest(unittest.TestCase):
             with self.subTest(header=header):
                 failure.text = header + "\n\tat test.example.Probe.check(Probe.kt:42)"
                 self.write()
-                self.assertEqual(self.cache_ready("failure"), 45)
+                self.assertEqual(self.cache_ready("failure"), 46)
                 with self.assertRaises(ValueError):
                     android.verify(self.root, self.consent)
 
@@ -80,12 +80,16 @@ class CacheReadyTest(unittest.TestCase):
     def test_missing_and_wrong_catalog_cannot_seed(self):
         with self.assertRaises(ValueError):
             self.cache_ready()
+        first_method = self.suite[0].get("name")
         self.suite[0].set("name", "unexpectedMethod")
         self.write()
         with self.assertRaises(ValueError):
             self.cache_ready()
-        self.suite.remove(self.suite[0])
-        self.suite.set("tests", "44")
+        self.suite[0].set("name", first_method)
+        summary = next(case for case in self.suite
+                       if case.get("name") == "vpnJournalSummarySeparatesMeasuredPartialAndUnknownInBothThemes")
+        self.suite.remove(summary)
+        self.suite.set("tests", "45")
         self.write()
         with self.assertRaises(ValueError):
             self.cache_ready()
@@ -106,7 +110,7 @@ class CacheReadyTest(unittest.TestCase):
                 self.suite[0].remove(element)
 
     def test_inconsistent_summary_cannot_seed(self):
-        self.suite.set("tests", "46")
+        self.suite.set("tests", "47")
         self.write()
         with self.assertRaises(ValueError):
             self.cache_ready()

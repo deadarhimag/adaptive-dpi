@@ -470,6 +470,25 @@
       "limitations": "ActivityScenario моделирует пересоздание, а не завершение процесса. Фикстура не равна всем поставщикам документов."
     },
     {
+      "id": "S1-UI-JOURNAL-01",
+      "stage": 1,
+      "requirements": ["STAT-REQ-001"],
+      "mechanism": "Сводка текущих записей локального журнала VPN",
+      "preconditions": "Загруженное приложение на выделенном AVD. VPN и тестовая сеть для сценария не требуются",
+      "inputs": "Синтетические снимки журнала с INFO, WARNING и ERROR, пустой, загружаемый и снимки с каждым признаком потери",
+      "events": "Открыть и свернуть сводку из диагностики, обновить раскрытый снимок в светлой и тёмной темах",
+      "expected": "Известное пустое состояние даёт ноль записей. При неполноте доступны только подсчитанные записи, при отсутствии данных число неизвестно",
+      "forbidden": "Числа при загрузке, ложный ноль при потерях, группировка по приоритету хранения, подсчёт сетевых операций",
+      "acceptance": "Отдельные проверки исходов загрузки, нуля, смешанных уровней, частичного и неизвестного снимка, обеих тем и штатного входа",
+      "environment": "Выделенный Android Emulator, Compose AndroidTest",
+      "suites": ["Android CI, базовый пользовательский интерфейс"],
+      "implementation": [
+        "BuildAndDiagnosticsUiTest#vpnJournalSummarySeparatesMeasuredPartialAndUnknownInBothThemes",
+        "BuildAndDiagnosticsUiTest#diagnosticsShowsExportAndVpnHistoryWithoutScrollingPastTheStatus"
+      ],
+      "limitations": "Ограниченный снимок локального журнала. Полная история и сетевой сбор требуют отдельных проверок"
+    },
+    {
       "id": "S1-SAF-PROCESS-01",
       "stage": 1,
       "requirements": [

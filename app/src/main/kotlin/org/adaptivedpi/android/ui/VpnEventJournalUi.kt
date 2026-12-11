@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
+import org.adaptivedpi.android.vpn.diagnostics.VpnEventLevel
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -32,6 +33,8 @@ import java.util.Locale
 internal fun VpnEventJournal(history: VpnEventHistoryState, onClear: () -> Unit) {
     var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     var confirmClear by rememberSaveable { mutableStateOf(false) }
+    val incomplete = history.storageError || history.droppedInformational > 0 ||
+        history.droppedCritical > 0 || history.unreadableRecords > 0
     AdaptivePanel {
         Text(stringResource(R.string.vpn_journal_title), style = MaterialTheme.typography.titleMedium)
         if (history.storageError) {
@@ -43,10 +46,11 @@ internal fun VpnEventJournal(history: VpnEventHistoryState, onClear: () -> Unit)
         if (history.unreadableRecords > 0) {
             Text(stringResource(R.string.vpn_journal_unreadable, history.unreadableRecords), color = MaterialTheme.colorScheme.error)
         }
+        if (history.loaded) VpnJournalSummary(history, incomplete)
         if (!history.loaded) {
             Text(stringResource(R.string.vpn_journal_loading))
         } else if (history.entries.isEmpty()) {
-            Text(stringResource(R.string.vpn_journal_empty))
+            if (!incomplete) Text(stringResource(R.string.vpn_journal_empty))
         } else {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
@@ -97,6 +101,31 @@ internal fun VpnEventJournal(history: VpnEventHistoryState, onClear: () -> Unit)
             },
         )
     }
+}
+
+@Composable
+private fun VpnJournalSummary(history: VpnEventHistoryState, incomplete: Boolean) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(stringResource(if (expanded) R.string.vpn_journal_hide_summary else R.string.vpn_journal_show_summary))
+    }
+    if (!expanded) return
+
+    if (incomplete && history.entries.isEmpty()) {
+        Text(stringResource(R.string.vpn_journal_summary_unknown))
+        return
+    }
+
+    val counts = history.entries.groupingBy { it.type.level }.eachCount()
+    Text(
+        stringResource(if (incomplete) R.string.vpn_journal_summary_partial else R.string.vpn_journal_summary_scope),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(stringResource(R.string.vpn_journal_summary_total, history.entries.size))
+    Text(stringResource(R.string.vpn_journal_summary_info, counts[VpnEventLevel.INFO] ?: 0))
+    Text(stringResource(R.string.vpn_journal_summary_warning, counts[VpnEventLevel.WARNING] ?: 0))
+    Text(stringResource(R.string.vpn_journal_summary_error, counts[VpnEventLevel.ERROR] ?: 0))
 }
 
 @Composable

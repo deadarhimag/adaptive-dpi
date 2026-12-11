@@ -5,6 +5,11 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -17,11 +22,14 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
+import org.adaptivedpi.android.ui.VpnEventJournal
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
+import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
+import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -55,8 +63,10 @@ class BuildAndDiagnosticsUiTest {
         compose.waitUntil(timeoutMillis = 5_000) { compose.onAllNodes(action).fetchSemanticsNodes().isNotEmpty() }
         compose.onNodeWithText(export).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.vpn_journal_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.vpn_journal_show_summary)).performScrollTo().performClick()
+        compose.onNodeWithText(string(R.string.vpn_journal_hide_summary)).assertIsDisplayed().performClick()
 
-        compose.onNodeWithText(export).performClick()
+        compose.onNodeWithText(export).performScrollTo().performClick()
         compose.onNodeWithText(string(R.string.diagnostic_preview)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.diagnostic_save)).assertIsDisplayed()
         compose.onNodeWithText(string(R.string.diagnostic_share)).assertIsDisplayed()
@@ -64,6 +74,84 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.diagnostic_preview)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.diagnostic_history)).performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun vpnJournalSummarySeparatesMeasuredPartialAndUnknownInBothThemes() {
+        val history = mutableStateOf(VpnEventHistoryState(droppedCritical = 1))
+        val mode = mutableStateOf(ThemeMode.Light)
+        val empty = VpnEventHistoryState(loaded = true)
+        val entries = listOf(
+            VpnJournalFixture.event(VpnEventType.PermissionGranted),
+            VpnJournalFixture.event(VpnEventType.Stopped),
+            VpnJournalFixture.event(VpnEventType.SystemRevoked),
+            VpnJournalFixture.event(VpnEventType.StartError),
+        )
+        val incomplete = listOf(
+            empty.copy(storageError = true),
+            empty.copy(droppedInformational = 1),
+            empty.copy(droppedCritical = 1),
+            empty.copy(unreadableRecords = 1),
+        )
+        val show = string(R.string.vpn_journal_show_summary)
+        val hide = string(R.string.vpn_journal_hide_summary)
+        val partial = string(R.string.vpn_journal_summary_partial)
+        val unknown = string(R.string.vpn_journal_summary_unknown)
+        val zero = compose.activity.getString(R.string.vpn_journal_summary_total, 0)
+        val four = compose.activity.getString(R.string.vpn_journal_summary_total, 4)
+        val info = compose.activity.getString(R.string.vpn_journal_summary_info, 2)
+        val warning = compose.activity.getString(R.string.vpn_journal_summary_warning, 1)
+        val error = compose.activity.getString(R.string.vpn_journal_summary_error, 1)
+
+        compose.runOnUiThread {
+            compose.activity.setContent {
+                AdaptiveDpiTheme(mode.value) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        VpnEventJournal(history.value, onClear = {})
+                    }
+                }
+            }
+        }
+
+        for (theme in listOf(ThemeMode.Light, ThemeMode.Dark)) {
+            compose.runOnIdle {
+                mode.value = theme
+                history.value = VpnEventHistoryState(droppedCritical = 1)
+            }
+            compose.onNodeWithText(string(R.string.vpn_journal_loading)).assertIsDisplayed()
+            compose.onNodeWithText(show).assertDoesNotExist()
+            compose.onNodeWithText(zero).assertDoesNotExist()
+
+            compose.runOnIdle { history.value = empty }
+            compose.onNodeWithText(show).performScrollTo().performClick()
+            compose.onNodeWithText(string(R.string.vpn_journal_summary_scope)).assertIsDisplayed()
+            compose.onNodeWithText(zero).assertExists()
+            compose.onNodeWithText(partial).assertDoesNotExist()
+            compose.onNodeWithText(unknown).assertDoesNotExist()
+
+            compose.runOnIdle { history.value = empty.copy(entries = entries) }
+            for (count in listOf(four, info, warning, error)) {
+                compose.onNodeWithText(count).assertExists()
+            }
+
+            for (snapshot in incomplete) {
+                compose.runOnIdle { history.value = snapshot.copy(entries = entries) }
+                compose.onNodeWithText(partial).assertExists()
+                compose.onNodeWithText(four).assertExists()
+                compose.onNodeWithText(unknown).assertDoesNotExist()
+
+                compose.runOnIdle { history.value = snapshot }
+                compose.onNodeWithText(unknown).assertExists()
+                compose.onNodeWithText(zero).assertDoesNotExist()
+                compose.onNodeWithText(four).assertDoesNotExist()
+                compose.onNodeWithText(string(R.string.vpn_journal_empty)).assertDoesNotExist()
+            }
+
+            compose.onNodeWithText(hide).performScrollTo().performClick()
+            compose.onNodeWithText(show).assertExists()
+            compose.onNodeWithText(unknown).assertDoesNotExist()
+        }
+    }
+
 
     @Test
     fun individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel() {
