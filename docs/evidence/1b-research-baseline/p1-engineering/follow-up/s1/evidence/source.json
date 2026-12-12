@@ -1,0 +1,19 @@
+{
+  "base": "4d94803bf984d585780a46907b1e481f697613ba",
+  "baseTree": "7dabb0633bfb93c8c5cbb4692d2c0d8fdc5d33c9",
+  "path": "scripts/test-lab/qwen-avd.py",
+  "producer": "app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt",
+  "producerIdentity": {
+    "sha256": "604d1f09693571705a49edb100bc38a295ab96a3264ff313a71b2a6afaca5f0c",
+    "gitBlob": "d24b3d0911199ba4a894367f7ea350e54106ef97"
+  },
+  "before": {
+    "sha256": "47e589a9bd7e363a563037d48c76b41f4691dcedbb5b0dce5e9b8695d1f64672",
+    "gitBlob": "245d3407b2076a624a1ab8deadf41b1039333f72"
+  },
+  "after": {
+    "sha256": "62d3c44e05faa46e7a1b444b4c5b747629f5886dfbf7eace398287806ec22fe8",
+    "gitBlob": "ef077343dfa58bd36240a47c8ebfc70affe58955"
+  },
+  "patchSha256": "df0b2b1db258316a0802cd7883054809f23f8b735fadd6d732c9d1200044d5f8"
+}

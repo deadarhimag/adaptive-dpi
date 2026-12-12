@@ -1,0 +1,19 @@
+{
+  "originalAndroidTestTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+  "candidateAndroidTestSourceTree": "ef079a950563fbacdd50ac5b241cde5555791be0",
+  "stockAppSource": "694a2d2300b699a908d0639571941bd339040224",
+  "researchRef": "4d94803bf984d585780a46907b1e481f697613ba",
+  "stockAppSha256": "84eb1e3749f0cb393a319ab23c0d6423213f8730e7c994e790ad4e1af8f49262",
+  "gitPatchSha256": "a3f4b7894344c0b2fea75b062edea0fa0435944cd4299ae10dd2dce2b588d062",
+  "exactForwardReverse": true,
+  "files": {
+    "app/src/androidTest/kotlin/org/adaptivedpi/android/C1AccountingWitness.kt": {
+      "sha256": "3f4a27cd3e747dde0a48935274c773b66fe3e87bd1a6f279916946a32d1f2ded",
+      "gitBlob": "31f6df805ae650695745b378effa2864ba3312c2"
+    },
+    "app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt": {
+      "sha256": "e35b0d79eaa1e83784fb61a3d61d38aca21f31ad9fc3fb177ec9cd463654dc3f",
+      "gitBlob": "883d44ac72e9014a1cd02bd20256e88e33c8cbca"
+    }
+  }
+}

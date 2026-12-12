@@ -1,0 +1,12 @@
+test_completeness_and_identity_controls (__main__.ReaderContract.test_completeness_and_identity_controls) ... ok
+test_exact_echo_128 (__main__.ReaderContract.test_exact_echo_128) ... ok
+test_full_length_wrong_payload_is_a_client_failure (__main__.ReaderContract.test_full_length_wrong_payload_is_a_client_failure) ... ok
+test_historical_reader_keeps_original_length_semantics (__main__.ReaderContract.test_historical_reader_keeps_original_length_semantics) ... ok
+test_late_mismatch_does_not_prove_pre_stop_failure (__main__.ReaderContract.test_late_mismatch_does_not_prove_pre_stop_failure) ... ok
+test_length_only_rejected_for_current_reader (__main__.ReaderContract.test_length_only_rejected_for_current_reader) ... ok
+test_mismatch_never_certifies_pass (__main__.ReaderContract.test_mismatch_never_certifies_pass) ... ok
+test_other_phase_failure_is_not_tcp_failure (__main__.ReaderContract.test_other_phase_failure_is_not_tcp_failure) ... ok
+test_unidentified_producer_is_incomplete (__main__.ReaderContract.test_unidentified_producer_is_incomplete) ... ok
+----------------------------------------------------------------------
+Ran 9 tests in 0.081s
+OK

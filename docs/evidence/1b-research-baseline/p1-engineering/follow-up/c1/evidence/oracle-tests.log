@@ -1,0 +1,19 @@
+test_active_baseline_and_extra_opens_block_localization (test_classify.Attribution.test_active_baseline_and_extra_opens_block_localization) ... ok
+test_direct_and_conflicting_relay (test_classify.Attribution.test_direct_and_conflicting_relay) ... ok
+test_final_requires_restoration_isolated_window_and_completed_io (test_classify.Attribution.test_final_requires_restoration_isolated_window_and_completed_io) ... ok
+test_finalization_and_stale_final_publication_separate (test_classify.Attribution.test_finalization_and_stale_final_publication_separate) ... ok
+test_forged_and_missing_receiving_evidence (test_classify.Attribution.test_forged_and_missing_receiving_evidence) ... ok
+test_full_success_live_only_when_other_protocols_follow (test_classify.Attribution.test_full_success_live_only_when_other_protocols_follow) ... ok
+test_incomplete_or_wrong_pins (test_classify.Attribution.test_incomplete_or_wrong_pins) ... ok
+test_premature_observation_missing_owner_or_network (test_classify.Attribution.test_premature_observation_missing_owner_or_network) ... ok
+test_receiver_fragmentation_and_eof (test_classify.Attribution.test_receiver_fragmentation_and_eof) ... ok
+test_scoped_owner_mismatch (test_classify.Attribution.test_scoped_owner_mismatch) ... ok
+test_scoped_publication_failure (test_classify.Attribution.test_scoped_publication_failure) ... ok
+test_scoped_raw_failure (test_classify.Attribution.test_scoped_raw_failure) ... ok
+test_uncertain_capture_or_generation (test_classify.Attribution.test_uncertain_capture_or_generation) ... ok
+test_wrong_protocol_order_and_outcome (test_classify.Attribution.test_wrong_protocol_order_and_outcome) ... ok
+
+----------------------------------------------------------------------
+Ran 14 tests in 0.175s
+
+OK

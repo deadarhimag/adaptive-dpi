@@ -1,0 +1,8 @@
+test_tcp_trace_correlates_zero_payload_and_rejects_reused_attempt (native.QwenAvdTests.test_tcp_trace_correlates_zero_payload_and_rejects_reused_attempt) ... ok
+test_real_warmup_trace_distinguishes_failure_from_coverage (native.QwenAvdTests.test_real_warmup_trace_distinguishes_failure_from_coverage) ... ok
+test_actual_relay_load_keeps_missing_boundaries_unknown (native.QwenAvdTests.test_actual_relay_load_keeps_missing_boundaries_unknown) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.005s
+
+OK

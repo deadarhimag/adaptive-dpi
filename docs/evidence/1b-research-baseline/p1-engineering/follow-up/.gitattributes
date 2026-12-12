@@ -1,0 +1,3 @@
+* -text whitespace=cr-at-eol
+*.diff whitespace=cr-at-eol,-blank-at-eol
+*.patch whitespace=cr-at-eol,-blank-at-eol

@@ -1,0 +1,100 @@
+{
+  "base": "4d94803bf984d585780a46907b1e481f697613ba",
+  "tree": "7dabb0633bfb93c8c5cbb4692d2c0d8fdc5d33c9",
+  "inputs": {
+    "s1": {
+      "name": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "size": 14802,
+      "sha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "pinnedInputSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "crcMembers": 14,
+      "manifestEntries": 13,
+      "checksums": 12,
+      "sourceVerification": {
+        "base": "4d94803bf984d585780a46907b1e481f697613ba",
+        "restoredTree": "980b117f7123a2cfb49dbb9920d41fe877259cb6",
+        "after": {
+          "sha256": "62d3c44e05faa46e7a1b444b4c5b747629f5886dfbf7eace398287806ec22fe8",
+          "gitBlob": "ef077343dfa58bd36240a47c8ebfc70affe58955"
+        },
+        "producer": {
+          "path": "app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt",
+          "sha256": "604d1f09693571705a49edb100bc38a295ab96a3264ff313a71b2a6afaca5f0c",
+          "gitBlob": "d24b3d0911199ba4a894367f7ea350e54106ef97"
+        },
+        "patchSha256": "df0b2b1db258316a0802cd7883054809f23f8b735fadd6d732c9d1200044d5f8",
+        "reverseTree": "7dabb0633bfb93c8c5cbb4692d2c0d8fdc5d33c9",
+        "restoredControls": 9,
+        "primaryResult": "both historical series partial",
+        "upstreamTransportStatus": "OPEN P1"
+      }
+    },
+    "cap32": {
+      "name": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "size": 23392,
+      "sha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "pinnedInputSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "crcMembers": 16,
+      "manifestEntries": 15,
+      "checksums": 14,
+      "sourceVerification": {
+        "base": "4d94803bf984d585780a46907b1e481f697613ba",
+        "historicalTestTree": "4475683ab436f1c7cfea4ba7ecbd08cb4e1907a9",
+        "candidatePatchSha256": "9099ca5c85b2639ef95c484705cfd9c7df696a58a2efb9853467b2fe648146ba",
+        "derivedASha256": "ab59374e3534301c8057a72a1b7ce8d3b06879d04dcb0a49830d250c27c4e670",
+        "derivedBSha256": "3b9389261a1b28efd214bddad3d033379cf0dfb442c4763489723fdd15d35ce0",
+        "originalLocalElfSha256Checked": true,
+        "arm64AtEquality": {
+          "A": "call evict(first)",
+          "B": "return"
+        },
+        "priorGate": "BLOCKED_KNOWN_EMULATOR_ONLY",
+        "physicalQualification": "open"
+      }
+    },
+    "c1": {
+      "name": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "size": 67654,
+      "sha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "pinnedInputSha256": null,
+      "crcMembers": 43,
+      "manifestEntries": 42,
+      "checksums": 41,
+      "sourceVerification": {
+        "base": "4d94803bf984d585780a46907b1e481f697613ba",
+        "originalTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+        "restoredTree": "ef079a950563fbacdd50ac5b241cde5555791be0",
+        "reverseTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+        "patchSha256": "a3f4b7894344c0b2fea75b062edea0fa0435944cd4299ae10dd2dce2b588d062",
+        "originalInstrumentedTestBlob": "c12111d05de6e638b5b007b833b67fd45bc788c8",
+        "currentInstrumentedTestBlob": "d24b3d0911199ba4a894367f7ea350e54106ef97",
+        "historicalJvm": {
+          "xmlFiles": 23,
+          "tests": 198,
+          "failures": 0,
+          "errors": 0,
+          "skipped": 0
+        },
+        "apkSignerFromAcceptedReceipt": "31ad356dce8f92ae8bd936a3fd2edf77e8a1afc4ce1e2f179db4ffcacfc5c0eb",
+        "androidTestClassMethodFromAcceptedReceipt": {
+          "class": "org.adaptivedpi.android.TunTransportInstrumentedTest",
+          "method": "accountsForOrdinaryTcpAcrossTwoSessions",
+          "proto": "()V",
+          "publicInstance": true
+        },
+        "dexWhereMethodNameChecked": "classes3.dex",
+        "apkSignatureCryptographicallyReverified": false,
+        "stockSignatureCompatible": false,
+        "systemExecution": "unconfirmed",
+        "historicalC1": "FAIL/UNKNOWN"
+      }
+    },
+    "c1Apk": {
+      "name": "adaptive-dpi-C1-two-session-androidTest.apk",
+      "size": 3493952,
+      "sha256": "26b4c9f0bccef1ca4a2deea99d0878e67986ce38d09432c7ec29dff8049d0bba",
+      "pinnedInputSha256": "26b4c9f0bccef1ca4a2deea99d0878e67986ce38d09432c7ec29dff8049d0bba",
+      "crcMembers": 81
+    }
+  }
+}

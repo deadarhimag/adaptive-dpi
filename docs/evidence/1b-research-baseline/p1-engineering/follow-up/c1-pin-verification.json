@@ -1,0 +1,86 @@
+{
+  "finding": "EVID-C1-PIN-REV-001",
+  "researchParent": "e4adb44116fd7b642930ca5acc460985f08ac8af",
+  "status": "corrected locally, pending external review",
+  "positive": {
+    "name": "adaptive-dpi-review-C1-two-session-accounting.zip",
+    "size": 67654,
+    "sha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+    "pinnedInputSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+    "crcMembers": 43,
+    "manifestEntries": 42,
+    "checksums": 41,
+    "sourceVerification": {
+      "base": "4d94803bf984d585780a46907b1e481f697613ba",
+      "originalTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+      "restoredTree": "ef079a950563fbacdd50ac5b241cde5555791be0",
+      "reverseTree": "c817d829cdcb1ac8d384d6b26fbfd133d92a7324",
+      "patchSha256": "a3f4b7894344c0b2fea75b062edea0fa0435944cd4299ae10dd2dce2b588d062",
+      "originalInstrumentedTestBlob": "c12111d05de6e638b5b007b833b67fd45bc788c8",
+      "currentInstrumentedTestBlob": "d24b3d0911199ba4a894367f7ea350e54106ef97",
+      "historicalJvm": {
+        "xmlFiles": 23,
+        "tests": 198,
+        "failures": 0,
+        "errors": 0,
+        "skipped": 0
+      },
+      "apkSignerFromAcceptedReceipt": "31ad356dce8f92ae8bd936a3fd2edf77e8a1afc4ce1e2f179db4ffcacfc5c0eb",
+      "androidTestClassMethodFromAcceptedReceipt": {
+        "class": "org.adaptivedpi.android.TunTransportInstrumentedTest",
+        "method": "accountsForOrdinaryTcpAcrossTwoSessions",
+        "proto": "()V",
+        "publicInstance": true
+      },
+      "dexWhereMethodNameChecked": "classes3.dex",
+      "apkSignatureCryptographicallyReverified": false,
+      "stockSignatureCompatible": false,
+      "systemExecution": "unconfirmed",
+      "historicalC1": "FAIL/UNKNOWN"
+    }
+  },
+  "negativeControls": {
+    "base": "4d94803bf984d585780a46907b1e481f697613ba",
+    "passed": 10,
+    "controls": [
+      "externally_pinned_hash_rejects_repacked_zip",
+      "untrusted_container_rejects_changed_member_at_current_checksum",
+      "unknown_producer_rejected_even_with_consistent_input_json",
+      "exact_tree_apply_rejects_wrong_expected_candidate_sha256",
+      "changed_signer_with_exact_apk",
+      "changed_method_with_exact_apk",
+      "changed_class_with_exact_apk",
+      "changed_signature_with_exact_apk",
+      "changed_access_with_exact_apk",
+      "c1_pinned_hash_rejects_self_consistent_repack"
+    ],
+    "c1ArchiveIdentity": {
+      "original": {
+        "name": "adaptive-dpi-review-C1-two-session-accounting.zip",
+        "size": 67654,
+        "sha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+        "pinnedInputSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+        "crcMembers": 43,
+        "manifestEntries": 42,
+        "checksums": 41
+      },
+      "repackedWithoutPin": {
+        "name": "adaptive-dpi-review-C1-two-session-accounting.zip",
+        "size": 205490,
+        "sha256": "2d3fd9e2d91d9a301a1a4a4606ad4224aee4de4c93104c21588bf7db87aaeb0c",
+        "pinnedInputSha256": null,
+        "crcMembers": 43,
+        "manifestEntries": 42,
+        "checksums": 41
+      },
+      "repackedWithPin": {
+        "outcome": "rejected",
+        "check": "sha256"
+      }
+    }
+  },
+  "priorVerifier": {
+    "exit": 1,
+    "assertion": "c1_pinned_hash_rejects_self_consistent_repack: accepted mutated input"
+  }
+}

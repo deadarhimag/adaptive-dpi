@@ -1,0 +1,36 @@
+{
+  "A": {
+    "sha256": "8b27faf775756f534ede75cfda95582bb80acc61fe7a8125620532cc8f260997",
+    "symbol": "hev_socks5_tunnel_insert_session",
+    "virtualAddress": "0x21cdc",
+    "compareAddress": "0x21d34",
+    "exitBranchAddress": "0x21d38",
+    "exitOpcode": "0x540000eb",
+    "signedExit": "count < limit",
+    "atEquality": "call evict(first)",
+    "calls": [
+      "hev_list_first",
+      "hev_socks5_tunnel_evict_session"
+    ],
+    "elfMachine": 183
+  },
+  "B": {
+    "sha256": "b4f727ff60da11e392db630976383dd3a5ce2cc2760fd8c064680efd87216912",
+    "symbol": "hev_socks5_tunnel_insert_session",
+    "virtualAddress": "0x21cdc",
+    "compareAddress": "0x21d38",
+    "exitBranchAddress": "0x21d3c",
+    "exitOpcode": "0x540000ed",
+    "signedExit": "count <= limit",
+    "atEquality": "return",
+    "calls": [
+      "hev_list_first",
+      "hev_socks5_tunnel_evict_session"
+    ],
+    "elfMachine": 183
+  },
+  "negativeControls": {
+    "A_as_B": "rejected by instruction check",
+    "B_as_A": "rejected by instruction check"
+  }
+}

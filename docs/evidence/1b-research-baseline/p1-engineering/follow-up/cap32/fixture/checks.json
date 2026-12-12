@@ -1,0 +1,19 @@
+{
+  "checks": [
+    "foreign_subnet_rejected",
+    "subnet_id_rejected",
+    "broadcast_rejected",
+    "public_subnet_rejected",
+    "emulator_alias_rejected",
+    "hostname_rejected",
+    "extra_value_rejected",
+    "two_selected_test_paths_share_pin",
+    "helper_exact_single_pin_before_slot_operations",
+    "unrelated_Kotlin_default_and_outer_IPC_guard_keep_emulator_alias",
+    "apply_exact",
+    "reverse_exact"
+  ],
+  "revision": "4d94803bf984d585780a46907b1e481f697613ba",
+  "compiled": false,
+  "physical_execution": false
+}

@@ -1,0 +1,73 @@
+{
+  "boundary-warmup": {
+    "origin": {
+      "revision": "c7926b90f12fb09ac2b3a997495721a8e7c52068",
+      "archiveSha256": "7b8a40ab547f7772884e115516dda436b1320cf14ca4c0296525662de1b1fc0e",
+      "exportedMemberBytes": {
+        "boundary-warmup-android.instrumentation.txt": {
+          "member": "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources-android.log",
+          "sha256": "0d115ab122df1662c51ca10b0340cec9e4ac6ba73f82e5e56f91a9198a1393b9",
+          "size": 8384
+        },
+        "boundary-warmup-fixture.instrumentation.txt": {
+          "member": "fixture.log",
+          "sha256": "03fa46dbd0fcc22ca7e8b42209b3810e2c153e0db4f0d66ea30b8dfbc4df2ca2",
+          "size": 4776
+        }
+      }
+    },
+    "bothResultSha256": "b438c366b39685241f0c21f1249fc8ce0071d3e766567f4a6deff567fc44302a",
+    "status": "partial",
+    "coverage": {
+      "stoppedGenerations": [
+        "warmup-1"
+      ],
+      "scheduled": 4,
+      "withoutMatchedEvidence": []
+    },
+    "attemptCount": 4,
+    "confirmedClientFailure": true,
+    "relayRows": 0
+  },
+  "relay-load": {
+    "origin": {
+      "revision": "5dade2059229844d9f08040c8b39846005af635b",
+      "archiveSha256": "ebee526d69a7918dcd7bff4102cfef836367c34c4d5c5cb65b64e5d8af7dc740",
+      "exportedMemberBytes": {
+        "relay-load-android.instrumentation.txt": {
+          "member": "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources-android.log",
+          "sha256": "899b09d03cf62405bb6a09faeb6b18f78473e9e9b34804284609efb0a5fc2c36",
+          "size": 16450
+        },
+        "relay-load-fixture.instrumentation.txt": {
+          "member": "fixture.log",
+          "sha256": "5bbb15e3eaad66864fff47f3798f344278c5b25a85ad87d23e14bee457a7e540",
+          "size": 8749
+        }
+      }
+    },
+    "bothResultSha256": "4d420c85b48439ecf347a4b906181dcabe0db91c6f42edfbf2c2c8faff594bfa",
+    "status": "partial",
+    "coverage": {
+      "stoppedGenerations": [
+        "warmup-1",
+        "warmup-2",
+        "load-1"
+      ],
+      "scheduled": 20,
+      "withoutMatchedEvidence": [
+        "9",
+        "10",
+        "12",
+        "13",
+        "15",
+        "16",
+        "18",
+        "19"
+      ]
+    },
+    "attemptCount": 12,
+    "confirmedClientFailure": true,
+    "relayRows": 8
+  }
+}

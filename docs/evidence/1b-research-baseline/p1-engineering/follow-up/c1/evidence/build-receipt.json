@@ -1,0 +1,35 @@
+{
+  "androidTest": {
+    "name": "app-debug-androidTest.apk",
+    "bytes": 3493952,
+    "sha256": "26b4c9f0bccef1ca4a2deea99d0878e67986ce38d09432c7ec29dff8049d0bba",
+    "crc": "PASS",
+    "verifiedPublicSignerSha256": "31ad356dce8f92ae8bd936a3fd2edf77e8a1afc4ce1e2f179db4ffcacfc5c0eb",
+    "verifiedAtApi": 37,
+    "matchesStockCertificate": false,
+    "dexMethod": {
+      "class": "org.adaptivedpi.android.TunTransportInstrumentedTest",
+      "method": "accountsForOrdinaryTcpAcrossTwoSessions",
+      "proto": "()V",
+      "publicInstance": true
+    }
+  },
+  "jvm": {
+    "engine": {
+      "xmlFiles": 7,
+      "passed": 81,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    },
+    "vpn": {
+      "xmlFiles": 16,
+      "passed": 117,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0
+    }
+  },
+  "exit": 0,
+  "deviceStarted": false
+}

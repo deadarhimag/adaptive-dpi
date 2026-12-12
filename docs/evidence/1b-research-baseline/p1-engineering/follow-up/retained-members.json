@@ -1,0 +1,277 @@
+{
+  "retained": [
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "changes/qwen-avd.diff",
+      "sha256": "df0b2b1db258316a0802cd7883054809f23f8b735fadd6d732c9d1200044d5f8",
+      "size": 6411,
+      "path": "s1/changes/qwen-avd.diff"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "changes/restore_review.py",
+      "sha256": "4cdbee8c705a5af75a40eca4d7aaf97777fcff0f5fd7ac760b1bc43a48e306ca",
+      "size": 1836,
+      "path": "s1/changes/restore_review.py"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "changes/test_reader_contract.py",
+      "sha256": "f8e98bd246a89773e22bc33f987831f931debe267c428e4e9027f54f06bfe85f",
+      "size": 5240,
+      "path": "s1/changes/test_reader_contract.py"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/existing-controls.log",
+      "sha256": "808de601cfcf07b203e26226d3da277ff343c59d1608ae66b9d4ec58415b8529",
+      "size": 555,
+      "path": "s1/evidence/existing-controls.log"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/new-controls.log",
+      "sha256": "6cad3df0bc99d36c2c054806223157576bb013e4becdab4cff070086d8729c15",
+      "size": 1169,
+      "path": "s1/evidence/new-controls.log"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/patch-check.json",
+      "sha256": "7331b91594bdc5f26e28e65d73c73a4cc9da61c469777f8942d09ca64036bc94",
+      "size": 121,
+      "path": "s1/evidence/patch-check.json"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/reproduction.json",
+      "sha256": "6f1320c039e53a035c4ce28bdc8578a759e3259c69070d4ea7260de0b5e8f944",
+      "size": 237,
+      "path": "s1/evidence/reproduction.json"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/retained.json",
+      "sha256": "ab9f4b162cdba9c6c5f1dc11d2a4295b5097c1b71d697317852106b494be2698",
+      "size": 2353,
+      "path": "s1/evidence/retained.json"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/source.json",
+      "sha256": "b22925f1e5877dbed1f86c4388ee3519821020e863c853c01ceeafd1088a6945",
+      "size": 847,
+      "path": "s1/evidence/source.json"
+    },
+    {
+      "container": "adaptive-dpi-review-transport-s1-engineering-solution.zip",
+      "containerSha256": "c96e15c0a9c9c6f7d86ecbb378ef518b5d77fd85ba87263e93ea1548a21d4760",
+      "member": "evidence/stock-controls.log",
+      "sha256": "5978f9ff24d1a28496e4d4f1064cdfc263f40d2f57810464190427f89ef88c2f",
+      "size": 1464,
+      "path": "s1/evidence/stock-controls.log"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "arm64/README.md",
+      "sha256": "83a315c3f84bc9264252f0b087765dbe900d06a1fe0f8837d89f3e8e4c958be4",
+      "size": 3127,
+      "path": "cap32/arm64/README.md"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "arm64/verification.json",
+      "sha256": "f1fd94c7198b8d871f83c8e40a668aee1d55c410696787b00f4c21a5da046d8c",
+      "size": 1075,
+      "path": "cap32/arm64/verification.json"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "arm64/verify.py",
+      "sha256": "e6c8ff976ef04643a3064f473fd468dfcc954665b58b07cf9ca6f167151e38d1",
+      "size": 4466,
+      "path": "cap32/arm64/verify.py"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "fixture/check_fixture.py",
+      "sha256": "3801796858b1ee4457a36b5832ef00e906ae0a5dd5393961a13805d16b02c231",
+      "size": 3284,
+      "path": "cap32/fixture/check_fixture.py"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "fixture/checks.json",
+      "sha256": "26fffcd56c796234b0ff28716e94bbde9eab2220afc38fa15a4726f2caf194bf",
+      "size": 554,
+      "path": "cap32/fixture/checks.json"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "fixture/prepare_fixture_diff.py",
+      "sha256": "5c3109fe7efe79dbf2f3098491e8c91872495b8c335f70a4f90afbff32fde217",
+      "size": 3519,
+      "path": "cap32/fixture/prepare_fixture_diff.py"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "preflight.json",
+      "sha256": "d13dac0263009943dc1d1059ec8f3c258f8f452c3197781fb25f39db6904e69c",
+      "size": 2240,
+      "path": "cap32/preflight.json"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "preflight.py",
+      "sha256": "bb9234df7d31c399bc0902d0009513d0fe0e132fdb9cc41e5dc518b00e60307d",
+      "size": 3336,
+      "path": "cap32/preflight.py"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "prior-observations.md",
+      "sha256": "a45928c241375e724a16126c15c0b7d157f0bcb98d7a6a540c238cc6d603cb05",
+      "size": 1337,
+      "path": "cap32/prior-observations.md"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "source/candidate-B.patch",
+      "sha256": "9099ca5c85b2639ef95c484705cfd9c7df696a58a2efb9853467b2fe648146ba",
+      "size": 906,
+      "path": "cap32/source/candidate-B.patch"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "source/checks.json",
+      "sha256": "9094bd9ef74e88ff7fdc98118ce97122522dd106041aa41f3e00d8a92067b7d8",
+      "size": 2683,
+      "path": "cap32/source/checks.json"
+    },
+    {
+      "container": "adaptive-dpi-review-hev-cap32-engineering-solution.zip",
+      "containerSha256": "72c1a2c4cd426c76bfc61926723acd8cb6e478e70fde797d21c848e5585b2ffb",
+      "member": "source/verify_inputs.py",
+      "sha256": "670271ae9b9269395ae30771b40c4b8b561b2f8653513c36f46f6bc1e1dd8000",
+      "size": 6021,
+      "path": "cap32/source/verify_inputs.py"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "androidTest.diff",
+      "sha256": "a3f4b7894344c0b2fea75b062edea0fa0435944cd4299ae10dd2dce2b588d062",
+      "size": 15270,
+      "path": "c1/androidTest.diff"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "evidence/build-receipt.json",
+      "sha256": "d8bf9ec8c170bb092a1aa645db806612620aabbec74721c9369ca6cf22298c0a",
+      "size": 896,
+      "path": "c1/evidence/build-receipt.json"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "evidence/oracle-regressions.log",
+      "sha256": "8a2aeafff16502972da1c83b08d76009492a9c784b83672f50d7abe10dd76641",
+      "size": 1778,
+      "path": "c1/evidence/oracle-regressions.log"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "evidence/oracle-tests.log",
+      "sha256": "6a76f19c65cd0ccabac832e48ed90e9440ddfc39abfdd0fc19a400b596b41c76",
+      "size": 1778,
+      "path": "c1/evidence/oracle-tests.log"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "oracle/README.md",
+      "sha256": "ea7a605acd7b9c9b2e44fdcf0d0884971bbb1f59c69cef12ab53c0f738ce955b",
+      "size": 6607,
+      "path": "c1/oracle/README.md"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "oracle/classify.py",
+      "sha256": "b35beceb787b1b4a957be603803f9fb0d3ebd1319225dca66d4f47ddf4bf0926",
+      "size": 14840,
+      "path": "c1/oracle/classify.py"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "oracle/fixture.py",
+      "sha256": "ffa75457b5670e465e51ee01cbfcb0a2f3691756d2c08bd6eb0103369e5a7928",
+      "size": 3818,
+      "path": "c1/oracle/fixture.py"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "oracle/test_classify.py",
+      "sha256": "48e11da7664ec9c9329282d164a8fd2aadaf64e02b44c0d1bf940b4d76a0f948",
+      "size": 11051,
+      "path": "c1/oracle/test_classify.py"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "oracle/verify-extended-transport-results.py",
+      "sha256": "56651ced0be27515540f3f186c68d6017b6723e3394e3523577024081bf71814",
+      "size": 14664,
+      "path": "c1/oracle/verify-extended-transport-results.py"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "source-identity.json",
+      "sha256": "60d79f68a683a56d286064827c5f9e8a12374b6ad33d00d0a6f95b6042f221ef",
+      "size": 1001,
+      "path": "c1/source-identity.json"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "source/app/src/androidTest/kotlin/org/adaptivedpi/android/C1AccountingWitness.kt",
+      "sha256": "3f4a27cd3e747dde0a48935274c773b66fe3e87bd1a6f279916946a32d1f2ded",
+      "size": 6588,
+      "path": "c1/source/app/src/androidTest/kotlin/org/adaptivedpi/android/C1AccountingWitness.kt"
+    },
+    {
+      "container": "adaptive-dpi-review-C1-two-session-accounting.zip",
+      "containerSha256": "605bd985e991e5d8a45a3527a62f37a6f10c3ae0046c87e4b50a87447bd1bcc0",
+      "member": "source/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt",
+      "sha256": "e35b0d79eaa1e83784fb61a3d61d38aca21f31ad9fc3fb177ec9cd463654dc3f",
+      "size": 25796,
+      "path": "c1/source/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt"
+    }
+  ],
+  "excludedRequestedMembers": []
+}

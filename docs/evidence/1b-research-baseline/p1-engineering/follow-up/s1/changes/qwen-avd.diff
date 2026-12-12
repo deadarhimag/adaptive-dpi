@@ -1,0 +1,110 @@
+--- a/scripts/test-lab/qwen-avd.py
++++ b/scripts/test-lab/qwen-avd.py
+@@ -227,7 +227,7 @@
+               **{f"load-{i + 1}": range(8 + i * 12, 20 + i * 12) for i in range(10)}}
+ 
+ 
+-def correlate_tcp_attempts(android, fixture_text):
++def correlate_tcp_attempts(android, fixture_text, *, verified_reader=False):
+     """Join on the synthetic destination ordinal, with no comparison of clocks."""
+     app, host = {}, {}
+     stopping = {}
+@@ -275,8 +275,10 @@
+         normal_prefix = shape[:-1] == TCP_PHASES[:len(shape) - 1]
+         failed = (1 < len(shape) <= 4 and shape[-1][0] == TCP_PHASES[len(shape) - 1][0]
+                   and shape[-1][1].endswith("Exception"))
++        success_shape = TCP_PHASES[:-1] + [("read", "verified" if verified_reader else "ok")]
++        mismatch = verified_reader and shape == TCP_PHASES[:-1] + [("read", "PayloadMismatch")]
+         client_bound = len({row[0] for row in phases}) == 1 and normal_prefix and (
+-            (shape == TCP_PHASES and phases[-1][3] == 5) or (failed and phases[-1][3] < 5)
++            ((shape == success_shape or mismatch) and phases[-1][3] == 5) or (failed and phases[-1][3] < 5)
+         ) and all(row[3] == 0 for row in phases if row[1] != "read")
+         events_by_name = [event["event"] for event in events]
+         host_bound = len({event["connection"] for event in events}) == 1 and events_by_name in (
+@@ -306,7 +308,7 @@
+             relationship = "fixture-incomplete" if events else "fixture-unobserved"
+         elif not any(phase == "write" for phase, _ in shape) and events[-1]["received"] > 0:
+             relationship = "contradictory-stages"
+-        elif phases[-1][3] > events[-1]["sent"] or (shape == TCP_PHASES and events[-1]["received"] != 5):
++        elif phases[-1][3] > events[-1]["sent"] or ((shape == success_shape or mismatch) and events[-1]["received"] != 5):
+             relationship = "contradictory-byte-counts"
+         else:
+             relationship = "matched"
+@@ -318,6 +320,11 @@
+             "fixture": [{key: event[key] for key in ("connection", "event", "monotonicNs", "received",
+                          "payloadReceived", "sent", "error", "errno")} for event in events],
+         }
++        if verified_reader:
++            terminal = phases[-1][2] if client_bound else None
++            attempts[str(attempt)]["clientPayload"] = (
++                "verified" if terminal == "verified" else "mismatch" if terminal == "PayloadMismatch" else "unconfirmed"
++            )
+     planned = [str(i) for label in TCP_GROUPS if label in stopping.values() for i in TCP_GROUPS[label]]
+     return {"scope": "synthetic TCP destination ordinal and stopped generation", "attempts": attempts,
+             "coverage": {"stoppedGenerations": list(stopping.values()), "scheduled": len(planned),
+@@ -325,7 +332,8 @@
+ 
+ 
+ def observed_failure(attempts):
+-    return any(row["clientConfirmed"] and row["terminalBeforeStop"] and row["client"][-1][2].endswith("Exception")
++    return any(row["clientConfirmed"] and row["terminalBeforeStop"] and (row["client"][-1][2].endswith("Exception")
++                or row.get("clientPayload") == "mismatch")
+                and row["relationship"] in {"matched", "fixture-unobserved"} for row in attempts.values())
+ 
+ 
+@@ -334,7 +342,7 @@
+         return False
+     if verdict == "passed":
+         return len(attempts) == 128 and all(
+-            row["terminalBeforeStop"] and row["client"][-1][1:4] == ("read", "ok", 5)
++            row["terminalBeforeStop"] and row["client"][-1][1:4] == ("read", "verified" if "clientPayload" in row else "ok", 5)
+             for row in attempts.values()
+         )
+     if verdict == "failed":
+@@ -389,7 +397,7 @@
+         if ((first is not None and not 0 < first <= 5) or not 0 <= sent <= 5 or not terminal[3] <= read <= 5
+                 or (stage == "CONNECT" and (first is not None or sent or read or category == "null"))
+                 or ((stage in {"FIRST_CHUNK", "EXCHANGED"}) != (read > 0))
+-                or (terminal[1:4] == ("read", "ok", 5) and (sent, read) != (5, 5))):
++                or (terminal[1:4] in (("read", "ok", 5), ("read", "verified", 5), ("read", "PayloadMismatch", 5)) and (sent, read) != (5, 5))):
+             row["relationship"] = "contradictory-byte-counts"
+         elif first is None and sent > 0:
+             row["relationship"] = "first-read-unobserved"
+@@ -408,7 +416,17 @@
+             "attempts": result, "withoutMatchedEvidence": missing}
+ 
+ 
+-def collect_tcp_trace(output, verdict):
++VERIFIED_READER_PATH = "app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt"
++VERIFIED_READER_SHA256 = "604d1f09693571705a49edb100bc38a295ab96a3264ff313a71b2a6afaca5f0c"
++
++
++def collect_current_tcp_trace(output, verdict, root, apk_built):
++    if not apk_built or hashlib.sha256((root / VERIFIED_READER_PATH).read_bytes()).hexdigest() != VERIFIED_READER_SHA256:
++        return {"status": "incomplete", "problem": "reader-identity-unconfirmed"}
++    return collect_tcp_trace(output, verdict, verified_reader=True)
++
++
++def collect_tcp_trace(output, verdict, *, verified_reader=False):
+     android = output / f"{TCP_TRACE_METHOD}-android.log"
+     if not android.is_file():
+         return {"status": "incomplete", "problem": "window-unconfirmed"}
+@@ -418,7 +436,7 @@
+         if len(raw) > LOGCAT_BYTES:
+             return {"status": "incomplete", "problem": "fixture-output-limit"}
+         log = android.read_text(encoding="utf-8")
+-        observed = correlate_tcp_attempts(log, raw.decode())
++        observed = correlate_tcp_attempts(log, raw.decode(), verified_reader=verified_reader)
+         attempts = observed["attempts"]
+         relay = relay_boundaries(log, attempts)
+         observed["relay"] = relay
+@@ -702,7 +720,8 @@
+     finally:
+         if args.execute_avd and ((output / "fixture.log").is_file() or report["status"] in {"passed", "failed"}):
+             try:
+-                trace = collect_tcp_trace(output, report["cases"][TCP_TRACE_METHOD]["status"])
++                # The Kotlin reader in this source emits verified/PayloadMismatch after comparing the reply.
++                trace = collect_current_tcp_trace(output, report["cases"][TCP_TRACE_METHOD]["status"], ROOT, bool(report.get("apk")))
+                 save(output / "tcp-trace.json", trace)
+                 report["tcpTrace"] = trace["status"]
+             except OSError:

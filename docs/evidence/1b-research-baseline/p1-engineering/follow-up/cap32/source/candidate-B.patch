@@ -1,0 +1,15 @@
+--- a/scripts/prepare-hev.py
++++ b/scripts/prepare-hev.py
+@@ -125,6 +125,12 @@
+         "    s = hev_tunnel_write (tun_fd, p);\n    if (s <= 0) {\n"
+         "        adaptive_transport_fault (ADAPTIVE_TUN_WRITE, (int)s, s < 0 ? errno : 0);",
+     )
++    # Кандидат B: граница включительна, неположительное значение отключает лимит.
++    text = replace_at(text,
++                      "    if (!max_session_count)\n        return;\n\n"
++                      "    while (session_count >= max_session_count)",
++                      "    if (max_session_count <= 0)\n        return;\n\n"
++                      "    while (session_count > max_session_count)")
+     generated_file("hev-socks5-tunnel-atomic.c", text, check=args.check)
+ 
+     # -1 — errno от read/readv. -2 возвращает yielder при остановке цикла.

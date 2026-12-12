@@ -1,0 +1,284 @@
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/C1AccountingWitness.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/C1AccountingWitness.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..31f6df805ae650695745b378effa2864ba3312c2
+--- /dev/null
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/C1AccountingWitness.kt
+@@ -0,0 +1,138 @@
++package org.adaptivedpi.android
++
++import android.app.Instrumentation
++import android.net.ConnectivityManager
++import android.os.Process
++import org.adaptivedpi.android.vpn.TransportSnapshot
++import org.adaptivedpi.android.vpn.TransportTestHooks
++import org.adaptivedpi.android.vpn.VpnController
++import org.adaptivedpi.android.vpn.VpnState
++import java.net.Inet4Address
++import java.net.Socket
++import java.util.UUID
++import java.util.concurrent.ConcurrentLinkedQueue
++import java.util.concurrent.atomic.AtomicInteger
++
++/** Наблюдает только штатное тестовое соединение. В квитанцию попадают HMAC концов. */
++internal class C1AccountingWitness(
++    private val instrumentation: Instrumentation,
++    private val connectivity: ConnectivityManager,
++    address: Inet4Address,
++    private val key: ByteArray,
++) : AutoCloseable {
++    private val events = AccountingEvents(instrumentation)
++    private val network = AccountingSocketNetwork(connectivity, events, address)
++    private var first: UUID? = null
++    private var generation: UUID? = null
++    private var owner: AccountingOwner? = null
++    private val prepared = ConcurrentLinkedQueue<Socket>()
++    private val prepares = AtomicInteger()
++    private var capture: TransportTestHooks.TcpBoundaryCapture? = null
++    private var tcpOnly = true
++    private var session = 0
++
++    fun start() {
++        check(Process.myUid() == instrumentation.targetContext.applicationInfo.uid)
++        network.register()
++    }
++
++    fun baseline(number: Int) {
++        session = number
++        generation = checkNotNull(VpnController.currentSessionId)
++        if (number == 1) first = generation
++        tcpOnly = true
++        instrumentation.runOnMainSync { owner = runCatching { AccountingOwner.capture() }.getOrNull() }
++        if (number == 2) {
++            check(first != null && first != generation && capture != null)
++            secondGeneration = generation
++        }
++        sample("baseline")
++    }
++
++    fun beforeSecondStart() {
++        check(first != null && TransportTestHooks.afterTcpPrepare == null)
++        capture = TransportTestHooks.beginTcpBoundaryCapture()
++        TransportTestHooks.afterTcpPrepare = { socket -> if (prepares.incrementAndGet() <= 2) prepared.add(socket) }
++    }
++
++    fun networkAt(stage: String) {
++        network.observe(1, stage, AccountingSocketMode.ORDINARY) {
++            VpnController.currentSessionId == generation && VpnController.state.value == VpnState.EngineRunning
++        }
++    }
++
++    fun echo(socket: Socket) {
++        val candidates = prepared.filter { it.inetAddress == socket.inetAddress && it.port == socket.port }
++        events.emit("echo", "session" to session, "matched" to true, "client" to endpointFingerprint(socket, key),
++            "relay" to candidates.singleOrNull()?.let { endpointFingerprint(it, key) }, "candidateCount" to candidates.size)
++    }
++
++    private fun rows() = capture?.let { accountingRelayRows(it.observations()) }
++
++    fun sample(phase: String, atDeadline: Boolean = false, matched: TransportSnapshot? = null) {
++        if (generation == null) return
++        val io = rows()?.singleOrNull { it.attempt == 1 && it.generation == generation && it.phase == "outcome" }?.ioCompleted
++        instrumentation.runOnMainSync {
++            val binding = owner
++            val published = VpnController.transport.value
++            val active = binding?.let { runCatching { it.stillActive() }.getOrNull() }
++            val raw = runCatching { binding?.stats() }.getOrNull()
++            val relayRaw = if (binding?.relayMatches == false) runCatching { binding.relayStats() }.getOrNull() else null
++            val physicalPresent = binding?.let { connectivity.getNetworkCapabilities(it.network)?.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) }
++            val final = if (phase == "after_stop") runCatching { binding?.finalStats() }.getOrNull() else null
++            val drain = phase == "after_stop" && VpnController.state.value == VpnState.Idle &&
++                published?.finalized == true && published.connections == 0 && raw?.optInt("pending", -1) == 0 &&
++                raw.optInt("activeTcp", -1) == 0 && raw.optInt("activeUdp", -1) == 0 && final != null
++            events.emit("sample", "session" to session, "phase" to phase, "tcpOnly" to tcpOnly,
++                "sameGeneration" to (binding?.generation == generation && published?.sessionId == generation),
++                "distinctFromFirst" to (first != null && first != generation), "ownerActive" to active,
++                "publisherGuarded" to (binding != null && binding.generation == generation &&
++                    published?.sessionId == generation && VpnController.transport.value === published &&
++                    (active == true || drain)), "sameRelayOwner" to binding?.relayMatches, "afterIo" to (io == true), "atDeadline" to atDeadline,
++                "liveMatchedInTime" to (matched != null && published === matched), "drainVerified" to drain, "raw" to raw,
++                "relayRaw" to relayRaw, "physicalNetworkStillPresent" to physicalPresent,
++                "finalRaw" to final, "published" to accountingSnapshot(published, generation))
++        }
++    }
++
++    fun otherTraffic() {
++        endCapture()
++        tcpOnly = false
++    }
++
++    fun closed() {
++        try {
++            sample("after_stop")
++        } finally {
++            generation = null
++            owner = null
++        }
++    }
++
++    private fun endCapture() {
++        capture?.let { window ->
++            TransportTestHooks.afterTcpPrepare = null
++            TransportTestHooks.endTcpBoundaryCapture(window)
++            capture = null
++            val records = accountingRelayRows(window.observations())
++            val outcome = records?.singleOrNull { it.phase == "outcome" && it.attempt == 1 }
++            events.emit("relay_capture", "session" to 2, "complete" to (records != null),
++                "prepares" to prepares.get(), "foreignRows" to records?.count { it.attempt != 1 },
++                "sameGeneration" to records?.all { it.generation == secondGeneration },
++                "firstReads" to records?.count { it.phase == "first-read" }, "outcomes" to records?.count { it.phase == "outcome" },
++                "sent" to outcome?.sent, "received" to outcome?.received, "ioCompleted" to outcome?.ioCompleted)
++        }
++    }
++
++    override fun close() {
++        try {
++            endCapture()
++        } finally {
++            prepared.clear()
++            key.fill(0)
++            network.close()
++        }
++    }
++
++    private var secondGeneration: UUID? = null
++}
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt
+index c12111d05de6e638b5b007b833b67fd45bc788c8..883d44ac72e9014a1cd02bd20256e88e33c8cbca 100644
+--- a/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt
+@@ -88,7 +88,12 @@ class TunTransportInstrumentedTest {
+     }
+ 
+     @Test
+-    fun tcpUdpAndDnsTraverseTunAcrossTwoSessions() {
++    fun tcpUdpAndDnsTraverseTunAcrossTwoSessions() = runTwoSessions(false)
++
++    @Test
++    fun accountsForOrdinaryTcpAcrossTwoSessions() = runTwoSessions(true)
++
++    private fun runTwoSessions(withAccounting: Boolean) {
+         val instrumentation = InstrumentationRegistry.getInstrumentation()
+         val arguments = InstrumentationRegistry.getArguments()
+         val targetArg = arguments.getString("transportTarget")
+@@ -99,6 +104,18 @@ class TunTransportInstrumentedTest {
+         val target = checkNotNull(targetArg)
+         val ip = checkNotNull(ExperimentalTarget.parse(target))
+         val connectivity = checkNotNull(instrumentation.targetContext.getSystemService(ConnectivityManager::class.java))
++        val accounting = if (withAccounting) C1AccountingWitness(instrumentation, connectivity, ip,
++            accountingHex(arguments.getString("accountingKey"), 32)) else null
++        accounting.use {
++            it?.start()
++            runTwoSessions(instrumentation, arguments, target, ip, connectivity, it)
++        }
++    }
++
++    private fun runTwoSessions(
++        instrumentation: android.app.Instrumentation, arguments: Bundle, target: String, ip: Inet4Address,
++        connectivity: ConnectivityManager, accounting: C1AccountingWitness?,
++    ) {
+         ActivityScenario.launch(TransportTestActivity::class.java).use { scenario ->
+             prepareVpn(scenario, arguments.getString("waitForVpnConsent") == "true")
+             reportPhase("Проверка маршрута и доступности стенда до VPN")
+@@ -115,6 +132,7 @@ class TunTransportInstrumentedTest {
+                 var tcpBaseline: TransportSnapshot? = null
+                 val witness: (String) -> Unit = { reportPhase("session=${index + 1} $it") }
+                 try {
++                    if (index == 1) accounting?.beforeSecondStart()
+                     scenario.onActivity { activity ->
+                         requireIdle()
+                         reportPhase("$session: запрашиваю запуск транспорта")
+@@ -148,12 +166,13 @@ class TunTransportInstrumentedTest {
+                         reportProgress("session${index + 1}=$protocol:$sent/$received")
+                         before = after
+                     }
++                    accounting?.baseline(index + 1)
+                     var tcpPhase = "connect"
+                     var tcpRead = 0
+                     val tcpBytes = observePhysicalTcpStage(PhysicalTcpStage.PAYLOAD, witness, {
+                         "phase=$tcpPhase received=$tcpRead expected=${TCP_ECHO.size} echoMatched=${tcpPhase == "close-after-echo"}"
+                     }) {
+-                        exchangeTcpEcho(ip, onProgress = { phase, size ->
++                        exchangeTcpEcho(ip, accounting = accounting?.takeIf { index == 1 }, onProgress = { phase, size ->
+                             tcpPhase = phase
+                             tcpRead = size
+                         })
+@@ -163,9 +182,16 @@ class TunTransportInstrumentedTest {
+                         val observed = matchedSnapshot ?: VpnController.transport.value
+                         "expectedSent=$tcpBytes expectedReceived=$tcpBytes ${physicalTcpSnapshot(tcpBaseline, observed)}"
+                     }) {
+-                        verifyTunAdvanced(before, tcpBytes, tcpBytes).also { matchedSnapshot = it }
++                        try {
++                            verifyTunAdvanced(before, tcpBytes, tcpBytes).also { matchedSnapshot = it }
++                        } catch (timeout: kotlinx.coroutines.TimeoutCancellationException) {
++                            accounting?.sample("after_tcp", atDeadline = true)
++                            throw timeout
++                        }
+                     }
++                    accounting?.sample("after_tcp", matched = tcpSnapshot)
+                     recordProgress("TCP", tcpBytes, tcpBytes, tcpSnapshot)
++                    accounting?.otherTraffic()
+                     exchangeUdpAndDns(ip) { protocol, sent, received ->
+                         recordProgress(protocol, sent, received, verifyTunAdvanced(before, sent, received))
+                     }
+@@ -196,10 +222,12 @@ class TunTransportInstrumentedTest {
+                         var stopFailure: Throwable? = null
+                         try {
+                             reportPhase("$session: запрашиваю остановку")
++                            val sampleFailure = runCatching { accounting?.sample("before_stop") }.exceptionOrNull()
+                             instrumentation.runOnMainSync { VpnController.stop() }
+                             val stopped = awaitTransition("$session: остановка", VpnState.Stopping)
+                             awaitRouteRemoval(connectivity, ip)
+                             routeRemoved = true
++                            accounting?.closed()
+                             if (failure == null) {
+                                 assertEquals("$session: не завершён штатно. ${vpnDetails()}", VpnState.Idle, stopped)
+                                 val final = snapshot()
+@@ -210,6 +238,7 @@ class TunTransportInstrumentedTest {
+                                 reportPhase("$session: маршрут снят, активных соединений 0")
+                                 reportProgress("session${index + 1}=closed")
+                             }
++                            if (sampleFailure != null) throw sampleFailure
+                         } catch (cleanup: Throwable) {
+                             stopFailure = cleanup
+                             Log.w(TAG, "$session: ошибка остановки ${cleanup.javaClass.simpleName}. ${vpnDetails()}")
+@@ -295,18 +324,22 @@ class TunTransportInstrumentedTest {
+     }
+ 
+     internal fun exchangeAll(ip: InetAddress, trace: TcpTrace? = null, verified: (String, Int, Int) -> Unit) {
+-        val tcp = exchangeTcpEcho(ip, trace)
++        val tcp = exchangeTcpEcho(ip, trace = trace)
+         verified("TCP", tcp, tcp)
+         exchangeUdpAndDns(ip, verified)
+     }
+ 
+     private fun exchangeTcpEcho(
+         ip: InetAddress,
++        accounting: C1AccountingWitness? = null,
+         trace: TcpTrace? = null,
+         onProgress: ((String, Int) -> Unit)? = null,
+     ): Int {
++        accounting?.networkAt("before_create")
+         Socket(Proxy.NO_PROXY).use { client ->
+-            assertPhysicalTcpEcho(TCP_ECHO, exchangeTcp(client, ip, TCP_ECHO, trace, onProgress))
++            accounting?.networkAt("before_connect")
++            assertPhysicalTcpEcho(TCP_ECHO, exchangeTcp(client, ip, TCP_ECHO, trace, onProgress, accounting != null))
++            accounting?.echo(client)
+             onProgress?.invoke("close-after-echo", TCP_ECHO.size)
+         }
+         return TCP_ECHO.size
+@@ -336,13 +369,14 @@ class TunTransportInstrumentedTest {
+         payload: ByteArray,
+         trace: TcpTrace? = null,
+         onProgress: ((String, Int) -> Unit)? = null,
++        accountingPort: Boolean = false,
+     ): ByteArray {
+         client.soTimeout = TIMEOUT
+         var phase = "connect"
+         var received = 0
+         try {
+             trace?.record(phase, "start", received)
+-            client.connect(InetSocketAddress(ip, trace?.port ?: 39_052), TIMEOUT)
++            client.connect(InetSocketAddress(ip, trace?.port ?: if (accountingPort) 39_061 else 39_052), TIMEOUT)
+             trace?.record(phase, "ok", received)
+             phase = "write"
+             onProgress?.invoke(phase, received)

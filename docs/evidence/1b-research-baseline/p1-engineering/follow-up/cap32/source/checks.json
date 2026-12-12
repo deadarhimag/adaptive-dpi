@@ -1,0 +1,62 @@
+{
+  "revision": "4d94803bf984d585780a46907b1e481f697613ba",
+  "historical_tree": "4475683ab436f1c7cfea4ba7ecbd08cb4e1907a9",
+  "generator_A_sha256": "b481ebb715fdddebaabad1da25c311bba3aad50eec4c030d7bdd1eed096d6ac1",
+  "patch_sha256": "9099ca5c85b2639ef95c484705cfd9c7df696a58a2efb9853467b2fe648146ba",
+  "checks": [
+    {
+      "name": "A_prepare",
+      "exit": 0,
+      "output": "HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514."
+    },
+    {
+      "name": "A_verified",
+      "exit": 0,
+      "output": "HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514."
+    },
+    {
+      "name": "B_rejects_stale_A",
+      "exit": 1,
+      "output": "Подготовленный производный файл HEV отсутствует или изменён."
+    },
+    {
+      "name": "B_prepare",
+      "exit": 0,
+      "output": "HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514."
+    },
+    {
+      "name": "B_verified",
+      "exit": 0,
+      "output": "HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514."
+    },
+    {
+      "name": "B_rejects_old_loop",
+      "exit": 1,
+      "output": "Подготовленный производный файл HEV отсутствует или изменён."
+    },
+    {
+      "name": "B_rejects_old_guard",
+      "exit": 1,
+      "output": "Подготовленный производный файл HEV отсутствует или изменён."
+    },
+    {
+      "name": "A_rejects_B",
+      "exit": 1,
+      "output": "Подготовленный производный файл HEV отсутствует или изменён."
+    },
+    {
+      "name": "A_restored",
+      "exit": 0,
+      "output": "HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514."
+    },
+    {
+      "name": "A_restored_check",
+      "exit": 0,
+      "output": "HEV и четыре компонента проверены, ревизия fc3f90040b8d4b537341c96538669a9b2e35d514."
+    }
+  ],
+  "native_A_sha256": "ab59374e3534301c8057a72a1b7ce8d3b06879d04dcb0a49830d250c27c4e670",
+  "native_B_sha256": "3b9389261a1b28efd214bddad3d033379cf0dfb442c4763489723fdd15d35ce0",
+  "sibling_sha256": "136a3c3ed2a7c589137a0352551115f6ec3b15cef65a0771ec7ab0ce48283d04",
+  "generator_B_sha256": "f8e5689926967ad897d469e8f2dc5519c7508c468dda2331d70972dfe7d8938e"
+}
