@@ -133,6 +133,36 @@ class BuildAndDiagnosticsUiTest {
                 compose.onNodeWithText(count).assertExists()
             }
 
+            val allLevels = string(R.string.vpn_journal_filter_all)
+            val warningLevel = string(R.string.vpn_journal_filter_warning)
+            val errorLevel = string(R.string.vpn_journal_filter_error)
+            val noMatch = string(R.string.vpn_journal_filter_empty)
+            val visibleCount = compose.activity.getString(R.string.vpn_journal_filter_count, 1, 4)
+            val warningEvent = VpnEventType.SystemRevoked.description
+            val errorEvent = VpnEventType.StartError.description
+            compose.onNodeWithText(warningLevel).performScrollTo().performClick()
+            compose.onNode(hasText(warningLevel) and isSelected()).assertExists()
+            compose.onNodeWithText(visibleCount).assertExists()
+            compose.onNodeWithText(four).assertExists()
+            compose.onNodeWithText(errorEvent).assertDoesNotExist()
+            compose.onNodeWithText(warningEvent).performScrollTo().performClick()
+            compose.onNodeWithText(string(R.string.diagnostic_technical)).assertIsDisplayed()
+            compose.onNodeWithText(string(R.string.diagnostic_close)).performClick()
+            compose.onNodeWithText(errorLevel).performScrollTo().performClick()
+            compose.onNodeWithText(errorEvent).assertExists()
+            compose.onNodeWithText(warningEvent).assertDoesNotExist()
+
+            compose.runOnIdle {
+                history.value = empty.copy(entries = entries.dropLast(1), droppedCritical = 1)
+            }
+            compose.onNodeWithText(noMatch).assertExists()
+            compose.onNodeWithText(partial).assertExists()
+            compose.onNodeWithText(errorEvent).assertDoesNotExist()
+            compose.onNodeWithText(allLevels).performScrollTo().performClick()
+            compose.onNode(hasText(allLevels) and isSelected()).assertExists()
+            compose.onNodeWithText(warningEvent).assertExists()
+            compose.onNodeWithText(noMatch).assertDoesNotExist()
+
             for (snapshot in incomplete) {
                 compose.runOnIdle { history.value = snapshot.copy(entries = entries) }
                 compose.onNodeWithText(partial).assertExists()
@@ -141,6 +171,8 @@ class BuildAndDiagnosticsUiTest {
 
                 compose.runOnIdle { history.value = snapshot }
                 compose.onNodeWithText(unknown).assertExists()
+                compose.onNodeWithText(allLevels).assertDoesNotExist()
+                compose.onNodeWithText(noMatch).assertDoesNotExist()
                 compose.onNodeWithText(zero).assertDoesNotExist()
                 compose.onNodeWithText(four).assertDoesNotExist()
                 compose.onNodeWithText(string(R.string.vpn_journal_empty)).assertDoesNotExist()

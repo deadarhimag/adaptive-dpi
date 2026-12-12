@@ -104,6 +104,12 @@
     <string name="vpn_journal_summary_info">Информационные записи: %1$d</string>
     <string name="vpn_journal_summary_warning">Предупреждения: %1$d</string>
     <string name="vpn_journal_summary_error">Ошибки: %1$d</string>
+    <string name="vpn_journal_filter_all">Все</string>
+    <string name="vpn_journal_filter_info">Информация</string>
+    <string name="vpn_journal_filter_warning">Предупреждения</string>
+    <string name="vpn_journal_filter_error">Ошибки</string>
+    <string name="vpn_journal_filter_count">Показано %1$d из %2$d доступных записей</string>
+    <string name="vpn_journal_filter_empty">Среди доступных записей нет событий выбранного уровня</string>
     <string name="vpn_journal_empty">В журнале пока нет событий VPN</string>
     <string name="vpn_journal_loading">Загрузка журнала событий</string>
     <string name="vpn_journal_unreadable">Повреждённых записей на диске: %1$d. История неполная.</string>
