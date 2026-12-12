@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -85,15 +86,17 @@ internal fun VpnEventJournal(history: VpnEventHistoryState, onClear: () -> Unit)
                 }
                 Text(status)
             }
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                items(visibleEntries, key = { it.id.toString() }) { event ->
-                    OutlinedButton(onClick = { selectedId = event.id.toString() }, modifier = Modifier.fillMaxWidth()) {
-                        Column(modifier = Modifier.fillMaxWidth()) {
-                            Text(event.type.description)
-                            Text(event.heading(), style = MaterialTheme.typography.bodySmall)
+            key(selectedLevel) {
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    items(visibleEntries, key = { it.id.toString() }) { event ->
+                        OutlinedButton(onClick = { selectedId = event.id.toString() }, modifier = Modifier.fillMaxWidth()) {
+                            Column(modifier = Modifier.fillMaxWidth()) {
+                                Text(event.type.description)
+                                Text(event.heading(), style = MaterialTheme.typography.bodySmall)
+                            }
                         }
                     }
                 }

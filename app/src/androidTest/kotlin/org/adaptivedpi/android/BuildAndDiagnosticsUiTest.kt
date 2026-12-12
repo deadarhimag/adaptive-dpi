@@ -149,8 +149,21 @@ class BuildAndDiagnosticsUiTest {
             compose.onNodeWithText(string(R.string.diagnostic_technical)).assertIsDisplayed()
             compose.onNodeWithText(string(R.string.diagnostic_close)).performClick()
             compose.onNodeWithText(errorLevel).performScrollTo().performClick()
+            compose.onNode(hasText(errorLevel) and isSelected()).assertExists()
+            compose.onNodeWithText(visibleCount).assertExists()
             compose.onNodeWithText(errorEvent).assertExists()
             compose.onNodeWithText(warningEvent).assertDoesNotExist()
+
+            val infoLevel = string(R.string.vpn_journal_filter_info)
+            val infoCount = compose.activity.getString(R.string.vpn_journal_filter_count, 2, 4)
+            compose.onNodeWithText(infoLevel).performScrollTo().performClick()
+            compose.onNode(hasText(infoLevel) and isSelected()).assertExists()
+            compose.onNodeWithText(infoCount).assertExists()
+            compose.onNodeWithText(VpnEventType.PermissionGranted.description).assertExists()
+            compose.onNodeWithText(VpnEventType.Stopped.description).assertExists()
+            compose.onNodeWithText(warningEvent).assertDoesNotExist()
+            compose.onNodeWithText(errorEvent).assertDoesNotExist()
+            compose.onNodeWithText(errorLevel).performScrollTo().performClick()
 
             compose.runOnIdle {
                 history.value = empty.copy(entries = entries.dropLast(1), droppedCritical = 1)
