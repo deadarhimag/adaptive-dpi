@@ -7,6 +7,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -47,6 +48,68 @@ class CombinedDiagnosticReportTest {
         assertTrue(report.contains("Модель устройства: неизвестна"))
         assertTrue(report.contains("Хранилище журнала недоступно"))
         assertTrue(report.contains("Журнал ошибок\nЗаписей нет."))
+    }
+
+    @Test
+    fun incompleteHistoryCannotBeExportedAsConfirmedEmpty() {
+        val known = VpnEventHistoryState(loaded = true)
+        val incomplete = listOf(VpnEventHistoryState(), known.copy(storageError = true),
+            known.copy(unreadableRecords = 1), known.copy(droppedInformational = 1), known.copy(droppedCritical = 1))
+
+        fun vpnSection(state: VpnEventHistoryState) = combinedDiagnosticReport(
+            null, null, 36, null, VpnState.Idle, state, emptyList(),
+        ).substringAfter("Журнал событий VPN").substringBefore("Журнал ошибок")
+
+        assertTrue(vpnSection(known).contains("Записей нет."))
+        for (state in incomplete) {
+            assertFalse(vpnSection(state).contains("Записей нет."))
+            assertTrue(vpnSection(state).contains("Число записей неизвестно."))
+        }
+
+        val report = combinedDiagnosticReport(null, null, 36, null, VpnState.Idle, known, emptyList(),
+            transportJournal = TransportJournalView(storageError = true), unreadableErrors = 1, errorHistoryStorageError = true)
+        assertTrue(report.contains("Хранилище журнала транспорта недоступно"))
+        val errorSection = report.substringAfter("Журнал ошибок")
+        assertTrue(errorSection.contains("Число записей неизвестно."))
+        assertTrue(errorSection.contains("Нечитаемые записи"))
+        assertFalse(errorSection.contains("Записей нет."))
+    }
+
+    @Test
+    fun errorJournalReportsReadAndWriteFailuresAndRecovers() {
+        val file = File(folder.root, "journal")
+        assertTrue(file.mkdir())
+        val journal = DiagnosticJournal(folder.root)
+        val center = DiagnosticCenter(journal, "0.1.0", 36, "16") { false }
+        assertTrue(center.historyStorageError)
+        assertTrue(file.delete())
+        val vpn = VpnSnapshot(VpnState.Idle)
+        val first = center.record(DiagnosticCode.ConsentFailed, vpn)
+        assertFalse(center.historyStorageError)
+        val previous = file.readBytes()
+        val obstacle = File(folder.root, "journal.tmp")
+        assertTrue(obstacle.mkdir())
+        val marker = File(obstacle, "marker").apply { writeText("test") }
+        val second = center.record(DiagnosticCode.ConsentFailed, vpn)
+        assertTrue(center.historyStorageError)
+        assertTrue(previous.contentEquals(file.readBytes()))
+        assertTrue(center.events.value.any { it.id == second.id })
+
+        assertTrue(marker.delete())
+        assertTrue(obstacle.delete())
+        val third = center.record(DiagnosticCode.ConsentFailed, vpn)
+        assertFalse(center.historyStorageError)
+        assertTrue(DiagnosticJournal(folder.root).read().map { it.id }.containsAll(listOf(first.id, second.id, third.id)))
+    }
+
+    @Test
+    fun unreadableRecoverySlotKeepsErrorHistoryIncompleteAfterSuccessfulAppend() {
+        assertTrue(File(folder.root, "active-vpn").mkdir())
+        val center = DiagnosticCenter(DiagnosticJournal(folder.root), "0.1.0", 36, "16") { false }
+        assertTrue(center.historyStorageError)
+        center.record(DiagnosticCode.ConsentFailed, VpnSnapshot(VpnState.Idle))
+        assertTrue(center.historyStorageError)
+        assertTrue(DiagnosticJournal(folder.root).read().isNotEmpty())
     }
 
     @Test

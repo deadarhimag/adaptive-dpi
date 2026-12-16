@@ -25,11 +25,11 @@ import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 
 @Composable
-internal fun DiagnosticHistory(events: List<DiagnosticEvent>, open: (DiagnosticEvent) -> Unit) {
+internal fun DiagnosticHistory(events: List<DiagnosticEvent>, incomplete: Boolean, open: (DiagnosticEvent) -> Unit) {
     AdaptivePanel {
         Text(stringResource(R.string.diagnostic_history), style = MaterialTheme.typography.titleMedium)
-        if (events.isEmpty()) {
-            Text(stringResource(R.string.diagnostic_empty), style = MaterialTheme.typography.bodyMedium)
+        if (incomplete || events.isEmpty()) {
+            Text(stringResource(if (incomplete) R.string.diagnostic_history_incomplete else R.string.diagnostic_empty), style = MaterialTheme.typography.bodyMedium)
         }
         for (event in events) {
             OutlinedButton(onClick = { open(event) }, modifier = Modifier.fillMaxWidth()) {

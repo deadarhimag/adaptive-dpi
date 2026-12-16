@@ -164,6 +164,9 @@
       "org.adaptivedpi.android.vpn.diagnostics.CombinedDiagnosticReportTest": [
         "aCrashDoesNotInheritTheMarkerOfAnUnrelatedSession",
         "buildIdentityDistinguishesApksWithTheSameVersionName",
+        "errorJournalReportsReadAndWriteFailuresAndRecovers",
+        "incompleteHistoryCannotBeExportedAsConfirmedEmpty",
+        "unreadableRecoverySlotKeepsErrorHistoryIncompleteAfterSuccessfulAppend",
         "errorRecoveryProvidesTheOldSessionOnce",
         "explainsMissingEntriesAndHistoryReadFailure",
         "includesAggregatesAndDistinguishesEngineReadinessFromBidirectionalTraffic",
@@ -234,6 +237,7 @@
         "unavailableStorageDropsDetailButKeepsCancellationAndTimeoutSeparate"
       ],
       "org.adaptivedpi.android.vpn.diagnostics.TransportLogStoreTest": [
+        "failedRotationPreservesTheConfirmedSlotAndRecoversAfterRetry",
         "malformedOversizedAndIncompleteLinesAreIgnoredAndNewEventsSurvive",
         "rotationRetainsNewestRecordsWithinFiveMebibytesAndRamBudget"
       ],

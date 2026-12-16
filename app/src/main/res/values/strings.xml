@@ -94,6 +94,8 @@
     <string name="diagnostic_save_failed_export">Не удалось сохранить отчёт</string>
     <string name="diagnostic_missing">Отчёт больше недоступен</string>
     <string name="diagnostic_export_all">Экспортировать диагностику</string>
+    <string name="diagnostic_history_incomplete">Журнал ошибок может быть неполным</string>
+    <string name="theme_save_failed">Не удалось подтвердить сохранение темы</string>
     <string name="vpn_journal_title">Журнал событий VPN</string>
     <string name="vpn_journal_show_summary">Показать сводку журнала</string>
     <string name="vpn_journal_hide_summary">Скрыть сводку журнала</string>

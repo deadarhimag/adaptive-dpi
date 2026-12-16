@@ -19,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.res.stringResource
@@ -47,8 +48,7 @@ import org.adaptivedpi.android.vpn.diagnostics.combinedDiagnosticReport
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
-    private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
-    private val themeMode = mutableStateOf(ThemeMode.System)
+    private val settings get() = (application as AdaptiveDpiApplication).settings
     private val vpnAvailability = mutableStateOf(VpnAvailability.Unknown)
     private val pendingVpnSwitch = mutableStateOf<VpnSelection?>(null)
     private var pendingConsentId: String? = null
@@ -113,12 +113,9 @@ class MainActivity : ComponentActivity() {
             savedInstanceState.getString(PENDING_DIAGNOSTIC_REQUEST)?.let(UUID::fromString)
         }
 
-        val storedTheme = settings.getString("theme", null)
-        themeMode.value = ThemeMode.entries.firstOrNull { it.name == storedTheme } ?: ThemeMode.System
-
         enableEdgeToEdge()
         setContent {
-            val mode = themeMode.value
+            val mode by settings.theme.collectAsStateWithLifecycle()
             val useDarkTheme = mode == ThemeMode.Dark || (mode == ThemeMode.System && isSystemInDarkTheme())
             SideEffect { updateSystemBars(useDarkTheme) }
 
@@ -134,6 +131,7 @@ class MainActivity : ComponentActivity() {
                     vpnAvailability = vpnAvailability.value,
                     themeMode = mode,
                     diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
+                    diagnosticHistoryIncomplete = VpnDiagnostics.historyIncomplete.collectAsStateWithLifecycle().value,
                     diagnosticRequest = diagnosticRequest.value,
                     onDiagnosticRequestHandled = { diagnosticRequest.value = null },
                     onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
@@ -296,8 +294,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveTheme(mode: ThemeMode) {
-        themeMode.value = mode
-        settings.edit().putString("theme", mode.name).apply()
+        settings.saveTheme(mode)
     }
 
     private fun saveDiagnostic(event: DiagnosticEvent) {
@@ -446,16 +443,17 @@ class MainActivity : ComponentActivity() {
             TransportDiagnostics.state.value,
             build,
             VpnDiagnostics.unreadableRecords,
+            VpnDiagnostics.historyStorageError,
         )
     }
 
     private fun requestNotificationsOnce() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED &&
-            !settings.getBoolean(NOTIFICATION_REQUESTED, false)
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) {
-            settings.edit().putBoolean(NOTIFICATION_REQUESTED, true).apply()
-            runCatching { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            runCatching {
+                settings.requestNotificationsOnce { notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS) }
+            }
                 .onFailure { VpnDiagnostics.recordAsync(DiagnosticCode.NotificationSettingsFailed, it) }
         }
     }
@@ -485,7 +483,6 @@ class MainActivity : ComponentActivity() {
         private const val PENDING_VPN_SWITCH = "pending_vpn_switch"
         private const val SWITCH_TARGET = "target"
         private const val SWITCH_APPLICATION = "application"
-        private const val NOTIFICATION_REQUESTED = "notification_requested"
         private const val PENDING_REPORT_ID = "pending_report"
         private const val PICKER_REPORT_KEY = "picker_report_key"
         private const val WRITING_REPORT_ID = "writing_report"

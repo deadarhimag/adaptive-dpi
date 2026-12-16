@@ -5,6 +5,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.adaptivedpi.android.vpn.VpnEvent
@@ -111,12 +113,12 @@ class VpnEventHistoryTest {
         val stop = VpnJournalEvent.create(VpnEventType.Stopped)
         withWriter(store) { writer ->
             writer.record(start)
-            assertTrue(writer.clear())
-            assertTrue(store.read().isEmpty())
-            writer.record(stop)
-            assertEquals(listOf(stop), writer.awaitEntries(1))
+            val cleared = async(start = CoroutineStart.UNDISPATCHED) { writer.clear() }
+            assertTrue(writer.record(stop))
+            assertTrue(cleared.await())
+            withTimeout(5_000) { writer.state.first { it.entries == listOf(stop) } }
         }
-        assertEquals(listOf(stop), store.read())
+        assertEquals(listOf(stop), VpnEventStore(File(folder.root, "events")).read())
         assertEquals(listOf(error), errorLog.read())
     }
 
@@ -146,6 +148,7 @@ class VpnEventHistoryTest {
         val start = VpnJournalEvent.create(VpnEventType.Started)
         val stop = VpnJournalEvent.create(VpnEventType.Stopped)
         withWriter(store) { writer ->
+            assertTrue(withTimeout(5_000) { writer.state.first { it.loaded } }.storageError)
             writer.record(start)
             assertEquals(listOf(start), writer.awaitEntries(1))
             assertTrue(writer.state.value.storageError)

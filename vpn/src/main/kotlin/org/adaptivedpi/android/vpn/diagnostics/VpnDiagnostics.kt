@@ -40,7 +40,10 @@ object VpnDiagnostics {
     private var notifications: CriticalNotifications? = null
     @Volatile private var center: DiagnosticCenter? = null
     val unreadableRecords get() = center?.unreadableRecords ?: 0L
+    val historyStorageError get() = center?.historyStorageError ?: true
 
+    private val incomplete = MutableStateFlow(true)
+    val historyIncomplete = incomplete.asStateFlow()
     val events = current.asStateFlow()
 
     @Synchronized
@@ -67,6 +70,7 @@ object VpnDiagnostics {
             Build.VERSION.SDK_INT,
             Build.VERSION.RELEASE,
             current,
+            historyIncomplete = incomplete,
             dispatcher::post,
         )
         center = initialized

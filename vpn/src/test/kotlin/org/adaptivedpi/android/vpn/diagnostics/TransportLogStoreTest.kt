@@ -9,6 +9,7 @@ import org.adaptivedpi.android.engine.TransportSubsystem
 import org.adaptivedpi.android.vpn.VpnState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.assertThrows
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -69,6 +70,37 @@ class TransportLogStoreTest {
         val final = TransportLogStore(directory)
         assertEquals(listOf(3L, 2L, 1L), final.entries.map { it.firstTime.toEpochMilli() })
         assertEquals(3, final.storedRecords)
+    }
+
+    @Test
+    fun failedRotationPreservesTheConfirmedSlotAndRecoversAfterRetry() {
+        val directory = temporary.newFolder()
+        val limit = TransportLogStore.MAX_LINE_BYTES
+        val store = TransportLogStore(directory, segmentBytes = limit)
+        for (slot in 0..4) {
+            store.append(entry(slot + 1L))
+            val segment = File(directory, "transport-log-$slot")
+            segment.appendText(" ".repeat(limit - segment.length().toInt() - 1) + "\n")
+        }
+        val firstSlot = File(directory, "transport-log-0")
+        val previous = firstSlot.readBytes()
+        val obstruction = File(directory, "transport-log-0.tmp")
+        assertTrue(obstruction.mkdir())
+        val marker = File(obstruction, "marker").apply { writeText("test") }
+
+        assertThrows(java.io.IOException::class.java) { store.append(entry(6)) }
+        assertTrue(store.storageError)
+        assertTrue(previous.contentEquals(firstSlot.readBytes()))
+        assertEquals(listOf(5L, 4L, 3L, 2L, 1L), store.entries.map { it.firstTime.toEpochMilli() })
+
+        assertTrue(marker.delete())
+        assertTrue(obstruction.delete())
+        store.append(entry(6))
+        val interrupted = File(directory, "transport-log-1.tmp").apply { writeText("unfinished replacement") }
+        val reopened = TransportLogStore(directory, segmentBytes = limit)
+        assertTrue(!interrupted.exists())
+        assertEquals(listOf(6L, 5L, 4L, 3L, 2L), reopened.entries.map { it.firstTime.toEpochMilli() })
+        assertEquals(5, reopened.storedRecords)
     }
 
     private fun entry(time: Long) = TransportLogEntry(

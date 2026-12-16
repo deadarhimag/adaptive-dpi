@@ -12,18 +12,22 @@ internal class DiagnosticCenter(
     private val api: Int,
     private val androidVersion: String?,
     private val current: MutableStateFlow<List<DiagnosticEvent>> = MutableStateFlow(emptyList()),
+    private val historyIncomplete: MutableStateFlow<Boolean> = MutableStateFlow(true),
     private val notify: (DiagnosticEvent) -> Boolean,
 ) {
     val events = current.asStateFlow()
     val unreadableRecords get() = journal.unreadableRecords
     private val collectingCrash = AtomicBoolean()
     private var historyRead = false
+    @Volatile private var logStorageError = false
+    private var recoveryStorageError = false
+    val historyStorageError get() = logStorageError || recoveryStorageError
 
     init {
         current.value = readHistory().orEmpty()
     }
 
-    val recovered = recover()
+    val recovered = recover().also { publishHistoryCompleteness() }
 
     @Synchronized
     fun record(code: DiagnosticCode, vpn: VpnSnapshot, error: Throwable? = null, cleanup: VpnCleanupDetails? = null): DiagnosticEvent {
@@ -112,8 +116,8 @@ internal class DiagnosticCenter(
     }
 
     private fun recover(): List<Pair<DiagnosticEvent, UUID?>> {
-        val crash = runCatching(journal::readCrash).getOrNull()
-        val interrupted = runCatching(journal::readActive).getOrNull()
+        val crash = runCatching(journal::readCrash).onFailure { recoveryStorageError = true }.getOrNull()
+        val interrupted = runCatching(journal::readActive).onFailure { recoveryStorageError = true }.getOrNull()
         if (crash == null && interrupted == null) return emptyList()
         val recovered = buildList {
             if (crash != null) add(crash)
@@ -148,10 +152,20 @@ internal class DiagnosticCenter(
             (observedExits + previous).distinct().take(ExitReasonReader.MAX_RECORDS)
         val bounded = journal.bounded(entries + unread.orEmpty(), ids)
         current.value = bounded
-        return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+        val saved = historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+        logStorageError = !saved
+        publishHistoryCompleteness()
+        return saved
     }
 
-    private fun readHistory() = runCatching(journal::read).onSuccess { historyRead = true }.getOrNull()
+    private fun publishHistoryCompleteness() {
+        historyIncomplete.value = historyStorageError || unreadableRecords > 0
+    }
+
+    private fun readHistory() = runCatching(journal::read)
+        .onSuccess { historyRead = true }
+        .onFailure { logStorageError = true }
+        .getOrNull()
 
     private fun newEvent(
         code: DiagnosticCode,

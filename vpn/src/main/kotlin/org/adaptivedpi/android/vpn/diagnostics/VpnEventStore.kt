@@ -2,6 +2,9 @@ package org.adaptivedpi.android.vpn.diagnostics
 
 import org.adaptivedpi.android.vpn.VpnState
 import java.io.File
+import java.nio.file.Files
+import java.nio.file.NoSuchFileException
+import java.nio.file.attribute.BasicFileAttributes
 import java.time.OffsetDateTime
 import java.util.UUID
 
@@ -20,8 +23,20 @@ internal class VpnEventStore(
 
     /** Пригодные записи и число строк, которые не удалось разобрать: частичная потеря не должна выглядеть полной историей. */
     fun readStored(): StoredVpnEvents {
-        if (!file.exists()) return StoredVpnEvents(emptyList(), 0)
-        check(file.isFile && file.length() <= maxBytes)
+        val attributes = try {
+            Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+        } catch (_: NoSuchFileException) {
+            // Отсутствие нового журнала допустимо, недиректорий в роли родителя — ошибка.
+            val parent = checkNotNull(file.absoluteFile.parentFile).toPath()
+            val parentAttributes = try {
+                Files.readAttributes(parent, BasicFileAttributes::class.java)
+            } catch (_: NoSuchFileException) {
+                null
+            }
+            check(parentAttributes == null || parentAttributes.isDirectory)
+            return StoredVpnEvents(emptyList(), 0)
+        }
+        check(attributes.isRegularFile && attributes.size() <= maxBytes)
         val (entries, unreadable) = readDiagnosticLines(file, ::decode)
         return StoredVpnEvents(entries.distinctBy(VpnJournalEvent::id).take(maxEntries), unreadable.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
     }

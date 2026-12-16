@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
+import android.os.Process
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
 import org.adaptivedpi.android.ui.VpnEventJournal
@@ -31,6 +34,7 @@ import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -184,6 +188,9 @@ class BuildAndDiagnosticsUiTest {
 
                 compose.runOnIdle { history.value = snapshot }
                 compose.onNodeWithText(unknown).assertExists()
+                if (snapshot.unreadableRecords > 0) {
+                    compose.onNodeWithText(string(R.string.vpn_journal_clear)).performScrollTo().assertIsDisplayed()
+                }
                 compose.onNodeWithText(allLevels).assertDoesNotExist()
                 compose.onNodeWithText(noMatch).assertDoesNotExist()
                 compose.onNodeWithText(zero).assertDoesNotExist()
@@ -316,18 +323,145 @@ class BuildAndDiagnosticsUiTest {
     @Test
     fun themeChoiceIsAppliedImmediatelyAndStored() {
         val stored = compose.activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val app = compose.activity.application as AdaptiveDpiApplication
+        val processPhase = InstrumentationRegistry.getArguments().getString("localPersistencePhase")
+        val receipt = File(app.cacheDir, "local-persistence-process")
+        if (processPhase == "verify") {
+            val previousPid = receipt.readText().trim().toInt()
+            assertTrue(previousPid != Process.myPid())
+            assertEquals("Dark", stored.all["theme"])
+            assertEquals(true, stored.all["notification_requested"])
+            compose.onNodeWithText(string(R.string.settings)).performClick()
+            compose.onNode(hasText(string(R.string.theme_dark)) and isSelected()).assertExists()
+            receipt.writeText("$previousPid ${Process.myPid()}\n")
+            return
+        }
+        check(processPhase == null || processPhase == "seed")
+        val original = app.settings.theme.value
         try {
             compose.onNodeWithText(string(R.string.settings)).performClick()
             compose.onNodeWithText(string(R.string.theme_dark)).performScrollTo().performClick()
-            compose.waitUntil(timeoutMillis = 5_000) { stored.getString("theme", null) == "Dark" }
+            compose.waitUntil(timeoutMillis = 5_000) { app.settings.theme.value == ThemeMode.Dark }
             compose.onNode(hasText(string(R.string.theme_dark)) and isSelected()).assertExists()
 
+            if (processPhase == "seed") {
+                // Проверяем служебную отметку локально без запроса системного разрешения.
+                val markerWrite = compose.runOnIdle { app.settings.requestNotificationsOnce {} }
+                runBlocking { checkNotNull(markerWrite).join() }
+                assertEquals(true, stored.all["notification_requested"])
+                receipt.writeText(Process.myPid().toString())
+                return
+            }
+
+            compose.activityRule.scenario.recreate()
+            compose.onNode(hasText(string(R.string.theme_dark)) and isSelected()).assertExists()
             compose.onNodeWithText(string(R.string.theme_light)).performScrollTo().performClick()
-            compose.waitUntil(timeoutMillis = 5_000) { stored.getString("theme", null) == "Light" }
+            compose.waitUntil(timeoutMillis = 5_000) {
+                app.settings.theme.value == ThemeMode.Light && stored.all["theme"] == "Light"
+            }
             compose.onNode(hasText(string(R.string.theme_light)) and isSelected()).assertExists()
+            verifySettingsStorageBoundaries(app)
         } finally {
-            // Выбранная тема не должна влиять на остальные тесты.
-            stored.edit().remove("theme").commit()
+            if (processPhase == null) {
+                val restore = compose.runOnIdle { app.settings.saveTheme(original) }
+                runBlocking { restore.join() }
+                assertEquals(original, app.settings.theme.value)
+            }
+        }
+    }
+
+    private fun verifySettingsStorageBoundaries(context: Context) {
+        val stored = context.getSharedPreferences("local-persistence-control", Context.MODE_PRIVATE)
+        try {
+            assertTrue(stored.edit().clear().commit())
+            assertEquals(ThemeMode.System, AppSettings(stored, {}, {}).theme.value)
+            assertTrue(stored.edit().putString("theme", "unsupported").putBoolean("notification_requested", true).commit())
+            assertEquals(ThemeMode.System, AppSettings(stored, {}, {}).theme.value)
+            assertTrue(stored.edit().putInt("theme", 7).commit())
+            val malformed = AppSettings(stored, {}, {})
+            assertEquals(ThemeMode.System, malformed.theme.value)
+            compose.runOnIdle { malformed.requestNotificationsOnce { error("valid marker lost") } }
+            assertEquals(7, stored.all["theme"])
+            assertEquals(true, stored.all["notification_requested"])
+
+            for (mode in ThemeMode.entries) {
+                assertTrue(stored.edit().putString("theme", mode.name).commit())
+                assertEquals(mode, AppSettings(stored, {}, {}).theme.value)
+            }
+            assertTrue(stored.edit().putString("theme", "Light").putString("notification_requested", "invalid").commit())
+            val current = AppSettings(stored, {}, {})
+            val latest = compose.runOnIdle {
+                assertThrows(IllegalStateException::class.java) {
+                    current.requestNotificationsOnce { error("launcher unavailable") }
+                }
+                assertEquals("invalid", stored.all["notification_requested"])
+                current.requestNotificationsOnce {}
+                current.requestNotificationsOnce { error("launch repeated") }
+                current.saveTheme(ThemeMode.Dark)
+                current.saveTheme(ThemeMode.System)
+            }
+            runBlocking { latest.join() }
+            assertEquals(ThemeMode.System, current.theme.value)
+            assertEquals("System", stored.all["theme"])
+            assertEquals(true, stored.all["notification_requested"])
+
+            val failed = java.util.concurrent.atomic.AtomicBoolean()
+            val rejectNext = java.util.concurrent.atomic.AtomicBoolean(true)
+            val rejecting = object : SharedPreferences by stored {
+                override fun edit(): SharedPreferences.Editor {
+                    val editor = stored.edit()
+                    return object : SharedPreferences.Editor by editor {
+                        override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                            editor.putString(key, value)
+                            return this
+                        }
+
+                        override fun commit(): Boolean {
+                            if (!rejectNext.getAndSet(false)) return editor.commit()
+                            editor.apply() // Модель обновлённой карты Android при неудачном commit.
+                            return false
+                        }
+                    }
+                }
+            }
+            val failing = AppSettings(rejecting, { failed.set(true) }, {})
+            val failure = compose.runOnIdle {
+                failing.saveTheme(ThemeMode.Dark).also { assertEquals(ThemeMode.Dark, failing.theme.value) }
+            }
+            runBlocking { failure.join() }
+            assertTrue(failed.get())
+            assertEquals(ThemeMode.System, failing.theme.value)
+            assertEquals("System", stored.all["theme"])
+            assertEquals(true, stored.all["notification_requested"])
+            rejectNext.set(true)
+            failed.set(false)
+            val latestAfterFailure = compose.runOnIdle {
+                failing.saveTheme(ThemeMode.Dark)
+                failing.saveTheme(ThemeMode.Light)
+            }
+            runBlocking { latestAfterFailure.join() }
+            assertEquals(ThemeMode.Light, failing.theme.value)
+            assertEquals("Light", stored.all["theme"])
+            assertEquals(false, failed.get())
+
+            val inaccessible = object : SharedPreferences by stored {
+                override fun getAll(): MutableMap<String, *> = throw IllegalStateException("read unavailable")
+                override fun edit(): SharedPreferences.Editor = throw AssertionError("cannot edit unavailable preferences")
+            }
+            val failures = java.util.concurrent.atomic.AtomicInteger()
+            val unreadable = AppSettings(inaccessible, { failures.incrementAndGet() }, { failures.incrementAndGet() })
+            assertEquals(ThemeMode.System, unreadable.theme.value)
+            val readFailure = compose.runOnIdle {
+                unreadable.requestNotificationsOnce { error("unknown marker cannot permit a launch") }
+                unreadable.saveTheme(ThemeMode.Dark)
+            }
+            runBlocking { readFailure.join() }
+            assertEquals(2, failures.get())
+            assertEquals(ThemeMode.System, unreadable.theme.value)
+            assertEquals("Light", stored.all["theme"])
+            assertEquals(true, stored.all["notification_requested"])
+        } finally {
+            assertTrue(stored.edit().clear().commit())
         }
     }
 

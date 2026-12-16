@@ -85,6 +85,7 @@ internal fun AdaptiveDpiApp(
     vpnAvailability: VpnAvailability,
     themeMode: ThemeMode,
     diagnosticEvents: List<DiagnosticEvent>,
+    diagnosticHistoryIncomplete: Boolean,
     diagnosticRequest: UUID?,
     onDiagnosticRequestHandled: () -> Unit,
     onDiagnosticAcknowledge: (UUID) -> Unit,
@@ -196,7 +197,7 @@ internal fun AdaptiveDpiApp(
                     VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
                     TransportJournalPanel(transportJournal, onSaveTransportJournal, onShareTransportJournal)
                     VpnStopHelp(onVpnSettings)
-                    DiagnosticHistory(diagnosticEvents) { selectedEventId = it.id.toString() }
+                    DiagnosticHistory(diagnosticEvents, diagnosticHistoryIncomplete) { selectedEventId = it.id.toString() }
                 }
 
                 Screen.About -> ScreenContent(

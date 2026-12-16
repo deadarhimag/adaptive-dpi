@@ -28,6 +28,7 @@ fun combinedDiagnosticReport(
     transportJournal: TransportJournalView? = null,
     build: BuildIdentity? = null,
     unreadableErrors: Long = 0,
+    errorHistoryStorageError: Boolean = false,
 ): String = buildString {
     appendLine("Диагностика adaptive-dpi-android")
     appendLine("Версия приложения: ${DiagnosticEvent.safeVersion(appVersion)}")
@@ -66,6 +67,9 @@ fun combinedDiagnosticReport(
         }
     }
 
+    if (transportJournal?.storageError == true) {
+        appendLine("Хранилище журнала транспорта недоступно или повреждено. Журнал может быть неполным.")
+    }
     transportJournal?.session?.let {
         appendLine()
         appendLine("Сводка транспорта")
@@ -82,7 +86,11 @@ fun combinedDiagnosticReport(
     if (vpnHistory.unreadableRecords > 0) {
         appendLine("Повреждённые записи на диске: ${vpnHistory.unreadableRecords}. История неполная.")
     }
-    if (vpnHistory.entries.isEmpty()) appendLine("Записей нет.")
+    if (vpnHistory.entries.isEmpty()) {
+        val knownEmpty = vpnHistory.loaded && !vpnHistory.storageError && vpnHistory.unreadableRecords == 0L &&
+            vpnHistory.droppedInformational == 0L && vpnHistory.droppedCritical == 0L
+        appendLine(if (knownEmpty) "Записей нет." else "Число записей неизвестно.")
+    }
     for (event in vpnHistory.entries) {
         appendLine()
         appendLine("${event.time.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} · ${event.type.level.name} · ${event.type.description}")
@@ -92,7 +100,10 @@ fun combinedDiagnosticReport(
     appendLine()
     appendLine("Журнал ошибок")
     if (unreadableErrors > 0) appendLine("Нечитаемые записи журнала ошибок и слотов восстановления: $unreadableErrors. Журнал неполон.")
-    if (errors.isEmpty()) appendLine("Записей нет.")
+    if (errorHistoryStorageError) appendLine("Хранилище журнала ошибок недоступно. Журнал может быть неполным.")
+    if (errors.isEmpty()) {
+        appendLine(if (unreadableErrors == 0L && !errorHistoryStorageError) "Записей нет." else "Число записей неизвестно.")
+    }
     for (event in errors) {
         appendLine()
         append(event.report())

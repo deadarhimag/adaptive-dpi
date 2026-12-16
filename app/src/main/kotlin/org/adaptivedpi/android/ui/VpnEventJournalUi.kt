@@ -102,7 +102,7 @@ internal fun VpnEventJournal(history: VpnEventHistoryState, onClear: () -> Unit)
                 }
             }
         }
-        if (history.loaded && (history.entries.isNotEmpty() || history.storageError)) {
+        if (history.loaded && (history.entries.isNotEmpty() || history.storageError || history.unreadableRecords > 0)) {
             TextButton(onClick = { confirmClear = true }) { Text(stringResource(R.string.vpn_journal_clear)) }
         }
     }

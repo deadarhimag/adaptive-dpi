@@ -39,6 +39,7 @@ internal class TransportLogStore(
         check(directory.isDirectory || directory.mkdirs())
         val recovered = (0 until SEGMENTS).mapNotNull { slot ->
             val file = file(slot)
+            File(directory, "${file.name}.tmp").delete()
             if (!file.exists()) return@mapNotNull null
             runCatching {
                 if (file.length() > segmentBytes) {
@@ -74,16 +75,22 @@ internal class TransportLogStore(
         val data = (encode(entry) + "\n").toByteArray(Charsets.UTF_8)
         require(data.size <= MAX_LINE_BYTES)
         val current = segments.lastOrNull()
-        val target = if (current == null || !current.appendable || file(current.slot).length() + data.size > segmentBytes) {
-            rotate()
-        } else current
         try {
-            FileOutputStream(file(target.slot), true).use { it.write(data) }
+            val target = if (current == null || !current.appendable || file(current.slot).length() + data.size > segmentBytes) {
+                rotate(data)
+            } else {
+                try {
+                    FileOutputStream(file(current.slot), true).use { it.write(data) }
+                } catch (error: Exception) {
+                    current.appendable = false
+                    throw error
+                }
+                current
+            }
             target.count++
             remember(target.slot, entry)
         } catch (error: Exception) {
             storageError = true
-            target.appendable = false
             throw error
         }
     }
@@ -125,14 +132,16 @@ internal class TransportLogStore(
         }.onFailure { storageError = true }.getOrNull()
     }
 
-    private fun rotate(): Segment {
+    private fun rotate(firstRecord: ByteArray): Segment {
         val last = segments.lastOrNull()
         val slot = if (segments.size >= SEGMENTS) segments.first().slot else (0 until SEGMENTS).first { index -> segments.none { it.slot == index } }
         val next = Segment(slot, (last?.generation ?: 0) + 1)
-        // Усечение файла происходит до записи нового заголовка. Временной копии сегмента нет.
+        // Старый слот заменяется только после подготовки заголовка и первой записи.
+        val bytes = "$HEADER${next.generation}\n".toByteArray(Charsets.UTF_8) + firstRecord
+        check(bytes.size <= segmentBytes)
+        writeDiagnosticFile(file(slot), bytes)
         segments.removeAll { it.slot == slot }
         recent.removeAll { it.first == slot }
-        file(slot).writeText("$HEADER${next.generation}\n")
         segments.addLast(next)
         return next
     }
@@ -205,7 +214,7 @@ internal class TransportLogStore(
         const val MAX_DISK_BYTES = 5L * 1024 * 1024
         const val MAX_LINE_BYTES = 4096
         private const val SEGMENTS = 5
-        // Две копии итоговой сводки при атомарной замене помещаются в зарезервированные 10 КиБ.
+        // В зарезервированные 10 КиБ помещается сводка и временный файл одной сериализованной операции.
         const val MAX_SEGMENT_BYTES = 1024 * 1024 - 2048
         private const val HEADER = "transport-v1\t"
     }
