@@ -31,9 +31,7 @@ import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
-import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticHistorySnapshot
-import org.adaptivedpi.android.vpn.diagnostics.VpnSnapshot
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
@@ -87,7 +85,14 @@ class BuildAndDiagnosticsUiTest {
     fun vpnJournalSummarySeparatesMeasuredPartialAndUnknownInBothThemes() {
         val history = mutableStateOf(VpnEventHistoryState(droppedCritical = 1))
         val errors = mutableStateOf(DiagnosticHistorySnapshot())
-        val savedError = DiagnosticEvent.create(DiagnosticCode.SaveFailed, "0.1.0", 34, VpnSnapshot(VpnState.Idle))
+        val previousErrors = VpnDiagnostics.history.value.entries.map { it.id }.toSet()
+        VpnDiagnostics.recordAsync(DiagnosticCode.VpnCleanupDelayed)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            VpnDiagnostics.history.value.entries.any { it.id !in previousErrors && it.code == DiagnosticCode.VpnCleanupDelayed }
+        }
+        val savedError = VpnDiagnostics.history.value.entries.first {
+            it.id !in previousErrors && it.code == DiagnosticCode.VpnCleanupDelayed
+        }
         val mode = mutableStateOf(ThemeMode.Light)
         val empty = VpnEventHistoryState(loaded = true)
         val entries = listOf(
