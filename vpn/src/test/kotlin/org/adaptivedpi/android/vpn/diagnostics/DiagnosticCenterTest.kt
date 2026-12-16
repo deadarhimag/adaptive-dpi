@@ -28,7 +28,7 @@ class DiagnosticCenterTest {
         val event = original.record(DiagnosticCode.TunnelFailed, running, IOException())
         original.acknowledge(event.id)
 
-        val read = center(DiagnosticJournal(temporary.root)).events.value.single()
+        val read = center(DiagnosticJournal(temporary.root)).history.value.entries.single()
         assertEquals(event.id, read.id)
         assertEquals(event.time, read.time)
         assertEquals(DiagnosticCode.TunnelFailed, read.code)
@@ -47,12 +47,12 @@ class DiagnosticCenterTest {
         assertTrue(File(directory, "journal.tmp").mkdir())
 
         val firstRecovery = center(journal)
-        assertEquals(crash.id, firstRecovery.events.value.single().id)
+        assertEquals(crash.id, firstRecovery.history.value.entries.single().id)
         assertEquals(crash.id, journal.readCrash()?.id)
         assertTrue(journal.read().isEmpty())
 
         val nextRecovery = center(journal)
-        assertEquals(crash.id, nextRecovery.events.value.single().id)
+        assertEquals(crash.id, nextRecovery.history.value.entries.single().id)
         assertEquals(crash.id, journal.read().single().id)
         assertEquals(null, journal.readCrash())
     }
@@ -71,7 +71,7 @@ class DiagnosticCenterTest {
         Files.createDirectory(history)
 
         val recovering = center(journal)
-        assertEquals(crash.id, recovering.events.value.single().id)
+        assertEquals(crash.id, recovering.history.value.entries.single().id)
         assertEquals(crash.id, journal.readCrash()?.id)
         Files.delete(history)
         Files.move(backup, history)
@@ -79,7 +79,7 @@ class DiagnosticCenterTest {
 
         assertEquals(listOf(fresh.id, crash.id, old.id), journal.read().map { it.id })
         val reloaded = center(journal)
-        assertEquals(setOf(fresh.id, crash.id, old.id), reloaded.events.value.map { it.id }.toSet())
+        assertEquals(setOf(fresh.id, crash.id, old.id), reloaded.history.value.entries.map { it.id }.toSet())
         assertEquals(null, journal.readCrash())
     }
 
@@ -97,11 +97,11 @@ class DiagnosticCenterTest {
         Files.move(crashSlot, backup)
         Files.createDirectory(crashSlot)
 
-        assertEquals(DiagnosticCode.VpnInterrupted, center(journal).events.value.single().code)
+        assertEquals(DiagnosticCode.VpnInterrupted, center(journal).history.value.entries.single().code)
         assertTrue(Files.isDirectory(crashSlot))
         Files.delete(crashSlot)
         Files.move(backup, crashSlot)
-        val recovered = center(journal).events.value.single()
+        val recovered = center(journal).history.value.entries.single()
         assertEquals(crash.id, recovered.id)
         assertEquals(DiagnosticCode.AppCrash, recovered.code)
         assertEquals(null, journal.readCrash())
@@ -119,7 +119,7 @@ class DiagnosticCenterTest {
         assertTrue(details.copy(issues = listOf(CleanupIssue(CleanupStep.TunClose, ExceptionKind.IOException))).incomplete)
         center(journal).record(DiagnosticCode.VpnCleanupDelayed, idle, cleanup = details)
 
-        val read = center(DiagnosticJournal(temporary.root)).events.value.single()
+        val read = center(DiagnosticJournal(temporary.root)).history.value.entries.single()
         assertEquals(details, read.cleanup)
         assertTrue(read.report().contains("RELAY_STOP, пул запросов"))
         assertTrue(read.report().contains("Релей при завершении службы: завершён"))
@@ -181,11 +181,11 @@ class DiagnosticCenterTest {
         val journal = DiagnosticJournal(temporary.newFile())
         val center = center(journal) { throw SecurityException("Запрет отправки") }
         val event = center.record(DiagnosticCode.VpnUnexpectedStop, running)
-        assertEquals(event.id, center.events.value.single().id)
-        assertFalse(center.events.value.single().notified)
+        assertEquals(event.id, center.history.value.entries.single().id)
+        assertFalse(center.history.value.entries.single().notified)
 
         center.acknowledge(event.id)
-        assertTrue(center.events.value.single().acknowledged)
+        assertTrue(center.history.value.entries.single().acknowledged)
         assertNotNull(center.record(DiagnosticCode.SaveFailed, idle))
     }
 
@@ -200,13 +200,13 @@ class DiagnosticCenterTest {
         assertEquals(0, notifications)
 
         val restarted = center(journal)
-        val crash = restarted.events.value.single()
+        val crash = restarted.history.value.entries.single()
         assertEquals(DiagnosticCode.AppCrash, crash.code)
         assertEquals(ExceptionKind.IllegalStateException, crash.exceptionKind)
         assertTrue(crash.vpnStopped)
         restarted.acknowledge(crash.id)
-        assertEquals(crash.id, center(journal).events.value.single().id)
-        assertTrue(center(journal).events.value.single().acknowledged)
+        assertEquals(crash.id, center(journal).history.value.entries.single().id)
+        assertTrue(center(journal).history.value.entries.single().acknowledged)
     }
 
     @Test
@@ -215,13 +215,13 @@ class DiagnosticCenterTest {
         val first = center(journal)
         first.markActive(running)
         first.clearActive()
-        assertTrue(center(journal).events.value.isEmpty())
+        assertTrue(center(journal).history.value.entries.isEmpty())
 
         first.markActive(running)
-        val afterKill = center(journal).events.value.single()
+        val afterKill = center(journal).history.value.entries.single()
         assertEquals(DiagnosticCode.VpnInterrupted, afterKill.code)
         assertTrue(afterKill.connectionNotice().contains("может остаться недоступным"))
-        assertEquals(afterKill.id, center(journal).events.value.single().id)
+        assertEquals(afterKill.id, center(journal).history.value.entries.single().id)
     }
 
     @Test
@@ -230,8 +230,8 @@ class DiagnosticCenterTest {
         var posted = 0
         val denied = center(journal) { false }
         val event = denied.record(DiagnosticCode.EngineHung, running)
-        assertFalse(denied.events.value.single().acknowledged)
-        assertFalse(denied.events.value.single().notified)
+        assertFalse(denied.history.value.entries.single().acknowledged)
+        assertFalse(denied.history.value.entries.single().notified)
 
         val allowed = center(journal) { posted++; true }
         allowed.notifyOnce(event.id)
@@ -280,13 +280,13 @@ class DiagnosticCenterTest {
         now += 100
 
         val reloaded = center(sameBoot())
-        assertEquals(listOf(fresh.id), reloaded.events.value.map(DiagnosticEvent::id))
+        assertEquals(listOf(fresh.id), reloaded.history.value.entries.map(DiagnosticEvent::id))
         assertFalse(File(temporary.root, "last-crash").exists())
         assertFalse(File(temporary.root, "journal").readText().contains(expired.id.toString()))
 
         now += 500
         reloaded.prune()
-        assertTrue(reloaded.events.value.isEmpty())
+        assertTrue(reloaded.history.value.entries.isEmpty())
         assertEquals("", File(temporary.root, "journal").readText())
     }
 
@@ -312,7 +312,7 @@ class DiagnosticCenterTest {
         val file = File(temporary.root, "journal")
         file.appendText("оборванная строка\n")
         val restarted = center(DiagnosticJournal(temporary.root))
-        assertEquals(listOf(first.id), restarted.events.value.map(DiagnosticEvent::id))
+        assertEquals(listOf(first.id), restarted.history.value.entries.map(DiagnosticEvent::id))
         restarted.record(DiagnosticCode.ShareFailed, idle)
         assertTrue(file.readText().contains("loss\t1\n"))
         center(DiagnosticJournal(temporary.root)).record(DiagnosticCode.SaveFailed, idle)
@@ -347,7 +347,7 @@ class DiagnosticCenterTest {
         val id = first.persistCritical(DiagnosticCode.EngineHung, running, null, marker.id)
         assertEquals(marker.id, id)
 
-        val recovered = center(journal).events.value.single()
+        val recovered = center(journal).history.value.entries.single()
         assertEquals(DiagnosticCode.EngineHung, recovered.code)
         assertEquals(id, recovered.id)
     }
@@ -375,7 +375,7 @@ class DiagnosticCenterTest {
         now += 1_000
         val second = center(journal) { notifications++; true }
         second.record(DiagnosticCode.EngineHung, running)
-        assertEquals(2, second.events.value.size)
+        assertEquals(2, second.history.value.entries.size)
         assertEquals(1, notifications)
         now += 61_000
         second.record(DiagnosticCode.EngineHung, running)
@@ -396,12 +396,12 @@ class DiagnosticCenterTest {
         first.recordProcessExits(records)
         first.recordProcessExits(records)
 
-        assertEquals(3, first.events.value.size)
-        assertEquals(setOf(now - 5_000), first.events.value.map { it.timeMillis }.toSet())
+        assertEquals(3, first.history.value.entries.size)
+        assertEquals(setOf(now - 5_000), first.history.value.entries.map { it.timeMillis }.toSet())
         assertEquals(3, journal.read().size)
         val restarted = center(DiagnosticJournal(temporary.root, clock = { now }))
         restarted.recordProcessExits(records)
-        assertEquals(3, restarted.events.value.size)
+        assertEquals(3, restarted.history.value.entries.size)
         assertEquals(0, notifications)
     }
 
@@ -427,10 +427,10 @@ class DiagnosticCenterTest {
         } + ProcessExitRecord(1, now - week - 1, ApplicationExitInfo.REASON_ANR, "app")
         center.recordProcessExits(records)
 
-        assertEquals(wanted.values.toSet(), center.events.value.map { it.code }.toSet())
-        assertEquals(wanted.size + 1, center.events.value.size)
-        assertTrue(center.events.value.any { it.timeMillis == now - week - 1 })
-        assertTrue(center.events.value.none { it.requiresNotification || it.vpnStopped })
+        assertEquals(wanted.values.toSet(), center.history.value.entries.map { it.code }.toSet())
+        assertEquals(wanted.size + 1, center.history.value.entries.size)
+        assertTrue(center.history.value.entries.any { it.timeMillis == now - week - 1 })
+        assertTrue(center.history.value.entries.none { it.requiresNotification || it.vpnStopped })
     }
 
     @Test
@@ -478,20 +478,20 @@ class DiagnosticCenterTest {
         File(temporary.root, "active-vpn").appendText("private-invalid-marker\n")
         File(temporary.root, "last-crash").writeText("private-invalid-crash\n")
         val recovered = center(DiagnosticJournal(temporary.root))
-        assertEquals(listOf(DiagnosticCode.VpnInterrupted), recovered.events.value.map { it.code })
-        assertEquals(2L, recovered.unreadableRecords)
+        assertEquals(listOf(DiagnosticCode.VpnInterrupted), recovered.history.value.entries.map { it.code })
+        assertEquals(2L, recovered.history.value.unreadableRecords)
 
         recovered.markActive(running)
         recovered.captureCrash(running, IllegalStateException(), DiagnosticJournal(temporary.root).readActive()?.id)
         val reloaded = center(DiagnosticJournal(temporary.root))
-        assertEquals(2L, reloaded.unreadableRecords)
+        assertEquals(2L, reloaded.history.value.unreadableRecords)
         val notified = mutableListOf<DiagnosticCode>()
         val afterRecovery = center(DiagnosticJournal(temporary.root)) { notified += it.code; true }
-        val crash = afterRecovery.events.value.first { it.code == DiagnosticCode.AppCrash }
+        val crash = afterRecovery.history.value.entries.first { it.code == DiagnosticCode.AppCrash }
         afterRecovery.notifyOnce(crash.id)
         afterRecovery.notifyOnce(crash.id)
         assertEquals(listOf(DiagnosticCode.AppCrash), notified)
-        assertEquals(2L, afterRecovery.unreadableRecords)
+        assertEquals(2L, afterRecovery.history.value.unreadableRecords)
         for (name in listOf("active-vpn", "last-crash", "journal")) {
             assertFalse(File(temporary.root, name).takeIf(File::isFile)?.readText().orEmpty().contains("private-invalid"))
         }

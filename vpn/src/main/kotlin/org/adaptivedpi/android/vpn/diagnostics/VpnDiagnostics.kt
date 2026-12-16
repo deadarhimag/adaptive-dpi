@@ -33,18 +33,12 @@ object VpnDiagnostics {
     private const val EXTRA_EVENT_ID = "org.adaptivedpi.android.DIAGNOSTIC_EVENT_ID"
     private const val NOTIFICATION_ID = 2
 
-    private val current = MutableStateFlow<List<DiagnosticEvent>>(emptyList())
+    private val current = MutableStateFlow(DiagnosticHistorySnapshot())
     private val io = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
     @Volatile private var startup: Deferred<DiagnosticCenter>? = null
     @Volatile private var activeVpn: Pair<UUID, VpnSnapshot>? = null
     private var notifications: CriticalNotifications? = null
-    @Volatile private var center: DiagnosticCenter? = null
-    val unreadableRecords get() = center?.unreadableRecords ?: 0L
-    val historyStorageError get() = center?.historyStorageError ?: true
-
-    private val incomplete = MutableStateFlow(true)
-    val historyIncomplete = incomplete.asStateFlow()
-    val events = current.asStateFlow()
+    val history = current.asStateFlow()
 
     @Synchronized
     fun install(context: Context) {
@@ -70,10 +64,8 @@ object VpnDiagnostics {
             Build.VERSION.SDK_INT,
             Build.VERSION.RELEASE,
             current,
-            historyIncomplete = incomplete,
             dispatcher::post,
         )
-        center = initialized
         notifications = dispatcher
         initialized.recovered.forEach { (event, sessionId) ->
             val type = if (event.code == DiagnosticCode.AppCrash) VpnEventType.ProcessCrash else VpnEventType.InterruptedSession
@@ -83,7 +75,7 @@ object VpnDiagnostics {
         runCatching { initialized.recordProcessExits(ExitReasonReader.read(app)) }
         runCatching(dispatcher::ensureChannel)
         installCrashHandler(initialized)
-        initialized.events.value.firstOrNull {
+        initialized.history.value.entries.firstOrNull {
             it.requiresNotification && !it.acknowledged && !it.notified
         }?.let { initialized.notifyOnce(it.id) }
         return initialized

@@ -23,15 +23,16 @@ import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticHistorySnapshot
 
 @Composable
-internal fun DiagnosticHistory(events: List<DiagnosticEvent>, incomplete: Boolean, open: (DiagnosticEvent) -> Unit) {
+internal fun DiagnosticHistory(history: DiagnosticHistorySnapshot, open: (DiagnosticEvent) -> Unit) {
     AdaptivePanel {
         Text(stringResource(R.string.diagnostic_history), style = MaterialTheme.typography.titleMedium)
-        if (incomplete || events.isEmpty()) {
-            Text(stringResource(if (incomplete) R.string.diagnostic_history_incomplete else R.string.diagnostic_empty), style = MaterialTheme.typography.bodyMedium)
+        if (history.incomplete || history.entries.isEmpty()) {
+            Text(stringResource(if (history.incomplete) R.string.diagnostic_history_incomplete else R.string.diagnostic_empty), style = MaterialTheme.typography.bodyMedium)
         }
-        for (event in events) {
+        for (event in history.entries) {
             OutlinedButton(onClick = { open(event) }, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Text(event.code.description)

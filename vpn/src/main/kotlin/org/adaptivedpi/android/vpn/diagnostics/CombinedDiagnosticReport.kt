@@ -23,12 +23,10 @@ fun combinedDiagnosticReport(
     deviceModel: String?,
     vpnState: VpnState,
     vpnHistory: VpnEventHistoryState,
-    errors: List<DiagnosticEvent>,
+    errorHistory: DiagnosticHistorySnapshot,
     transport: TransportSnapshot? = null,
     transportJournal: TransportJournalView? = null,
     build: BuildIdentity? = null,
-    unreadableErrors: Long = 0,
-    errorHistoryStorageError: Boolean = false,
 ): String = buildString {
     appendLine("Диагностика adaptive-dpi-android")
     appendLine("Версия приложения: ${DiagnosticEvent.safeVersion(appVersion)}")
@@ -99,12 +97,14 @@ fun combinedDiagnosticReport(
 
     appendLine()
     appendLine("Журнал ошибок")
-    if (unreadableErrors > 0) appendLine("Нечитаемые записи журнала ошибок и слотов восстановления: $unreadableErrors. Журнал неполон.")
-    if (errorHistoryStorageError) appendLine("Хранилище журнала ошибок недоступно. Журнал может быть неполным.")
-    if (errors.isEmpty()) {
-        appendLine(if (unreadableErrors == 0L && !errorHistoryStorageError) "Записей нет." else "Число записей неизвестно.")
+    if (errorHistory.unreadableRecords > 0) {
+        appendLine("Нечитаемые записи журнала ошибок и слотов восстановления: ${errorHistory.unreadableRecords}. Журнал неполон.")
     }
-    for (event in errors) {
+    if (errorHistory.storageError) appendLine("Хранилище журнала ошибок недоступно. Журнал может быть неполным.")
+    if (errorHistory.entries.isEmpty()) {
+        appendLine(if (errorHistory.incomplete) "Число записей неизвестно." else "Записей нет.")
+    }
+    for (event in errorHistory.entries) {
         appendLine()
         append(event.report())
     }

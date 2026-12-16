@@ -130,8 +130,7 @@ class MainActivity : ComponentActivity() {
                     cleanupDelay = cleanupDelay,
                     vpnAvailability = vpnAvailability.value,
                     themeMode = mode,
-                    diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
-                    diagnosticHistoryIncomplete = VpnDiagnostics.historyIncomplete.collectAsStateWithLifecycle().value,
+                    diagnosticHistory = VpnDiagnostics.history.collectAsStateWithLifecycle().value,
                     diagnosticRequest = diagnosticRequest.value,
                     onDiagnosticRequestHandled = { diagnosticRequest.value = null },
                     onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
@@ -438,12 +437,10 @@ class MainActivity : ComponentActivity() {
         )
         return combinedDiagnosticReport(
             info?.versionName, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MODEL,
-            VpnController.state.value, VpnEventHistory.state.value, VpnDiagnostics.events.value,
+            VpnController.state.value, VpnEventHistory.state.value, VpnDiagnostics.history.value,
             VpnController.transport.value,
             TransportDiagnostics.state.value,
             build,
-            VpnDiagnostics.unreadableRecords,
-            VpnDiagnostics.historyStorageError,
         )
     }
 

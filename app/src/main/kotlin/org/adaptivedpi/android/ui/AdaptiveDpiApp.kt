@@ -56,6 +56,7 @@ import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.ExperimentalApplication
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticHistorySnapshot
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
@@ -84,8 +85,7 @@ internal fun AdaptiveDpiApp(
     cleanupDelay: String?,
     vpnAvailability: VpnAvailability,
     themeMode: ThemeMode,
-    diagnosticEvents: List<DiagnosticEvent>,
-    diagnosticHistoryIncomplete: Boolean,
+    diagnosticHistory: DiagnosticHistorySnapshot,
     diagnosticRequest: UUID?,
     onDiagnosticRequestHandled: () -> Unit,
     onDiagnosticAcknowledge: (UUID) -> Unit,
@@ -141,7 +141,7 @@ internal fun AdaptiveDpiApp(
         ) {
             when (screen) {
                 Screen.Home -> ScreenContent(R.string.app_name) {
-                    crashBannerEvent(diagnosticEvents)?.let { notice ->
+                    crashBannerEvent(diagnosticHistory.entries)?.let { notice ->
                         CrashBanner(
                             event = notice,
                             canStartVpn = vpnState.canStart && !resourcesBlocked,
@@ -149,7 +149,7 @@ internal fun AdaptiveDpiApp(
                             onSave = onSaveDiagnostic,
                             onShare = onShareDiagnostic,
                             onClose = {
-                                diagnosticEvents.filter { it.isCrashNotice && !it.acknowledged }
+                                diagnosticHistory.entries.filter { it.isCrashNotice && !it.acknowledged }
                                     .forEach { onDiagnosticAcknowledge(it.id) }
                             },
                         )
@@ -197,7 +197,7 @@ internal fun AdaptiveDpiApp(
                     VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
                     TransportJournalPanel(transportJournal, onSaveTransportJournal, onShareTransportJournal)
                     VpnStopHelp(onVpnSettings)
-                    DiagnosticHistory(diagnosticEvents, diagnosticHistoryIncomplete) { selectedEventId = it.id.toString() }
+                    DiagnosticHistory(diagnosticHistory) { selectedEventId = it.id.toString() }
                 }
 
                 Screen.About -> ScreenContent(
@@ -210,8 +210,8 @@ internal fun AdaptiveDpiApp(
             }
         }
     }
-    val event = diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
-        ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
+    val event = diagnosticHistory.entries.firstOrNull { it.id.toString() == selectedEventId }
+        ?: diagnosticHistory.entries.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
     if (event != null) {
         DiagnosticErrorDialog(
             event = event,

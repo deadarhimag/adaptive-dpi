@@ -176,6 +176,12 @@
         "criticalHistorySurvivesOrdinaryFloodAndTracksLossOfCriticalOverflow",
         "lateFailureRefreshesPersistedSummaryAfterFirstFlush"
       ],
+      "org.adaptivedpi.android.vpn.diagnostics.DiagnosticHistorySnapshotTest": [
+        "blockedWriteKeepsPreviousPublicationUntilOutcomeIsKnown",
+        "capturedUnavailableSnapshotStaysUnknownAfterSuccessfulWrite",
+        "loadingSnapshotRemainsUntilRecoveryIsResolved",
+        "partialHistoryPublishesUsableEntriesAndLossTogether"
+      ],
       "org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest": [
         "aClockJumpCannotDiscardAProcessExitOrReimportItAfterExpiry",
         "aLateCriticalWriteCannotClearTheMarkerOfANewerSession",

@@ -307,9 +307,9 @@ class DiagnosticsInstrumentedTest {
                 try {
                     ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                         val report = "Повтор записи: $mode ✓"
-                        val errors = VpnDiagnostics.events.value.map { it.id }.toSet()
+                        val errors = VpnDiagnostics.history.value.entries.map { it.id }.toSet()
                         scenario.onActivity { it.exportSnapshot(report) }
-                        await { VpnDiagnostics.events.value.any { it.id !in errors && it.code == DiagnosticCode.SaveFailed } }
+                        await { VpnDiagnostics.history.value.entries.any { it.id !in errors && it.code == DiagnosticCode.SaveFailed } }
                         val failure = fixture.healthyState()
                         assertEquals(1, failure.getInt("opened"))
                         assertEquals(mode, failure.getString("outcome"))
@@ -367,7 +367,7 @@ class DiagnosticsInstrumentedTest {
                 assertFalse("Чтение должно отказать по правам, метаданные файла доступны", ready.canRead())
                 assertTrue(ready.isFile)
             }
-            val errors = VpnDiagnostics.events.value.map { it.id }.toSet()
+            val errors = VpnDiagnostics.history.value.entries.map { it.id }.toSet()
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 if (interrupted) {
                     scenario.onActivity { activity ->
@@ -378,7 +378,7 @@ class DiagnosticsInstrumentedTest {
                     scenario.onActivity { activity -> preparingReportField().set(activity, id) }
                     scenario.recreate()
                 }
-                await { VpnDiagnostics.events.value.any { it.id !in errors && it.code == DiagnosticCode.SaveFailed } }
+                await { VpnDiagnostics.history.value.entries.any { it.id !in errors && it.code == DiagnosticCode.SaveFailed } }
                 scenario.onActivity { activity ->
                     assertEquals(id, ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java].retry.value)
                     assertEquals(null, preparingReportField().get(activity))
@@ -610,7 +610,7 @@ class DiagnosticsInstrumentedTest {
     fun sharesTheExactCombinedReportSnapshotAsUtf8() {
         val report = combinedDiagnosticReport(
             "0.1.0", Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MODEL, VpnController.state.value,
-            VpnEventHistory.state.value, VpnDiagnostics.events.value,
+            VpnEventHistory.state.value, VpnDiagnostics.history.value,
         )
         val send = DiagnosticExports.shareIntent(context, DiagnosticExports.COMBINED_FILE_NAME, report)
         val uri = checkNotNull(send.clipData).getItemAt(0).uri
@@ -766,7 +766,7 @@ class DiagnosticsInstrumentedTest {
         )
         val event = record(DiagnosticCode.VpnUnexpectedStop)
         try {
-            assertFalse(VpnDiagnostics.events.value.first { it.id == event.id }.acknowledged)
+            assertFalse(VpnDiagnostics.history.value.entries.first { it.id == event.id }.acknowledged)
             assertFalse(notifications.activeNotifications.any { it.tag == event.id.toString() })
         } finally {
             VpnDiagnostics.acknowledge(event.id)
@@ -807,8 +807,8 @@ class DiagnosticsInstrumentedTest {
         val session = InstrumentationRegistry.getArguments().getString("recoveredVpnSession")?.let(UUID::fromString)
         val target = InstrumentationRegistry.getArguments().getString("transportTarget")
         val expected: (DiagnosticEvent) -> Boolean = { it.code == code && !it.acknowledged && (session == null || it.id == session) }
-        await { VpnDiagnostics.events.value.any(expected) }
-        val event = VpnDiagnostics.events.value.first(expected)
+        await { VpnDiagnostics.history.value.entries.any(expected) }
+        val event = VpnDiagnostics.history.value.entries.first(expected)
         try {
             assertTrue(event.vpnStopped)
             assertEquals(VpnState.Idle, VpnController.state.value)
@@ -824,7 +824,7 @@ class DiagnosticsInstrumentedTest {
                     await { notifications.activeNotifications.any { notice -> notice.tag == session.toString() } }
                     assertFalse(androidVpnExists())
                     assertFixtureEcho(target)
-                    assertEquals(1, VpnDiagnostics.events.value.count { event -> event.id == session })
+                    assertEquals(1, VpnDiagnostics.history.value.entries.count { event -> event.id == session })
                     assertEquals(1, VpnEventHistory.state.value.entries.count { event -> event.id == session && event.type == type })
                 }
             }
@@ -851,10 +851,10 @@ class DiagnosticsInstrumentedTest {
     }
 
     private fun record(code: DiagnosticCode): DiagnosticEvent {
-        val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
+        val previous = VpnDiagnostics.history.value.entries.map { it.id }.toSet()
         VpnDiagnostics.record(code)
-        await { VpnDiagnostics.events.value.any { it.id !in previous && it.code == code } }
-        return VpnDiagnostics.events.value.first { it.id !in previous && it.code == code }
+        await { VpnDiagnostics.history.value.entries.any { it.id !in previous && it.code == code } }
+        return VpnDiagnostics.history.value.entries.first { it.id !in previous && it.code == code }
     }
 
     private fun await(condition: () -> Boolean) {

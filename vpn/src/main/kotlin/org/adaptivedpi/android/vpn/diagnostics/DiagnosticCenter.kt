@@ -3,36 +3,49 @@ package org.adaptivedpi.android.vpn.diagnostics
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.adaptivedpi.android.vpn.VpnState
+import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** Содержимое и достоверность одной публикации журнала ошибок. */
+data class DiagnosticHistorySnapshot(
+    val entries: List<DiagnosticEvent> = emptyList(),
+    val loaded: Boolean = false,
+    val unreadableRecords: Long = 0,
+    val storageError: Boolean = false,
+) {
+    val incomplete get() = !loaded || unreadableRecords > 0 || storageError
+}
 
 internal class DiagnosticCenter(
     private val journal: DiagnosticJournal,
     private val version: String?,
     private val api: Int,
     private val androidVersion: String?,
-    private val current: MutableStateFlow<List<DiagnosticEvent>> = MutableStateFlow(emptyList()),
-    private val historyIncomplete: MutableStateFlow<Boolean> = MutableStateFlow(true),
+    private val current: MutableStateFlow<DiagnosticHistorySnapshot> = MutableStateFlow(DiagnosticHistorySnapshot()),
     private val notify: (DiagnosticEvent) -> Boolean,
 ) {
-    val events = current.asStateFlow()
-    val unreadableRecords get() = journal.unreadableRecords
+    val history = current.asStateFlow()
+    private var entries = emptyList<DiagnosticEvent>()
+    private var loaded = false
     private val collectingCrash = AtomicBoolean()
     private var historyRead = false
-    @Volatile private var logStorageError = false
+    private var logStorageError = false
     private var recoveryStorageError = false
-    val historyStorageError get() = logStorageError || recoveryStorageError
+
+    val recovered: List<Pair<DiagnosticEvent, UUID?>>
 
     init {
-        current.value = readHistory().orEmpty()
+        entries = readHistory().orEmpty()
+        recovered = recover()
+        loaded = true
+        publishHistory()
     }
-
-    val recovered = recover().also { publishHistoryCompleteness() }
 
     @Synchronized
     fun record(code: DiagnosticCode, vpn: VpnSnapshot, error: Throwable? = null, cleanup: VpnCleanupDetails? = null): DiagnosticEvent {
         val entry = newEvent(code, vpn, error, cleanup = cleanup)
-        store(listOf(entry) + current.value)
+        store(listOf(entry) + entries)
         notifyOnce(entry.id)
         return entry
     }
@@ -43,9 +56,9 @@ internal class DiagnosticCenter(
      */
     @Synchronized
     fun recordProcessExits(records: List<ProcessExitRecord>) {
-        if (!historyRead) readHistory()?.let { current.value = journal.bounded(current.value + it) }
+        if (!historyRead) readHistory()?.let { entries = journal.bounded(entries + it) }
         val processed = journal.processExitIds
-        val known = current.value.mapTo(processed.toHashSet()) { it.id }
+        val known = entries.mapTo(processed.toHashSet()) { it.id }
         val observed = mutableListOf<UUID>()
         val added = records.take(ExitReasonReader.MAX_RECORDS).mapNotNull { record ->
             val code = ExitReasonReader.codeOf(record.reason) ?: return@mapNotNull null
@@ -56,40 +69,44 @@ internal class DiagnosticCenter(
             // Android даёт календарную отметку. Срок хранения отсчитываем с момента наблюдения.
             newEvent(code, VpnSnapshot(VpnState.Idle), id = id, timeMillis = record.timestampMillis)
         }
-        if (observed.any { it !in processed }) store(added + current.value, observed)
+        if (observed.any { it !in processed }) {
+            store(added + entries, observed)
+        } else {
+            publishHistory()
+        }
     }
 
     @Synchronized
     fun persistCritical(code: DiagnosticCode, vpn: VpnSnapshot, error: Throwable?, activeId: UUID?): UUID {
         val entry = newEvent(code, vpn, error, activeId ?: UUID.randomUUID())
-        if (current.value.none { it.id == entry.id }) {
-            if (store(listOf(entry) + current.value) && activeId != null) clearActive(activeId)
+        if (entries.none { it.id == entry.id }) {
+            if (store(listOf(entry) + entries) && activeId != null) clearActive(activeId)
         }
         return entry.id
     }
 
     @Synchronized
     fun prune() {
-        val retained = journal.bounded(current.value)
-        if (retained != current.value) store(retained)
+        val retained = journal.bounded(entries)
+        if (retained != entries) store(retained)
     }
 
     @Synchronized
     fun acknowledge(id: UUID) {
-        store(current.value.map { if (it.id == id && !it.acknowledged) it.copy(acknowledged = true) else it })
+        store(entries.map { if (it.id == id && !it.acknowledged) it.copy(acknowledged = true) else it })
     }
 
     @Synchronized
     fun notifyOnce(id: UUID) {
         prune()
-        val event = current.value.firstOrNull { it.id == id } ?: return
+        val event = entries.firstOrNull { it.id == id } ?: return
         if (!event.requiresNotification || event.notified || event.acknowledged) return
-        val duplicate = current.value.any {
+        val duplicate = entries.any {
             it.id != id && it.notified && it.code == event.code && it.exceptionKind == event.exceptionKind &&
                 journal.now() - it.timeMillis in 0 until ALERT_INTERVAL_MILLIS
         }
         if (duplicate || runCatching { notify(event) }.getOrDefault(false)) {
-            store(current.value.map { if (it.id == id) it.copy(notified = true) else it })
+            store(entries.map { if (it.id == id) it.copy(notified = true) else it })
         }
     }
 
@@ -105,6 +122,7 @@ internal class DiagnosticCenter(
         runCatching {
             if (id == null || journal.readActive()?.id == id) journal.clearActive()
         }
+        publishHistory()
     }
 
     fun captureCrash(vpn: VpnSnapshot, error: Throwable, activeId: UUID? = null) {
@@ -127,15 +145,15 @@ internal class DiagnosticCenter(
         }
         // Уже прочитанные события сохраняют свои отметки, если удаление слота не удалось.
         val newEvents = recovered.filter { event ->
-            val previous = current.value.firstOrNull { it.id == event.id }
+            val previous = entries.firstOrNull { it.id == event.id }
             previous == null || event.code == DiagnosticCode.AppCrash && previous.code != DiagnosticCode.AppCrash
         }
-        val merged = newEvents + current.value
+        val merged = newEvents + entries
         if (store(merged)) {
-            if (crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }) {
+            if (crash != null && entries.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }) {
                 runCatching(journal::clearCrash)
             }
-            if (interrupted != null && current.value.any { it.id == interrupted.id || it.id == crash?.id }) {
+            if (interrupted != null && entries.any { it.id == interrupted.id || it.id == crash?.id }) {
                 runCatching(journal::clearActive)
             }
         }
@@ -145,21 +163,26 @@ internal class DiagnosticCenter(
         }
     }
 
-    private fun store(entries: List<DiagnosticEvent>, observedExits: List<UUID> = emptyList()): Boolean {
+    private fun store(candidates: List<DiagnosticEvent>, observedExits: List<UUID> = emptyList()): Boolean {
         val unread = if (historyRead) emptyList() else readHistory()
         val previous = journal.processExitIds
         val ids = if (observedExits.isEmpty()) previous else
             (observedExits + previous).distinct().take(ExitReasonReader.MAX_RECORDS)
-        val bounded = journal.bounded(entries + unread.orEmpty(), ids)
-        current.value = bounded
+        val bounded = journal.bounded(candidates + unread.orEmpty(), ids)
         val saved = historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+        entries = bounded
         logStorageError = !saved
-        publishHistoryCompleteness()
+        if (loaded) publishHistory()
         return saved
     }
 
-    private fun publishHistoryCompleteness() {
-        historyIncomplete.value = historyStorageError || unreadableRecords > 0
+    private fun publishHistory() {
+        current.value = DiagnosticHistorySnapshot(
+            entries = Collections.unmodifiableList(entries),
+            loaded = loaded,
+            unreadableRecords = journal.unreadableRecords,
+            storageError = logStorageError || recoveryStorageError,
+        )
     }
 
     private fun readHistory() = runCatching(journal::read)

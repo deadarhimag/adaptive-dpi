@@ -25,11 +25,15 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
+import org.adaptivedpi.android.ui.DiagnosticHistory
 import org.adaptivedpi.android.ui.VpnEventJournal
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticHistorySnapshot
+import org.adaptivedpi.android.vpn.diagnostics.VpnSnapshot
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
@@ -82,6 +86,8 @@ class BuildAndDiagnosticsUiTest {
     @Test
     fun vpnJournalSummarySeparatesMeasuredPartialAndUnknownInBothThemes() {
         val history = mutableStateOf(VpnEventHistoryState(droppedCritical = 1))
+        val errors = mutableStateOf(DiagnosticHistorySnapshot())
+        val savedError = DiagnosticEvent.create(DiagnosticCode.SaveFailed, "0.1.0", 34, VpnSnapshot(VpnState.Idle))
         val mode = mutableStateOf(ThemeMode.Light)
         val empty = VpnEventHistoryState(loaded = true)
         val entries = listOf(
@@ -111,6 +117,7 @@ class BuildAndDiagnosticsUiTest {
                 AdaptiveDpiTheme(mode.value) {
                     Column(Modifier.verticalScroll(rememberScrollState())) {
                         VpnEventJournal(history.value, onClear = {})
+                        DiagnosticHistory(errors.value) {}
                     }
                 }
             }
@@ -120,7 +127,21 @@ class BuildAndDiagnosticsUiTest {
             compose.runOnIdle {
                 mode.value = theme
                 history.value = VpnEventHistoryState(droppedCritical = 1)
+                errors.value = DiagnosticHistorySnapshot()
             }
+            val unknownErrors = string(R.string.diagnostic_history_incomplete)
+            val emptyErrors = string(R.string.diagnostic_empty)
+            compose.onNodeWithText(unknownErrors).assertExists()
+            compose.onNodeWithText(emptyErrors).assertDoesNotExist()
+            compose.runOnIdle { errors.value = DiagnosticHistorySnapshot(loaded = true) }
+            compose.onNodeWithText(emptyErrors).assertExists()
+            compose.onNodeWithText(unknownErrors).assertDoesNotExist()
+            compose.runOnIdle {
+                errors.value = DiagnosticHistorySnapshot(listOf(savedError), loaded = true, unreadableRecords = 1)
+            }
+            compose.onNodeWithText(unknownErrors).assertExists()
+            compose.onNodeWithText(savedError.code.description).assertExists()
+            compose.onNodeWithText(emptyErrors).assertDoesNotExist()
             compose.onNodeWithText(string(R.string.vpn_journal_loading)).assertIsDisplayed()
             compose.onNodeWithText(show).assertDoesNotExist()
             compose.onNodeWithText(zero).assertDoesNotExist()
@@ -207,12 +228,12 @@ class BuildAndDiagnosticsUiTest {
 
     @Test
     fun individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel() {
-        val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
+        val previous = VpnDiagnostics.history.value.entries.map { it.id }.toSet()
         VpnDiagnostics.record(DiagnosticCode.SaveFailed)
         compose.waitUntil(timeoutMillis = 5_000) {
-            VpnDiagnostics.events.value.any { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
+            VpnDiagnostics.history.value.entries.any { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
         }
-        val event = VpnDiagnostics.events.value.first { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
+        val event = VpnDiagnostics.history.value.entries.first { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
         try {
             compose.onNodeWithText(string(R.string.diagnostic_technical)).performClick()
             compose.onNodeWithText(string(R.string.diagnostic_export_error)).performScrollTo().performClick()
@@ -223,7 +244,7 @@ class BuildAndDiagnosticsUiTest {
         } finally {
             VpnDiagnostics.acknowledge(event.id)
             compose.waitUntil(timeoutMillis = 5_000) {
-                VpnDiagnostics.events.value.none { it.id == event.id && !it.acknowledged }
+                VpnDiagnostics.history.value.entries.none { it.id == event.id && !it.acknowledged }
             }
         }
     }

@@ -152,7 +152,7 @@ internal class DiagnosticSnapshotPreparation(
                             }
                         }
                         val report = if (name != null) DiagnosticExports.readPending(app, name)
-                            else VpnDiagnostics.events.value.firstOrNull { it.id.toString() == id }?.report()
+                            else VpnDiagnostics.history.value.entries.firstOrNull { it.id.toString() == id }?.report()
                         if (report == null) return@withContext R.string.diagnostic_missing
                         ensureActive()
                         DiagnosticExports.save(app, uri, report)

@@ -155,7 +155,7 @@ class VpnLifecycleInstrumentedTest {
     @Test
     fun missingTargetPackageFailsStartupAndAllowsAnotherSession() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
+            val previous = VpnDiagnostics.history.value.entries.map { it.id }.toSet()
             try {
                 val failedSession = requestStart(scenario, applicationPackage = "org.adaptivedpi.ci.missing")
                 awaitState(VpnState.StartFailed)
@@ -174,9 +174,9 @@ class VpnLifecycleInstrumentedTest {
                 }
                 val error = runBlocking {
                     withTimeout(10_000) {
-                        VpnDiagnostics.events.first { events ->
-                            events.any { it.code == DiagnosticCode.TransportApplicationUnavailable && it.id !in previous }
-                        }.first { it.code == DiagnosticCode.TransportApplicationUnavailable && it.id !in previous }
+                        VpnDiagnostics.history.first { history ->
+                            history.entries.any { it.code == DiagnosticCode.TransportApplicationUnavailable && it.id !in previous }
+                        }.entries.first { it.code == DiagnosticCode.TransportApplicationUnavailable && it.id !in previous }
                     }
                 }
                 acknowledgeError(error.id)
@@ -199,7 +199,7 @@ class VpnLifecycleInstrumentedTest {
     private fun acknowledgeError(id: UUID) = runBlocking {
         VpnDiagnostics.acknowledge(id)
         withTimeout(10_000) {
-            VpnDiagnostics.events.first { events -> events.none { it.id == id && !it.acknowledged } }
+            VpnDiagnostics.history.first { history -> history.entries.none { it.id == id && !it.acknowledged } }
         }
     }
 
