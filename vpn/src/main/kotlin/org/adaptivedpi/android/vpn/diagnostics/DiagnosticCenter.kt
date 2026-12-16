@@ -115,6 +115,7 @@ internal class DiagnosticCenter(
         runCatching {
             journal.markActive(newEvent(DiagnosticCode.VpnInterrupted, vpn, id = id))
         }
+        publishHistory()
     }
 
     @Synchronized

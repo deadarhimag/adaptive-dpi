@@ -180,6 +180,7 @@
         "blockedWriteKeepsPreviousPublicationUntilOutcomeIsKnown",
         "capturedUnavailableSnapshotStaysUnknownAfterSuccessfulWrite",
         "loadingSnapshotRemainsUntilRecoveryIsResolved",
+        "markActivePublishesLossFromTheReplacedSlotImmediately",
         "partialHistoryPublishesUsableEntriesAndLossTogether"
       ],
       "org.adaptivedpi.android.vpn.diagnostics.DiagnosticCenterTest": [

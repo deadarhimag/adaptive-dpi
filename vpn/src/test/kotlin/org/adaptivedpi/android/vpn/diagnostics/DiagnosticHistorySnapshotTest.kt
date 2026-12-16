@@ -132,6 +132,36 @@ class DiagnosticHistorySnapshotTest {
         assertTrue(errorSection(state).contains("Нечитаемые записи журнала ошибок и слотов восстановления: 1."))
     }
 
+    @Test
+    fun markActivePublishesLossFromTheReplacedSlotImmediately() {
+        val journal = DiagnosticJournal(folder.root)
+        val center = center(journal)
+        val before = center.history.value
+        assertTrue(before.loaded && !before.incomplete && before.entries.isEmpty())
+        assertTrue(errorSection(before).contains("Записей нет."))
+
+        val slot = File(folder.root, "active-vpn")
+        slot.writeText("unsupported record\n")
+        center.markActive(vpn)
+
+        assertEquals(1L, journal.unreadableRecords)
+        assertEquals("loss\t1", slot.useLines { it.first() })
+        val after = center.history.value
+        val report = errorSection(after)
+        val falseEmpty = report.contains("Записей нет.")
+        println("ACTIVE_SLOT_CONTROL disk=${journal.unreadableRecords} published=${after.unreadableRecords} " +
+            "incomplete=${after.incomplete} falseEmpty=$falseEmpty")
+
+        assertEquals("published active-slot loss", 1L, after.unreadableRecords)
+        assertTrue(after.loaded && after.incomplete && after.entries.isEmpty())
+        assertFalse(after.storageError)
+        assertTrue(report.contains("Число записей неизвестно."))
+        assertFalse(falseEmpty)
+        assertEquals(0L, before.unreadableRecords)
+        assertFalse(before.incomplete)
+        assertTrue(errorSection(before).contains("Записей нет."))
+    }
+
     private fun center(journal: DiagnosticJournal) = DiagnosticCenter(journal, "0.1.0", 34, "14") { false }
 
     private fun errorSection(snapshot: DiagnosticHistorySnapshot) = combinedDiagnosticReport(
