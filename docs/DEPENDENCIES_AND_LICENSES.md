@@ -15,26 +15,145 @@
 
 Прямой просмотр magisk-zapret2 в веб-инструменте и загрузка `/raw/` оказались недоступны. `git ls-remote` вернул ревизию, а `docs/README.md`, `docs/LICENSING.md` и `docs/LICENSE.md` на этой ревизии прочитаны через [API Forgejo по исходному адресу](https://git-p2.zapret.moe/api/v1/repos/zapretdiscordyoutube/magisk-zapret2/contents/docs/LICENSING.md?ref=378947743bd5e6018097c3e89916c28fa670fc7d). Лицензии загружаемых внешних бинарников, Lua и импортированных активов не проверены по отдельности и не входят в эту оценку.
 
-## Библиотеки Kotlin
+## Реестр поставки
 
-| Библиотека и версия | Лицензия | Назначение |
+Основание — п. 14 [AGENTS.md](../AGENTS.md) и [задача 5.6](ROADMAP.md#56-лицензия-проекта). Запись создаётся при первом подключении компонента и обновляется при изменении версии, состава материалов, области применения или упаковки уведомлений.
+
+Каждая запись содержит точную ревизию компонента, назначение, перечень включённых материалов (исходники, ресурсы, бинарники по ABI), способ упаковки уведомлений и область применения. Для ещё не подтверждённых сведений явно указываются недостающие доказательства.
+
+Объявления сверены на ревизии `a7da893f7effe7eafa6dd338f023e96a77b41d14` по [каталогу версий](../gradle/libs.versions.toml), [составу проекта](../settings.gradle.kts), [корневому Gradle-файлу](../build.gradle.kts) и файлам модулей [app](../app/build.gradle.kts), [designsystem](../designsystem/build.gradle.kts), [vpn](../vpn/build.gradle.kts), [engine](../engine/build.gradle.kts).
+
+В таблицах указаны объявленные версии и источники ограничений версий. Фактически разрешённые версии, транзитивные зависимости и состав APK требуют отдельной сверки. Объявление в Gradle, наличие файла в исходниках или ссылки в интерфейсе сами по себе не подтверждают включение материала в APK.
+
+### Уровни подтверждения лицензий и уведомлений
+
+| Обозначение | Подтверждение |
+| --- | --- |
+| AX | Apache-2.0 по [LICENSE.txt AndroidX](https://android.googlesource.com/platform/frameworks/support/+/androidx-main/LICENSE.txt). Проверен общий текст проекта. POM и содержимое конкретного выпуска не проверены |
+| AT | Apache-2.0 по [LICENSE AndroidX Test](https://github.com/android/android-test/blob/main/LICENSE). Проверен общий текст проекта. Конкретный выпуск 1.7.0 требует сверки |
+| KT | Apache-2.0 по [LICENSE.txt Kotlin v2.3.21](https://github.com/JetBrains/kotlin/blob/v2.3.21/license/LICENSE.txt). Отдельные артефакты плагинов и их вложенные материалы требуют сверки |
+| KC | Apache-2.0 по [LICENSE.txt kotlinx.coroutines 1.10.2](https://github.com/Kotlin/kotlinx.coroutines/blob/1.10.2/LICENSE.txt). В исходном проекте имеется [NOTICE kotlinx.coroutines](https://github.com/Kotlin/kotlinx.coroutines/blob/5f8900478a8e20c073145b1608fbc71fe3d7378b/license/NOTICE.txt#L1-L8). Применимость уведомления проверяется по фактической поставке |
+| KS | Apache-2.0 по [LICENSE.txt kotlinx.serialization v1.11.0](https://github.com/Kotlin/kotlinx.serialization/blob/v1.11.0/LICENSE.txt) |
+| JU | EPL-1.0 по [LICENSE-junit.txt JUnit r4.13.2](https://github.com/junit-team/junit4/blob/r4.13.2/LICENSE-junit.txt) |
+| MS | Apache-2.0 по [LICENSE Material Design Icons](https://github.com/google/material-design-icons/blob/10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7/LICENSE) |
+| AG | Лицензия конкретной поставки Android Gradle Plugin 8.13.2 не подтверждена. Требуется проверка опубликованных POM, JAR и уведомлений |
+
+Состояние «ссылка» означает наличие соответствующей ссылки в [AboutScreen.kt](../app/src/main/kotlin/org/adaptivedpi/android/ui/AboutScreen.kt) и подписи в [strings.xml](../app/src/main/res/values/strings.xml). Полнота уведомлений и упаковка текстов лицензий в APK не проверены. Для инструментов сборки и тестовых компонентов отдельно проверяются условия распространения самих инструментов, тестовых пакетов и сопровождающих материалов.
+
+### Сборочные инструменты и плагины
+
+Все шесть плагинов объявлены в корневом блоке `plugins` через `alias(...) apply false`. В таблице перечислены фактические применения в блоках `plugins` модулей. Версии берутся из `[versions]` каталога.
+
+| ID плагина / alias | Версия и ключ | Модули | Назначение | Лицензия | Уведомление |
+| --- | --- | --- | --- | --- | --- |
+| `com.android.application` / `android-application` | 8.13.2 / `agp` | `:app` | Сборка Android-приложения | AG | Уведомления поставки плагина не проверены |
+| `com.android.library` / `android-library` | 8.13.2 / `agp` | `:designsystem`, `:vpn` | Сборка Android-библиотек | AG | Уведомления поставки плагина не проверены |
+| `org.jetbrains.kotlin.android` / `kotlin-android` | 2.3.21 / `kotlin` | `:app`, `:designsystem`, `:vpn` | Компиляция Kotlin для Android | KT | Общая ссылка Kotlin. Поставка плагина не проверена |
+| `org.jetbrains.kotlin.plugin.compose` / `kotlin-compose` | 2.3.21 / `kotlin` | `:app`, `:designsystem` | Компиляция Compose | KT | Общая ссылка Kotlin. Поставка плагина не проверена |
+| `org.jetbrains.kotlin.jvm` / `kotlin-jvm` | 2.3.21 / `kotlin` | `:engine` | Компиляция Kotlin/JVM | KT | Общая ссылка Kotlin. Поставка плагина не проверена |
+| `org.jetbrains.kotlin.plugin.serialization` / `kotlin-serialization` | 2.3.21 / `kotlin` | Только корневое объявление `apply false` | Генерация сериализаторов при будущем подключении | KT | Общая ссылка Kotlin. В модулях не применяется |
+
+Gradle 8.13 закреплён в [gradle-wrapper.properties](../gradle/wrapper/gradle-wrapper.properties). В `gradlew` и `gradlew.bat` сохранены исходные заголовки Apache-2.0. [Лицензия Gradle 8.13](https://github.com/gradle/gradle/blob/v8.13.0/LICENSE) содержит также сведения о сторонних компонентах. Происхождение и уведомления конкретного `gradle-wrapper.jar` отдельно не сверены.
+
+Для всех четырёх модулей задан `jvmToolchain(17)`. Android-модули используют `compileSdk = 36`, `minSdk = 29` из каталога. В `:vpn` закреплён Android NDK `28.2.13676358`. Это параметры сборочной среды. Поставщик JDK, состав установленных SDK и NDK и условия распространения их отдельных материалов требуют проверки при включении таких материалов в поставку.
+
+### Производственные зависимости Gradle
+
+Область — основной код приложения и библиотек. `implementation` и `api` указаны по объявлениям модулей. Наличие конкретных классов или ресурсов в конечном APK проверяется в 5.6.
+
+| Координаты / alias | Версия и источник | Модуль | Конфигурация | Назначение | Лицензия | Уведомление |
+| --- | --- | --- | --- | --- | --- | --- |
+| `androidx.activity:activity-compose` / `activity-compose` | 1.10.1 / `activity` | `:app` | `implementation` | Интеграция Activity и Compose | AX | Ссылка AndroidX |
+| `androidx.core:core` / `androidx-core` | 1.15.0 / `androidx-core` | `:app` | `implementation` | Базовые AndroidX API и совместимость | AX | Ссылка AndroidX |
+| `androidx.compose.foundation:foundation` / `compose-foundation` | Compose BOM | `:app`, `:designsystem` | `implementation` | Базовые компоненты, компоновка и взаимодействие | AX | Ссылка AndroidX |
+| `androidx.compose.material3:material3` / `compose-material3` | Compose BOM | `:app`, `:designsystem` | `implementation` | Компоненты и темы Material 3 | AX | Ссылка AndroidX |
+| `androidx.compose.ui:ui` / `compose-ui` | Compose BOM | `:app`, `:designsystem` | `implementation` | UI API Jetpack Compose | AX | Ссылка AndroidX |
+| `androidx.lifecycle:lifecycle-runtime-compose` / `lifecycle-runtime-compose` | 2.9.4 / `lifecycle` | `:app` | `implementation` | Интеграция Compose с жизненным циклом | AX | Ссылка AndroidX |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-core` / `coroutines-core` | 1.10.2 / `coroutines` | `:vpn` | `api` | Корутины и асинхронные API модуля | KC | Ссылка kotlinx.coroutines. [NOTICE исходного проекта](https://github.com/Kotlin/kotlinx.coroutines/blob/5f8900478a8e20c073145b1608fbc71fe3d7378b/license/NOTICE.txt#L1-L8). Применимость и упаковка уведомления требуют сверки |
+
+Внутренние зависимости проекта имеют общую ревизию исходников и [лицензию проекта MIT](../LICENSE). Отдельные сторонние материалы каждого модуля учитываются самостоятельно.
+
+| Модуль | Конфигурация и зависимость | Назначение |
 | --- | --- | --- |
-| `org.jetbrains.kotlinx:kotlinx-serialization-json` 1.11.0, тег `v1.11.0` (`6956af2`), плагин `org.jetbrains.kotlin.plugin.serialization` | Apache 2.0 (`LICENSE.txt` в теге) | JSON хранения анализа и экспорта ([ARCHITECTURE.md](ARCHITECTURE.md), «Реализация модулей»). Выпуск 1.11.0 собран на Kotlin 2.3.20; 1.12.0 собран на Kotlin 2.4.10 и с Kotlin проекта 2.3.21 не берётся |
+| `:app` | `implementation(project(":designsystem"))` | Общая дизайн-система |
+| `:app` | `implementation(project(":vpn"))` | Подключение Android-модуля VPN |
+| `:vpn` | `implementation(project(":engine"))` | Подключение JVM-модуля движка |
+
+### Платформа Compose BOM
+
+| Координаты / alias | Версия и источник | Модуль | Конфигурация | Назначение | Лицензия | Уведомление |
+| --- | --- | --- | --- | --- | --- | --- |
+| `androidx.compose:compose-bom` / `compose-bom` | 2024.06.00 / `compose-bom` | `:app`, `:designsystem` | `implementation(platform(...))` | Согласование версий производственных библиотек Compose | AX, POM платформы не проверен | Общая ссылка AndroidX. Метаданные платформы требуют сверки |
+| `androidx.compose:compose-bom` / `compose-bom` | 2024.06.00 / `compose-bom` | `:app` | `androidTestImplementation(platform(...))` | Согласование версий Compose в инструментальных тестах | AX, POM платформы не проверен | Отдельная упаковка уведомлений тестов не проверена |
+
+Версии `foundation`, `material3`, `ui` и `ui-test-junit4` в каталоге отдельно не заданы. Для них применяется [механизм Compose BOM](https://developer.android.com/develop/ui/compose/bom). Версия платформы не является версией каждой библиотеки. При проверке поставки сверяются [таблица соответствия BOM](https://developer.android.com/develop/ui/compose/bom/bom-mapping), POM платформы и фактически разрешённый граф каждой конфигурации. Комментарий каталога о Compose UI 1.6.8 не заменяет такую проверку.
+
+### Тестовые зависимости Gradle
+
+| Координаты / alias | Версия и источник | Модуль | Конфигурация | Назначение | Лицензия | Уведомление |
+| --- | --- | --- | --- | --- | --- | --- |
+| `androidx.test:core` / `androidx-test-core` | 1.7.0 / `androidx-test` | `:app` | `androidTestImplementation` | Android API для инструментальных тестов | AT | Отдельное уведомление AndroidX Test не найдено |
+| `androidx.test:runner` / `androidx-test-runner` | 1.7.0 / `androidx-test` | `:app` | `androidTestImplementation` | Запуск через `AndroidJUnitRunner` | AT | Отдельное уведомление AndroidX Test не найдено |
+| `androidx.compose.ui:ui-test-junit4` / `compose-ui-test-junit4` | Compose BOM | `:app` | `androidTestImplementation` | Проверки интерфейса Compose через JUnit 4 | AX | Общая ссылка AndroidX. Тестовая поставка не проверена |
+| `junit:junit` / `junit` | 4.13.2 / `junit` | `:app` | `androidTestImplementation` | Инструментальные тесты JUnit 4 | JU | Отдельное уведомление JUnit не найдено |
+| `junit:junit` / `junit` | 4.13.2 / `junit` | `:engine`, `:vpn` | `testImplementation` | Локальные модульные тесты | JU | Отдельное уведомление JUnit не найдено |
+
+Область этих объявлений ограничена тестами. Для EPL-1.0 отдельно оцениваются условия распространения тестового APK и других материалов, содержащих JUnit. Состав производственного APK проверяется независимо.
+
+### Подключённые графические ресурсы
+
+Material Symbols Outlined согласованы пользователем 24.11.2026, частично подключены 25.11.2026 для задачи 2.4g. Источник — `google/material-design-icons`, ревизия `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`. Для каждого имени `name` исходный файл расположен в `symbols/web/name/materialsymbolsoutlined/name_24px.svg`.
+
+Все пять исходных SVG преобразованы в Android VectorDrawable. Сопоставление выполнено по `pathData` и атрибуту `d` исходного SVG. Доступ из интерфейса организован через [AdaptiveIcons.kt](../designsystem/src/main/kotlin/org/adaptivedpi/android/designsystem/AdaptiveIcons.kt). Отдельная Maven-библиотека значков не объявлена.
+
+| Источник | Ресурс | Модуль и конфигурация | Назначение | Лицензия | Уведомление |
+| --- | --- | --- | --- | --- | --- |
+| `home` | `ic_home.xml` | `:designsystem`, `src/main/res/drawable` | Главный экран | MS | Комментарий XML и ссылка Material Symbols |
+| `power_settings_new` | `ic_power.xml` | `:designsystem`, `src/main/res/drawable` | Кнопка питания | MS | Комментарий XML и ссылка Material Symbols |
+| `description` | `ic_journal.xml` | `:designsystem`, `src/main/res/drawable` | Навигация к диагностике | MS | Комментарий XML и ссылка Material Symbols |
+| `settings` | `ic_settings.xml` | `:designsystem`, `src/main/res/drawable` | Настройки | MS | Комментарий XML и ссылка Material Symbols |
+| `chevron_right` | `ic_chevron_right.xml` | `:designsystem`, `src/main/res/drawable` | Переход из строки списка | MS | Комментарий XML и ссылка Material Symbols |
+
+Для следующих двух ресурсов зафиксирована ревизия проекта. Отдельный внешний источник в XML не указан. До подтверждения происхождения их нельзя автоматически относить к Material Symbols или считать доказанно оригинальными материалами.
+
+| Ресурс и Git blob | Модуль и конфигурация | Назначение | Лицензия и уведомление |
+| --- | --- | --- | --- |
+| `ic_app.xml`, `5ebc2fda7c9970cf048b0bde126c62cfe16f5e3a` | `:app`, `src/main/res/drawable` | Значок приложения в манифесте | Корневая MIT проекта. Отдельное происхождение и необходимость сторонней атрибуции не подтверждены |
+| `ic_vpn_notification.xml`, `95ca9b4b2bfb93ccd48ea6742008d3f57651993c` | `:vpn`, `src/main/res/drawable` | Значок уведомлений | Корневая MIT проекта. Отдельное происхождение и необходимость сторонней атрибуции не подтверждены |
+
+### Нативные компоненты
+
+Ревизии и лицензии HEV и четырёх вложенных компонентов приведены ниже в разделах «Вложенные компоненты hev-socks5-tunnel» и «Решение по транспорту». Область — `:vpn`, `externalNativeBuild.ndkBuild`, [Android.mk](../vpn/src/main/hev/Android.mk). Заданы ABI `arm64-v8a` и `x86_64`.
+
+[prepare-hev.py](../scripts/prepare-hev.py) предусматривает копирование пяти файлов `LICENSE` в `.native/assets/native-licenses/` под именами `hev-socks5-tunnel.txt`, `hev-socks5-core.txt`, `hev-task-system.txt`, `lwip.txt`, `yaml.txt`. Каталог `.native/assets` подключён к `sourceSets["main"].assets` модуля `:vpn`.
+
+Наличие файлов в конкретном APK, их полнота и соответствие фактически собранным исходникам по ABI требуют проверки. Текущий путь `assets/native-licenses/` отличается от целевого `assets/licenses/` в задаче 5.6. На экране «О приложении» отдельные ссылки на эти пять компонентов не найдены.
 
 ## Запланированные зависимости
 
-Проверено 24 ноября 2026 года по файлам лицензий в репозиториях. Подключаются в задаче, указанной в таблице; другие новые зависимости - только с согласия пользователя (п. 26 AGENTS.md).
+План согласован по [ARCHITECTURE.md](ARCHITECTURE.md) и [ROADMAP.md](ROADMAP.md). Модуль `:analysis` отсутствует в текущем `settings.gradle.kts`. Указанные ниже будущие подключения не входят в перечень фактических зависимостей модулей.
 
-| Компонент | Лицензия, чем проверено | Где | Задача | Согласовано |
-| --- | --- | --- | --- | --- |
-| Public Suffix List, `public_suffix_list.dat` | MPL 2.0 - заголовок файла | Ресурс `:analysis` (в APK) | 2.1 | Да (пользователь) |
-| Material Symbols Outlined, `google/material-design-icons` (только нужные SVG, переведённые в векторные ресурсы) | Apache 2.0 - `LICENSE` | `:designsystem` (в APK) | 2.4g; **подключён частично 25.11.2026**: ревизия `10ecc14790612ca8fd164e3f4ffe9c16fc50d5b7`, значки `home`, `power_settings_new`, `description`, `settings`, `chevron_right` (`designsystem/src/main/res/drawable/ic_*.xml`); уведомление - в «О приложении» | Да (пользователь, 24.11.2026) |
-| `kotlinx-coroutines-test` той же версии, что `kotlinx-coroutines-core` (1.10.2) | Apache 2.0 - репозиторий `Kotlin/kotlinx.coroutines` (тот же, что у уже подключённой `coroutines-core`) | Только тесты `:analysis` | 2.1 | Да (пользователь, 24.11.2026) |
-| `NetfilterQueue`, `oremanj/python-netfilterqueue` | MIT - `LICENSE.txt` | Только DPI-стенд в CI, не в APK | 2.3 | Да (пользователь, 24.11.2026) |
+| Компонент | Версия и источник | Модуль, область и задача | Назначение | Лицензия и уведомление | Согласование |
+| --- | --- | --- | --- | --- | --- |
+| `org.jetbrains.kotlinx:kotlinx-serialization-json` / `serialization-json` | 1.11.0 / `serialization`, тег `v1.11.0`, коммит `6956af2e6073347c7832c3c5b374fa3b5a345956` | `:analysis` 2.1, `:app` 3.9. Конфигурации пока не объявлены | JSON хранения анализа и экспорта | KS. Отдельная ссылка в разделе «О приложении» на проверенной ревизии не найдена. В исходном проекте имеется [NOTICE](https://github.com/Kotlin/kotlinx.serialization/blob/6956af2e6073347c7832c3c5b374fa3b5a345956/license/NOTICE.txt#L1-L8). Применимость проверяется при подключении | Да, по архитектуре проекта |
+| `org.jetbrains.kotlin.plugin.serialization` | 2.3.21 / `kotlin` | Будущее применение в `plugins` модулей `:analysis` и `:app` | Генерация сериализаторов | KT. Текущее корневое объявление учтено в сборочных инструментах | Да, по архитектуре проекта |
+| `publicsuffix/list`, `public_suffix_list.dat` | Ревизия будущей поставки не закреплена | Ресурс `:analysis`, 2.1 | Определение зарегистрированного домена | MPL-2.0. Источник сведений о лицензии — [проверенный заголовок файла](https://github.com/publicsuffix/list/blob/12c041cdee5e0c1f58bbb79e9b5bb8866d556023/public_suffix_list.dat#L1-L5). При подключении сохранить заголовок, указать точный источник и ревизию поставляемого файла | Да, пользователь |
+| `org.jetbrains.kotlinx:kotlinx-coroutines-test` | 1.10.2 по плану, совпадает с `coroutines`. Отдельного alias нет | Только тесты `:analysis`, 2.1. Конфигурация не объявлена | Управление выполнением корутин в тестах | KC. Уведомление для будущей тестовой поставки не проверено | Да, пользователь 24.11.2026 |
+| `NetfilterQueue`, `oremanj/python-netfilterqueue` | Версия и ревизия будущей поставки не закреплены | Только стенд CI, 2.3. Вне Gradle Android-приложения | Компонент испытательного стенда | MIT по [LICENSE.txt](https://github.com/oremanj/python-netfilterqueue/blob/master/LICENSE.txt). Уведомление конкретного выпуска не проверено | Да, пользователь 24.11.2026 |
 
-### Реестр поставки
+Ранее принятое обоснование версии сериализации сохраняется. Выпуск 1.11.0 собран на Kotlin 2.3.20. Выпуск 1.12.0 собран на Kotlin 2.4.10 и с Kotlin проекта 2.3.21 не берётся.
 
-Запись о компоненте делается при первом подключении и обновляется при каждом обновлении, а не только перед релизом: к задаче 5.6 в APK уже будут компоненты из нескольких задач. В записи: точная ревизия, назначение, перечень включённых материалов (исходники, ресурсы, бинарники по ABI), упаковка уведомления, область (APK, тесты или стенд). Запись с областью «тесты» или «стенд» не означает включения в APK. В задаче 5.6 реестр сверяется с фактическим APK.
+Дополнительные значки Material Symbols учитываются при фактическом подключении с указанием исходного SVG и ревизии. Другие новые зависимости согласуются с пользователем по правилам проекта.
+
+### Сверка при изменениях и перед выпуском
+
+1. Сопоставить в обе стороны `[libraries]`, `[plugins]`, корневые объявления, конфигурации всех модулей и строки реестра. Отдельно отметить неиспользованные alias и подключения только для тестов.
+2. Получить разрешённые графы зависимостей для проверяемых вариантов сборки. Учесть BOM, транзитивные зависимости, автоматически добавляемые библиотеки, замены и разрешение конфликтов версий.
+   - Отдельно установить фактически разрешённые артефакты и версии Kotlin stdlib для каждой конфигурации, проверить их лицензии, уведомления и включение в поставку. Стандартную библиотеку времени выполнения учитывать отдельно от компилятора Kotlin и сборочных плагинов.
+3. Для каждого фактически поставляемого материала сверить происхождение, точную версию, POM, содержимое AAR/JAR, исходные лицензии, авторские уведомления, NOTICE и сведения об изменениях. Для нативных материалов выполнить сверку по ABI.
+4. Сопоставить граф и исходные материалы с содержимым конкретного APK. Зафиксировать SHA исходников, вариант сборки и SHA-256 артефакта. Тестовые APK и материалы стенда учитывать отдельно.
+5. Проверить совместимость фактической поставки с MIT проекта, обязательные уведомления в «О приложении» и тексты в `assets/licenses/` по задаче 5.6. Отдельно проверить выполнение применимых условий [Apache-2.0, раздел 4](https://www.apache.org/licenses/LICENSE-2.0).
+6. Зафиксировать неподтверждённые компоненты и расхождения до допуска к выпуску. Наличие записи в реестре само по себе не подтверждает лицензионную готовность поставки.
 
 Отвергнуто: scapy (GPLv2 - `LICENSE`) для стенда - разбор пакетов пишется своим кодом; библиотеки DoH и HTTP-клиенты - [ARCHITECTURE.md](ARCHITECTURE.md), Т2.
 
@@ -63,7 +182,7 @@
 
 Выбранный для действующей реализации тракт служит базовой линией 1B. На 1C решение сохраняется или пересматривается по сравнительным измерениям и проверке поставки. [Программа исследования](TRANSPORT.md#программа-исследования-1b).
 
-Транспорт использует **heiher/hev-socks5-tunnel** на ревизии `fc3f90040b8d4b537341c96538669a9b2e35d514` и четыре версии из таблицы подмодулей. `scripts/prepare-hev.py` получает исходники из закреплённых Git-деревьев, проверяет ревизии и копирует исходные лицензии в `assets/native-licenses`. Сборка NDK `28.2.13676358` создаёт `libadaptive-hev.so` для arm64-v8a и x86_64. В сборку идёт собственный JNI вместо `hev-jni.c` и производные копии `hev-socks5-tunnel.c` с атомарными счётчиками и `hev-tunnel-linux.c` с точками диагностики (`hev-tunnel-linux-diagnostic.c`). Windows Wintun и исполняемый файл HEV в APK не входят. [Исходники HEV](https://github.com/heiher/hev-socks5-tunnel/tree/fc3f90040b8d4b537341c96538669a9b2e35d514) · [Android NDK и выравнивание](https://developer.android.com/guide/practices/page-sizes)
+Транспорт использует **heiher/hev-socks5-tunnel** на ревизии `fc3f90040b8d4b537341c96538669a9b2e35d514` и четыре версии из таблицы подмодулей. `scripts/prepare-hev.py` получает исходники из закреплённых Git-деревьев, проверяет ревизии и копирует исходные лицензии в `assets/native-licenses`. Сборка NDK `28.2.13676358` создаёт `libadaptive-hev.so` для arm64-v8a и x86_64. В сборку идёт собственный JNI вместо `hev-jni.c` и производные копии `hev-socks5-tunnel.c` с атомарными счётчиками и `hev-tunnel-linux.c` с точками диагностики (`hev-tunnel-linux-diagnostic.c`). В конфигурации Android-сборки Windows Wintun и отдельный исполняемый файл HEV не предусмотрены. Их отсутствие в конкретном APK проверяется при сверке артефакта. [Исходники HEV](https://github.com/heiher/hev-socks5-tunnel/tree/fc3f90040b8d4b537341c96538669a9b2e35d514) · [Android NDK и выравнивание](https://developer.android.com/guide/practices/page-sizes)
 
 | Альтернатива | Возможности и цена интеграции |
 | --- | --- |
@@ -78,4 +197,4 @@
 - Зафиксировать точный коммит, происхождение исходников, состав нативных и Gradle-зависимостей и перечень включённых файлов. Перепроверить лицензии подмодулей и условия исходников, ресурсов, патчей и бинарников в конкретной сборке.
 - Для MIT сохранить исходные уведомления об авторстве и текст разрешения в требуемых копиях. Для BSD сохранить условия и отказ от гарантий в исходниках, а для бинарной поставки — в сопровождающих материалах. Предусмотреть включение уведомлений в дистрибутив и доступ к ним из интерфейса.
 - При рассмотрении GPL или AGPL проверить, распространяется ли copyleft на совмещённую работу и какие исходники, уведомления и материалы сборки требуется предоставить. Для AGPL отдельно оценить §13, если изменённая программа поддерживает удалённое сетевое взаимодействие. Разные процессы или JNI сами по себе не определяют лицензионную границу. [Текст GPLv3](https://github.com/romanvht/ByeByeDPI/blob/ee87264e3bab779d3c23e41e11c45d5f8189faec/LICENSE) · [Текст AGPLv3](https://git.zapret.moe/zapretdiscordyoutube/magisk-zapret2/src/branch/main/docs/LICENSE.md)
-- Лицензия проекта MIT. Совместимы с ней MIT, BSD-3-Clause и Apache 2.0 при сохранении уведомлений, MPL 2.0 - для файла данных PSL, который поставляется без изменений с заголовком лицензии. GPL и AGPL-код (ByeByeDPI, magisk-zapret2) в сборку не включается. Состав сборки и уведомления проверяются в задаче 5.6.
+- Лицензия проекта MIT. Совместимы с ней MIT, BSD-3-Clause и Apache 2.0 при сохранении уведомлений, MPL 2.0 - для файла данных PSL при его будущей поставке без изменений с сохранением заголовка лицензии. GPL и AGPL-код (ByeByeDPI, magisk-zapret2) в сборку не включается. Состав сборки и уведомления проверяются в задаче 5.6.
