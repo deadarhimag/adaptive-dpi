@@ -6,7 +6,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.stringResource
@@ -15,9 +14,12 @@ import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 
 @Composable
-internal fun TransportJournalPanel(journal: TransportJournalView, onSave: () -> Unit, onShare: () -> Unit) {
+internal fun TransportJournalPanel(
+    journal: TransportJournalView,
+    preparing: Boolean,
+    onExport: () -> Unit,
+) {
     var visible by rememberSaveable { mutableIntStateOf(15) }
-    var showExport by rememberSaveable { mutableStateOf(false) }
     AdaptivePanel {
         Text(stringResource(R.string.transport_summary), style = MaterialTheme.typography.titleMedium)
         val session = journal.session
@@ -27,7 +29,7 @@ internal fun TransportJournalPanel(journal: TransportJournalView, onSave: () -> 
     }
     AdaptivePanel {
         Text(stringResource(R.string.transport_journal), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = { showExport = true }, enabled = journal.ready) {
+        OutlinedButton(onClick = onExport, enabled = journal.ready && !preparing) {
             Text(stringResource(R.string.transport_export))
         }
         Text(stringResource(R.string.transport_privacy), style = MaterialTheme.typography.bodySmall)
@@ -39,7 +41,5 @@ internal fun TransportJournalPanel(journal: TransportJournalView, onSave: () -> 
             OutlinedButton(onClick = { visible += 15 }) { Text(stringResource(R.string.transport_show_more)) }
         }
     }
-    if (showExport) {
-        DiagnosticExportDialog(R.string.transport_export, onSave, onShare, onCancel = { showExport = false })
-    }
+    if (preparing) Text(stringResource(R.string.transport_loading))
 }

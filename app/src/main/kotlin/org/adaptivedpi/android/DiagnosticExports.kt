@@ -15,6 +15,7 @@ import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
+import java.security.MessageDigest
 
 class DiagnosticFileProvider : FileProvider()
 
@@ -34,9 +35,33 @@ internal object DiagnosticExports {
 
     fun save(context: Context, uri: Uri, report: String) = save(context, uri) { it.write(report) }
 
-    suspend fun saveTransportJournal(context: Context, uri: Uri) = save(context, uri) {
-        TransportDiagnostics.export(it)
+    // Храним строки вместе с разделителями. Журнал может быть больше квоты pending-export.
+    suspend fun transportReport(): List<String> {
+        val lines = ArrayList<String>()
+        val writer = object : Writer() {
+            private val line = StringBuilder()
+            override fun write(buffer: CharArray, offset: Int, length: Int) {
+                for (i in offset until offset + length) {
+                    line.append(buffer[i])
+                    if (buffer[i] == '\n') flush()
+                }
+            }
+
+            override fun flush() {
+                if (line.isNotEmpty()) {
+                    lines.add(line.toString())
+                    line.clear()
+                }
+            }
+
+            override fun close() = flush()
+        }
+        writer.use { TransportDiagnostics.export(it) }
+        return java.util.Collections.unmodifiableList(lines)
     }
+
+    fun saveTransportJournal(context: Context, uri: Uri, report: List<String>) =
+        save(context, uri) { writer -> report.forEach { writer.write(it) } }
 
     private inline fun save(context: Context, uri: Uri, write: (Writer) -> Unit) {
         require(uri.scheme == "content")
@@ -45,12 +70,11 @@ internal object DiagnosticExports {
 
     fun shareIntent(context: Context, event: DiagnosticEvent): Intent = shareIntent(context, fileName(event), event.report())
 
-    fun shareIntent(context: Context, fileName: String, report: String): Intent =
-        shareIntent(context, fileName) { it.write(report) }
+    fun shareIntent(context: Context, fileName: String, report: String, onPrepared: ((File) -> Unit)? = null): Intent =
+        shareIntent(context, fileName, onPrepared) { it.write(report) }
 
-    suspend fun shareTransportJournal(context: Context): Intent = shareIntent(context, TRANSPORT_FILE_NAME) {
-        TransportDiagnostics.export(it)
-    }
+    fun shareTransportJournal(context: Context, report: List<String>): Intent =
+        shareIntent(context, TRANSPORT_FILE_NAME) { writer -> report.forEach { writer.write(it) } }
 
     fun shareChooser(send: Intent, title: CharSequence): Intent = Intent.createChooser(send, title)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -89,7 +113,7 @@ internal object DiagnosticExports {
 
     /**
      * Показанный пользователю снимок общего отчёта на время системного диалога сохранения.
-     * Файл приватный и переживает гибель процесса; в сохранённом состоянии Activity хранится только имя.
+     * Файл приватный и переживает гибель процесса; в состоянии Activity хранятся ID с отпечатком и ключ, без текста.
      */
     @Synchronized
     fun storePending(context: Context, report: String, name: String = "${java.util.UUID.randomUUID()}.txt"): String {
@@ -118,6 +142,28 @@ internal object DiagnosticExports {
         }
         retained.add(name)
         return name
+    }
+
+    fun fingerprint(report: String): String =
+        MessageDigest.getInstance("SHA-256").digest(report.toByteArray(Charsets.UTF_8))
+            .joinToString("") { "%02x".format(it) }
+
+    fun expectedFingerprint(id: String): String? {
+        val parts = id.split(':')
+        if (parts.size != 4 || parts[0] != "snapshot" || parts[1].isEmpty() ||
+            !pendingName.matches(parts[3])) return null
+        return parts[2].takeIf { it.matches(Regex("[0-9a-f]{64}")) }
+    }
+
+    // Читаем ровно тот файл, который будет возвращён в Ready после явного повтора.
+    @Synchronized
+    fun reviewPending(context: Context, name: String): String? {
+        val file = when (inspectPrepared(context, name)) {
+            PreparedSnapshot.Ready -> name
+            PreparedSnapshot.Interrupted -> "$name.writing"
+            PreparedSnapshot.Missing, PreparedSnapshot.Invalid -> return null
+        }
+        return File(File(context.noBackupFilesDir, PENDING_DIR), file).readText(Charsets.UTF_8)
     }
 
     fun readPending(context: Context, name: String): String? = pendingFile(context, name)?.readText(Charsets.UTF_8)
@@ -203,7 +249,12 @@ internal object DiagnosticExports {
         File(directory, "$name.writing").delete()
     }
 
-    private inline fun shareIntent(context: Context, fileName: String, write: (Writer) -> Unit): Intent {
+    private inline fun shareIntent(
+        context: Context,
+        fileName: String,
+        noinline onPrepared: ((File) -> Unit)? = null,
+        write: (Writer) -> Unit,
+    ): Intent {
         val directory = File(context.cacheDir, CACHE_DIR)
         directory.mkdirs()
         check(directory.isDirectory)
@@ -220,6 +271,7 @@ internal object DiagnosticExports {
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 .apply {
                     clipData = ClipData.newUri(context.contentResolver, fileName, uri)
+                    onPrepared?.invoke(file)
                     prepared = true
                 }
         } finally {

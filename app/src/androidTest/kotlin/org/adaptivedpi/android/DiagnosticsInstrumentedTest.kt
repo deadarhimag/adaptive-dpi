@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.adaptivedpi.android.vpn.R as VpnR
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
@@ -191,7 +192,7 @@ class DiagnosticsInstrumentedTest {
                     scenario.onActivity { activity ->
                         val fileName = DiagnosticExports.COMBINED_FILE_NAME
                         activity.javaClass.getDeclaredMethod("requestSave", String::class.java, String::class.java)
-                            .apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:$name", fileName)
+                            .apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:${DiagnosticExports.fingerprint(report)}:$name", fileName)
                     }
                     await {
                         var received = false
@@ -351,7 +352,7 @@ class DiagnosticsInstrumentedTest {
         val name = DiagnosticExports.storePending(context, report)
         val ready = File(directory, name)
         val writing = File(directory, "$name.writing")
-        val id = "snapshot:${DiagnosticExports.COMBINED_FILE_NAME}:$name"
+        val id = "snapshot:${DiagnosticExports.COMBINED_FILE_NAME}:${DiagnosticExports.fingerprint(report)}:$name"
         var created: File? = null
         var registered: Instrumentation.ActivityMonitor? = null
         try {
@@ -629,7 +630,9 @@ class DiagnosticsInstrumentedTest {
     @Test
     fun savesAndSharesIdenticalTransportTextAndKeepsRecentAttachmentsReadable() = runBlocking(Dispatchers.IO) {
         val report = StringWriter().also { TransportDiagnostics.export(it) }.toString()
-        val send = DiagnosticExports.shareTransportJournal(context)
+        val snapshot = DiagnosticExports.transportReport()
+        assertEquals(report, snapshot.joinToString(""))
+        val send = DiagnosticExports.shareTransportJournal(context, snapshot)
         val uri = checkNotNull(IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java))
         val resolver = context.contentResolver
         val directory = File(context.cacheDir, "diagnostic-reports")
@@ -640,7 +643,7 @@ class DiagnosticsInstrumentedTest {
         try {
             assertTrue(expired.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000L))
             repeat(17) { recent += File.createTempFile("recent-test-", ".txt", directory) }
-            val nextSend = DiagnosticExports.shareTransportJournal(context)
+            val nextSend = DiagnosticExports.shareTransportJournal(context, snapshot)
             next = checkNotNull(nextSend.clipData).getItemAt(0).uri
             assertFalse(expired.exists())
             assertTrue(recent.all { it.exists() })
@@ -651,7 +654,7 @@ class DiagnosticsInstrumentedTest {
             assertEquals("text/plain", document.type)
             assertEquals("adaptive-dpi-transport.txt", document.getStringExtra(Intent.EXTRA_TITLE))
             val documentUri = FileProvider.getUriForFile(context, checkNotNull(uri.authority), destination)
-            DiagnosticExports.saveTransportJournal(context, documentUri)
+            DiagnosticExports.saveTransportJournal(context, documentUri, snapshot)
 
             assertEquals(Intent.ACTION_SEND, send.action)
             assertEquals("text/plain", send.type)
@@ -723,8 +726,11 @@ class DiagnosticsInstrumentedTest {
             await { notifications.activeNotifications.any { it.tag == tag } }
             val posted = notifications.activeNotifications.single { it.tag == tag }
             assertEquals(VpnDiagnostics.CHANNEL_ID, posted.notification.channelId)
-            assertEquals("VPN отключён из-за ошибки", posted.notification.extras.getCharSequence("android.title").toString())
-            assertEquals("Подробнее", posted.notification.actions.single().title.toString())
+            assertEquals(
+                context.getString(VpnR.string.vpn_error_title),
+                posted.notification.extras.getCharSequence("android.title").toString(),
+            )
+            assertEquals(context.getString(VpnR.string.vpn_error_details), posted.notification.actions.single().title.toString())
 
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             ActivityScenario.launch(TransportTestActivity::class.java).use {

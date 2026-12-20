@@ -47,7 +47,7 @@ internal class DiagnosticSnapshotPreparation(
         withContext(Dispatchers.IO) { DiagnosticExports.hasPending(context, name) }
     },
 ) : ViewModel() {
-    data class Picker(val id: String, val key: String?)
+    data class Picker(val id: String, val key: String?, val transport: List<String>? = null)
     data class Preparation(val name: String, val creating: Boolean, val job: Deferred<DiagnosticExports.PreparedSnapshot>)
     private data class Recovery(val id: String, val picker: Picker?)
 
@@ -62,8 +62,25 @@ internal class DiagnosticSnapshotPreparation(
         private set
     val retry = mutableStateOf<String?>(null)
     val feedback = mutableStateOf<Int?>(null)
-    val retryOnSave get() = retry.value ?: recovering?.takeIf { it.picker == null }?.id
+    private var sharing: String? = null
+    val retryOnSave get() = retry.value ?: sharing ?: recovering?.takeIf { it.picker == null }?.id
     val busy get() = picker != null || writing != null || retryOnSave != null
+
+    // Во время запуска скрываем повтор, но сохраняем владение и ID для восстановления.
+    @MainThread
+    fun beginShare(id: String): Boolean {
+        if (retry.value != id || sharing != null) return false
+        sharing = id
+        retry.value = null
+        return true
+    }
+
+    @MainThread
+    fun finishShare(context: Context, id: String, name: String, launched: Boolean) {
+        if (sharing != id) return
+        sharing = null
+        if (launched) discard(context, name) else retry.value = id
+    }
 
     fun restore(picker: Picker?, writing: String?, retry: String?): Boolean {
         if (initialized) return false
@@ -89,14 +106,17 @@ internal class DiagnosticSnapshotPreparation(
                 picker = null
             }
             if (exists) retry.value = saved.id
-            else if (name != null) DiagnosticExports.releasePending(name)
+            else {
+                if (name != null) DiagnosticExports.releasePending(name)
+                feedback.value = R.string.diagnostic_missing
+            }
         }.also { recoveryJob = it }
     }
 
-    fun startPicker(id: String): String {
+    fun startPicker(id: String, transport: List<String>? = null): String {
         check(!busy)
         val key = "diagnostic-document:${UUID.randomUUID()}"
-        picker = Picker(id, key)
+        picker = Picker(id, key, transport)
         return key
     }
 
@@ -141,22 +161,32 @@ internal class DiagnosticSnapshotPreparation(
                         return@withContext null
                     }
                     if (id == transportId) {
+                        // После гибели процесса показанного журнала уже нет.
+                        val report = request.transport ?: return@withContext R.string.diagnostic_missing
                         ensureActive()
-                        DiagnosticExports.saveTransportJournal(app, uri)
+                        DiagnosticExports.saveTransportJournal(app, uri, report)
                     } else {
-                        if (name != null) {
-                            when (DiagnosticExports.claimWrite(app, name)) {
-                                DiagnosticExports.WriteClaim.Missing -> return@withContext R.string.diagnostic_missing
-                                DiagnosticExports.WriteClaim.Interrupted -> return@withContext R.string.diagnostic_outcome_unknown
-                                DiagnosticExports.WriteClaim.Claimed -> Unit
-                            }
+                        // Прежний ID события без снимка не даёт права читать текущее событие.
+                        if (name == null) return@withContext R.string.diagnostic_missing
+                        val expected = DiagnosticExports.expectedFingerprint(id)
+                        if (expected == null) {
+                            // Старый URI погашен. До повторного просмотра не трогаем даже маркер записи.
+                            return@withContext if (DiagnosticExports.hasPending(app, name)) R.string.diagnostic_outcome_unknown
+                                else R.string.diagnostic_missing
                         }
-                        val report = if (name != null) DiagnosticExports.readPending(app, name)
-                            else VpnDiagnostics.events.value.firstOrNull { it.id.toString() == id }?.report()
-                        if (report == null) return@withContext R.string.diagnostic_missing
+                        when (DiagnosticExports.claimWrite(app, name)) {
+                            DiagnosticExports.WriteClaim.Missing -> return@withContext R.string.diagnostic_missing
+                            DiagnosticExports.WriteClaim.Interrupted -> return@withContext R.string.diagnostic_outcome_unknown
+                            DiagnosticExports.WriteClaim.Claimed -> Unit
+                        }
+                        val report = DiagnosticExports.readPending(app, name)
+                            ?: return@withContext R.string.diagnostic_missing
+                        if (expected != DiagnosticExports.fingerprint(report)) {
+                            return@withContext R.string.diagnostic_missing
+                        }
                         ensureActive()
                         DiagnosticExports.save(app, uri, report)
-                        if (name != null) DiagnosticExports.deletePending(app, name)
+                        DiagnosticExports.deletePending(app, name)
                     }
                     R.string.diagnostic_saved
                 }
