@@ -94,26 +94,40 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 120_000)
     fun fullyIdleTcpClosesThroughTunAndReleasesTheConnection() {
-        val session = withSession { session ->
-            val before = snapshot()
-            connect(LONG_TCP, readTimeout = 80_000).use { socket ->
-                socket.getOutputStream().write('I'.code)
-                assertEquals('I'.code, socket.getInputStream().read())
-                verifyCounters(before, 1, 1)
-                val started = SystemClock.elapsedRealtime()
-                try {
-                    assertEquals(-1, socket.getInputStream().read())
-                } catch (_: SocketException) {
-                    // Android может вернуть RST. Отдельно подтверждаем закрытие исходящего сокета.
+        val session = idleTcpPhase("session") {
+            withSession { session ->
+                Log.i(TAG, "Idle TCP: phase=start outcome=ok")
+                val before = snapshot()
+                connect(LONG_TCP, readTimeout = 80_000).use { socket ->
+                    idleTcpPhase("echo") {
+                        socket.getOutputStream().write('I'.code)
+                        assertEquals('I'.code, socket.getInputStream().read())
+                    }
+                    idleTcpPhase("counters") { verifyCounters(before, 1, 1) }
+                    val elapsed = idleTcpPhase("idle-read") {
+                        val started = SystemClock.elapsedRealtime()
+                        val outcome = try {
+                            assertEquals(-1, socket.getInputStream().read())
+                            "eof"
+                        } catch (_: SocketException) {
+                            // Android может вернуть RST. Отдельно подтверждаем закрытие исходящего сокета.
+                            "socket-exception"
+                        }
+                        val elapsed = SystemClock.elapsedRealtime() - started
+                        Log.i(TAG, "Idle TCP: phase=idle-read read=$outcome elapsedMs=$elapsed")
+                        assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
+                        elapsed
+                    }
+                    idleTcpPhase("connection-release") {
+                        awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
+                    }
+                    Log.i(TAG, "Idle TCP: $elapsed мс, исходящий сокет закрыт")
                 }
-                val elapsed = SystemClock.elapsedRealtime() - started
-                assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
-                awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
-                Log.i(TAG, "Idle TCP: $elapsed мс, исходящий сокет закрыт")
+                session
             }
-            session
         }
-        val timeouts = awaitTransportJournal(session).filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
+        val timeouts = idleTcpPhase("journal") { awaitTransportJournal(session) }
+            .filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
         Log.i(TAG, "Idle TCP: записей о тайм-ауте " + timeouts.size)
     }
 
@@ -358,6 +372,18 @@ class ExtendedTunTransportInstrumentedTest {
             }
         }
         assertEquals(before.openedTcp, snapshot().openedTcp)
+    }
+
+    private inline fun <T> idleTcpPhase(phase: String, block: () -> T): T {
+        Log.i(TAG, "Idle TCP: phase=$phase outcome=started")
+        val result = try {
+            block()
+        } catch (error: Throwable) {
+            Log.i(TAG, "Idle TCP: phase=$phase outcome=failed error=${error.javaClass.simpleName}")
+            throw error
+        }
+        Log.i(TAG, "Idle TCP: phase=$phase outcome=ok")
+        return result
     }
 
     private fun <T> withSession(block: (UUID) -> T): T = withActivity { activity ->
