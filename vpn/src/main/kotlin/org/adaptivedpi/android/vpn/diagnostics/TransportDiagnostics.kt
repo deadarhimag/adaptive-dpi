@@ -39,9 +39,8 @@ object TransportDiagnostics {
         journal = TransportJournal(
             CoroutineScope(SupervisorJob() + Dispatchers.IO), current = current,
             exportFile = { File(application.cacheDir, "transport-journal-export.tmp") },
-        ) {
-            TransportLogStore(File(application.noBackupFilesDir, "transport-diagnostics"))
-        }
+            directoryProvider = { File(checkNotNull(application.noBackupFilesDir), "transport-diagnostics") },
+        ) { directory -> TransportLogStore(checkNotNull(directory)) }
     }
 
     internal fun newSession(id: UUID): TransportSessionDiagnostics =
@@ -158,7 +157,8 @@ internal class TransportJournal(
     private val batchMillis: Long = 1_000,
     private val current: MutableStateFlow<TransportJournalView> = MutableStateFlow(TransportJournalView()),
     private val exportFile: () -> File = { File.createTempFile("transport-journal-", ".tmp") },
-    private val storeFactory: () -> TransportLogStore,
+    private val directoryProvider: () -> File? = { null },
+    private val storeFactory: (File?) -> TransportLogStore,
 ) {
     private data class Key(val session: UUID, val state: VpnState, val failure: TransportFailure)
     private data class Bucket(val session: TransportSessionDiagnostics, var first: Long, var last: Long, var repeats: Long)
@@ -170,7 +170,7 @@ internal class TransportJournal(
     private val selected = AtomicReference<TransportSessionDiagnostics?>()
     private val completed = AtomicReference<TransportSessionDiagnostics?>()
     private var store: TransportLogStore? = null
-    private var lastSummary: TransportSessionSummary? = null
+    private var lastCompletedSummary: TransportSessionSummary? = null
     private var persistedSummary: TransportSessionSummary? = null
     private var lastCompletedSession: TransportSessionDiagnostics? = null
     private var storageError = false
@@ -178,7 +178,7 @@ internal class TransportJournal(
 
     init {
         scope.launch {
-            io.withLock { ensureStore(); publish() }
+            io.withLock { publish(ensureStore()) }
             for (signal in wake) {
                 delay(batchMillis)
                 flush()
@@ -240,15 +240,19 @@ internal class TransportJournal(
         flushLocked()
         val snapshot = current.value
         writer.appendLine("Журнал транспорта adaptive-dpi-android")
-        writer.appendLine("На диске ${snapshot.bytes} байт. Сохранено записей ${snapshot.storedRecords}.")
-        if (snapshot.storageError) writer.appendLine("В журнале обнаружена ошибка хранения. Некоторые записи недоступны.")
-        snapshot.session?.let { writer.appendLine(it.text()) }
+        snapshot.reportSummary()?.let { writer.appendLine(it) }
         writer.appendLine()
-        store?.forEachEntry { writer.appendLine(it.text()) }
+        val disk = store
+        disk?.forEachEntry { writer.appendLine(it.text()) }
+        val readError = disk?.storageError == true
+        writer.appendLine()
+        writer.appendLine(snapshot.storageText(readError = readError))
+        if (snapshot.storageError || readError) writer.appendLine(TRANSPORT_STORAGE_WARNING)
     }
 
     private fun flushLocked() {
-        val disk = ensureStore()
+        val directory = ensureStore()
+        val disk = store
         completed.getAndSet(null)?.let { lastCompletedSession = it }
         val batch = pendingLock.withThreadLock {
             ArrayDeque(pending.entries.map { it.key to it.value }).also { pending.clear() }
@@ -268,30 +272,45 @@ internal class TransportJournal(
         }
         lastCompletedSession?.let { session ->
             val snapshot = session.summary()
-            lastSummary = snapshot
+            lastCompletedSummary = snapshot
             if (disk != null && snapshot != persistedSummary) {
                 runCatching { disk.saveSummary(snapshot) }
                     .onSuccess { persistedSummary = snapshot }
                     .onFailure { storageError = true }
             }
         }
-        publish()
+        publish(directory)
     }
 
-    private fun ensureStore(): TransportLogStore? {
-        store?.let { return it }
-        return runCatching(storeFactory).onSuccess {
+    private fun ensureStore(): File? {
+        store?.let { return it.directory }
+        val directory = runCatching(directoryProvider).getOrElse {
+            storageError = true
+            return null
+        }
+        runCatching { storeFactory(directory) }.onSuccess {
             store = it
             persistedSummary = it.readSummary()
-            if (lastSummary == null) lastSummary = persistedSummary
-        }.onFailure { storageError = true }.getOrNull()
+        }.onFailure { storageError = true }
+        return store?.directory ?: directory
     }
 
-    private fun publish() {
+    private fun publish(directory: File?) {
         val disk = store
+        val size = directory?.let(::measureJournalBytes)
+        val complete = size?.complete == true
+        val indexed = disk?.indexComplete == true
+        val currentSummary = selected.get()?.summary() ?: lastCompletedSummary
         current.value = TransportJournalView(
-            disk?.entries.orEmpty(), selected.get()?.summary() ?: lastSummary, disk?.bytes ?: 0,
-            disk?.storedRecords ?: 0, ready = true, storageError = storageError || disk?.storageError == true,
+            entries = disk?.entries.orEmpty(),
+            session = currentSummary ?: persistedSummary,
+            bytes = size?.value,
+            storedRecords = disk?.storedRecords,
+            bytesComplete = complete,
+            indexComplete = indexed,
+            ready = true,
+            storageError = storageError || disk?.storageError == true || !complete || !indexed,
+            restoredSummary = currentSummary == null && persistedSummary != null,
         )
     }
 

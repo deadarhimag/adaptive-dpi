@@ -111,6 +111,8 @@ class TunTransportInstrumentedTest {
                 var failure: Throwable? = null
                 var activeTcp: Socket? = null
                 var activeUdp: DatagramSocket? = null
+                var tcpBaseline: TransportSnapshot? = null
+                val tcpObservation = PhysicalTcpObservation { Log.i(TAG, "session=${index + 1} $it") }
                 try {
                     scenario.onActivity { activity ->
                         requireIdle()
@@ -126,11 +128,27 @@ class TunTransportInstrumentedTest {
                     val started = awaitTransition("$session: запуск", VpnState.Starting, VpnState.TransportStarting)
                     assertEquals("$session: ожидался EngineRunning. ${vpnDetails()}", VpnState.EngineRunning, started)
                     reportPhase("$session: движок запущен, проверяю маршрут TUN")
-                    assertOnlyFixtureRoute(connectivity, ip)
-                    var before = snapshot()
-                    assertTrue(before.running)
-                    exchangeAll(ip) { protocol, sent, received ->
-                        val after = verifyTunAdvanced(before, sent, received)
+                    tcpObservation.stage(PhysicalTcpStage.ROUTE) {
+                        assertOnlyFixtureRoute(connectivity, ip)
+                    }
+                    var before = tcpObservation.stage<TransportSnapshot>(PhysicalTcpStage.BASELINE, {
+                        physicalTcpSnapshot(tcpBaseline, VpnController.transport.value)
+                    }) {
+                        val before = snapshot()
+                        tcpBaseline = before
+                        assertTrue(before.running)
+                        before
+                    }
+                    reportSnapshot(index + 1, "live", before)
+                    exchangeAll(ip, tcpObservation) { protocol, sent, received ->
+                        val after = if (protocol == "TCP") {
+                            tcpObservation.stage<TransportSnapshot>(PhysicalTcpStage.COUNTERS, { accepted ->
+                                "expectedSent=$sent expectedReceived=$received " +
+                                    physicalTcpSnapshot(before, accepted ?: VpnController.transport.value)
+                            }) { verifyTunAdvanced(before, sent, received) }
+                        } else {
+                            verifyTunAdvanced(before, sent, received)
+                        }
                         Log.i(TAG, "Сеанс ${index + 1}: $protocol $sent/$received байт, TUN " +
                             "+${after.tunSentPackets - before.tunSentPackets}/+${after.tunReceivedPackets - before.tunReceivedPackets}")
                         reportProgress("session${index + 1}=$protocol:$sent/$received")
@@ -153,15 +171,21 @@ class TunTransportInstrumentedTest {
                     reportPhase("$session: TCP и UDP подтверждены открытыми перед Stop")
                 } catch (error: Throwable) {
                     failure = error
+                    if (ownsSession) tcpObservation.record {
+                        "checkpoint=beforeStop " + physicalTcpSnapshot(tcpBaseline, VpnController.transport.value)
+                    }
                     Log.w(TAG, "$session: ${error.javaClass.simpleName}. ${vpnDetails()}")
                     throw error
                 } finally {
                     if (ownsSession) {
+                        var routeRemoved = false
+                        var stopFailed = false
                         try {
                             reportPhase("$session: запрашиваю остановку")
                             instrumentation.runOnMainSync { VpnController.stop() }
                             val stopped = awaitTransition("$session: остановка", VpnState.Stopping)
                             awaitRouteRemoval(connectivity, ip)
+                            routeRemoved = true
                             if (failure == null) {
                                 assertEquals("$session: не завершён штатно. ${vpnDetails()}", VpnState.Idle, stopped)
                                 val final = snapshot()
@@ -169,15 +193,25 @@ class TunTransportInstrumentedTest {
                                 assertTrue("$session: счётчики TUN должны быть итоговыми", final.finalized)
                                 assertTrue(final.transferred)
                                 assertEquals(0, final.connections)
+                                reportSnapshot(index + 1, "final", final)
                                 reportPhase("$session: маршрут снят, активных соединений 0")
                                 reportProgress("session${index + 1}=closed")
                             }
                         } catch (cleanup: Throwable) {
+                            stopFailed = true
                             Log.w(TAG, "$session: ошибка остановки ${cleanup.javaClass.simpleName}. ${vpnDetails()}")
                             if (failure == null) throw cleanup
                             failure.addSuppressed(cleanup)
                         } finally {
-                            try { activeTcp?.close() } finally { activeUdp?.close() }
+                            try {
+                                try { activeTcp?.close() } finally { activeUdp?.close() }
+                            } finally {
+                                if (failure != null || stopFailed) tcpObservation.record {
+                                    "checkpoint=afterStopAttempt idle=${VpnController.state.value == VpnState.Idle} " +
+                                        "routeRemoved=$routeRemoved stopFailed=$stopFailed " +
+                                        physicalTcpSnapshot(tcpBaseline, VpnController.transport.value)
+                                }
+                            }
                         }
                     }
                 }
@@ -230,16 +264,37 @@ class TunTransportInstrumentedTest {
         return "Состояние VPN: ${VpnController.state.value}. События VPN: $events"
     }
 
+    private fun reportSnapshot(session: Int, stage: String, snapshot: TransportSnapshot) {
+        InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
+            putString("transportPhase", "C1Snapshot/v1|$session|$stage|${snapshot.sessionId}")
+        })
+    }
+
     private fun reportProgress(value: String) {
         InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
             putString("transportProgress", value)
         })
     }
 
-    internal fun exchangeAll(ip: InetAddress, verified: (String, Int, Int) -> Unit) {
+    internal fun exchangeAll(
+        ip: InetAddress,
+        tcpObservation: PhysicalTcpObservation? = null,
+        verified: (String, Int, Int) -> Unit,
+    ) {
         val tcp = byteArrayOf(1, 2, 3, 4, 97)
-        Socket(Proxy.NO_PROXY).use { client ->
-            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp))
+        var echoMatched = false
+        val echo: () -> Unit = {
+            Socket(Proxy.NO_PROXY).use { client ->
+                assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp))
+                echoMatched = true
+            }
+        }
+        if (tcpObservation == null) {
+            echo()
+        } else {
+            tcpObservation.stage(PhysicalTcpStage.PAYLOAD, {
+                "expected=${tcp.size} echoMatched=$echoMatched"
+            }, echo)
         }
         verified("TCP", tcp.size, tcp.size)
 

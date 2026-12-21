@@ -20,7 +20,12 @@
     <string name="transport_journal">Transport log</string>
     <string name="transport_export">Export transport log</string>
     <string name="transport_storage">Bytes on disk: %1$d. Saved entries: %2$d.</string>
-    <string name="transport_storage_error">Some log entries are unavailable.</string>
+    <string name="transport_storage_scope">These figures show the sum of reported file sizes and the number of entries in the transport log index.</string>
+    <string name="transport_storage_indexed">Sum of reported file sizes in bytes: %1$d. Indexed transport log entries: %2$d.</string>
+    <string name="transport_storage_bytes_only">Sum of reported file sizes in bytes: %1$d. Indexed entry count unknown.</string>
+    <string name="transport_storage_records_only">Disk usage unknown. Indexed transport log entries: %1$d.</string>
+    <string name="transport_storage_unknown">Disk usage and indexed entry count unknown.</string>
+    <string name="transport_storage_error">Transport log storage is unavailable or a storage error occurred. The log may be incomplete.</string>
     <string name="transport_privacy">The TXT file contains timestamps, codes, VPN status and counters. Addresses, ports and traffic content are not recorded.</string>
     <string name="transport_empty">No detailed transport failure entries available.</string>
     <string name="transport_loading">Loading transport log</string>

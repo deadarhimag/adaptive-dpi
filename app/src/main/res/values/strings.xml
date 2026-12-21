@@ -20,7 +20,12 @@
     <string name="transport_journal">Журнал транспорта</string>
     <string name="transport_export">Экспорт журнала транспорта</string>
     <string name="transport_storage">На диске %1$d байт, сохранено записей %2$d.</string>
-    <string name="transport_storage_error">Некоторые записи журнала недоступны.</string>
+    <string name="transport_storage_scope">Указаны сумма полученных длин файлов и число записей в индексе журнала транспорта.</string>
+    <string name="transport_storage_indexed">Сумма полученных длин файлов в байтах — %1$d. В индексе журнала транспорта учтено записей — %2$d.</string>
+    <string name="transport_storage_bytes_only">Сумма полученных длин файлов в байтах — %1$d. Число записей в индексе неизвестно.</string>
+    <string name="transport_storage_records_only">Объём на диске неизвестен. В индексе журнала транспорта учтено записей — %1$d.</string>
+    <string name="transport_storage_unknown">Объём на диске и число записей в индексе неизвестны.</string>
+    <string name="transport_storage_error">Хранилище журнала транспорта недоступно или при работе с ним произошла ошибка. Журнал может быть неполным.</string>
     <string name="transport_privacy">TXT содержит время, коды, состояние VPN и счётчики. Адреса, порты и содержимое трафика не записываются.</string>
     <string name="transport_empty">Записей об отказах транспорта пока нет.</string>
     <string name="transport_loading">Журнал загружается.</string>

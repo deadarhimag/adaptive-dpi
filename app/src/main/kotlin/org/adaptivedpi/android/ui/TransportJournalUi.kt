@@ -24,7 +24,24 @@ internal fun TransportJournalPanel(
         Text(stringResource(R.string.transport_summary), style = MaterialTheme.typography.titleMedium)
         val session = journal.session
         if (session != null) Text(session.text(), style = MaterialTheme.typography.bodyMedium)
-        Text(stringResource(R.string.transport_storage, journal.bytes, journal.storedRecords))
+        if (journal.ready) {
+            val bytes = journal.bytes
+            val records = journal.storedRecords
+            when {
+                bytes != null && records != null && !journal.storageError -> {
+                    Text(stringResource(R.string.transport_storage_scope))
+                    Text(stringResource(R.string.transport_storage, bytes, records))
+                }
+                bytes != null && records != null ->
+                    Text(stringResource(R.string.transport_storage_indexed, bytes, records))
+                bytes != null ->
+                    Text(stringResource(R.string.transport_storage_bytes_only, bytes))
+                records != null ->
+                    Text(stringResource(R.string.transport_storage_records_only, records))
+                else ->
+                    Text(stringResource(R.string.transport_storage_unknown))
+            }
+        }
         if (journal.storageError) Text(stringResource(R.string.transport_storage_error), color = MaterialTheme.colorScheme.error)
     }
     AdaptivePanel {

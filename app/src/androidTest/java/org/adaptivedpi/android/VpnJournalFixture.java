@@ -25,6 +25,8 @@ final class VpnJournalFixture {
     }
 
     static TransportJournalView emptyTransportJournal(boolean ready) {
-        return new TransportJournalView(Collections.emptyList(), null, 0L, 0, ready, false);
+        return ready
+                ? new TransportJournalView(Collections.emptyList(), null, 0L, 0, true, true, true, false, false)
+                : new TransportJournalView();
     }
 }
