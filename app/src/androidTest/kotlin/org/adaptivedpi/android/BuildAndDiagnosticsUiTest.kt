@@ -243,8 +243,15 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.vpn_start)).assertExists()
 
         compose.onNodeWithText(string(R.string.settings)).performClick()
+        assertSettingsMenu()
         pressBack()
-        compose.onNode(hasText(string(R.string.nav_home)) and isSelected()).assertExists()
+        try {
+            compose.onNode(hasText(string(R.string.nav_home)) and isSelected()).assertExists()
+        } catch (failure: IllegalStateException) {
+            val state = runCatching { compose.activityRule.scenario.state }.getOrNull()
+            throw AssertionError("Settings Back did not expose Home semantics. ActivityScenario state: $state", failure)
+        }
+        compose.onNodeWithText(string(R.string.vpn_start)).assertExists()
 
         compose.onNodeWithText(string(R.string.settings)).performClick()
         openSettingsSection(R.string.about_title)
