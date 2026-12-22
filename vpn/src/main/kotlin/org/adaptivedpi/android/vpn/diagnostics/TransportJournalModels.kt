@@ -79,6 +79,7 @@ data class TransportJournalView internal constructor(
     val ready: Boolean = false,
     val storageError: Boolean = false,
     internal val restoredSummary: Boolean = false,
+    val cleared: Boolean = false,
 ) {
     init {
         require(bytes == null || ready && bytes >= 0L)

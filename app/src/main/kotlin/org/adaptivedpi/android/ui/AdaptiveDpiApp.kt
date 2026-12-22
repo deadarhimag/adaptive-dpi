@@ -29,6 +29,7 @@ import androidx.compose.ui.semantics.semantics
 import java.util.UUID
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptiveIcons
+import org.adaptivedpi.android.designsystem.AdaptiveDataPanel
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.designsystem.ListRowItem
 import org.adaptivedpi.android.designsystem.PowerButton
@@ -81,6 +82,8 @@ internal fun AdaptiveDpiApp(
     onSaveDiagnostic: (DiagnosticEvent, String) -> Unit,
     onShareDiagnostic: (DiagnosticEvent, String) -> Unit,
     vpnEventHistory: VpnEventHistoryState,
+    clearingLogs: Boolean,
+    onClearLogs: () -> Unit,
     onClearVpnEventHistory: () -> Unit,
     onBuildCombinedReport: () -> String,
     onSaveCombinedReport: (String) -> Unit,
@@ -98,9 +101,13 @@ internal fun AdaptiveDpiApp(
     onThemeChange: (ThemeMode) -> Unit,
     onNotificationSettings: () -> Unit,
     activityDialogOpen: Boolean = false,
+    logsEpoch: Long = 0,
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    LaunchedEffect(logsEpoch) {
+        if (logsEpoch > 0) selectedEventId = null
+    }
     LaunchedEffect(diagnosticRequest) {
         if (diagnosticRequest != null) {
             screen = Screen.Diagnostics
@@ -113,8 +120,9 @@ internal fun AdaptiveDpiApp(
     }
     BackHandler(enabled = screen != Screen.Home, onBack = goBack)
 
-    val event = diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
+    val event = (diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
         ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
+        ).takeUnless { clearingLogs }
     val blocked = event != null || activityDialogOpen
     CompositionLocalProvider(LocalDialogBlocked provides blocked) {
         WindowFrame(screen, navigate = { screen = it }) { pair ->
@@ -129,7 +137,7 @@ internal fun AdaptiveDpiApp(
             }
             when (screen) {
                 Screen.Home -> {
-                    val notice = crashBannerEvent(diagnosticEvents)
+                    val notice = if (clearingLogs) null else crashBannerEvent(diagnosticEvents)
                     HomePanes(pair, notice != null, stringResource(R.string.app_name), notice = {
                         if (notice != null) {
                             CrashBanner(
@@ -164,7 +172,7 @@ internal fun AdaptiveDpiApp(
                     sideScroll = rememberScrollState(),
                     before = { SectionHeading(R.string.settings, goBack) },
                     movable = { links() },
-                    after = {},
+                    after = { ClearLogsPanel(clearingLogs, onClearLogs) },
                 )
 
                 Screen.Appearance -> SettingsChild(pair, links) {
@@ -192,8 +200,8 @@ internal fun AdaptiveDpiApp(
                 }
 
                 Screen.Diagnostics -> {
-                    var preview by remember { mutableStateOf<JournalExportPreview?>(null) }
-                    var transportRequest by remember { mutableStateOf<Any?>(null) }
+                    var preview by remember(logsEpoch) { mutableStateOf<JournalExportPreview?>(null) }
+                    var transportRequest by remember(logsEpoch) { mutableStateOf<Any?>(null) }
                     val request = transportRequest
                     LaunchedEffect(request) {
                         if (request != null) {
@@ -213,7 +221,7 @@ internal fun AdaptiveDpiApp(
                         pair = pair,
                         history = vpnEventHistory,
                         onClear = onClearVpnEventHistory,
-                        modalAbove = blocked || preview != null,
+                        modalAbove = blocked || preview != null || clearingLogs,
                     ) { journal ->
                         ContentColumn(pageScroll) {
                             SectionHeading(R.string.diagnostics)
@@ -225,19 +233,23 @@ internal fun AdaptiveDpiApp(
                                         preview = JournalExportPreview.Combined(onBuildCombinedReport())
                                     }
                                 },
-                                enabled = vpnEventHistory.loaded,
+                                enabled = vpnEventHistory.loaded && !clearingLogs,
                                 modifier = Modifier.fillMaxWidth(),
                             ) {
                                 Text(stringResource(R.string.diagnostic_export_all))
                             }
                             journal()
-                            DiagnosticsScreen(vpnState, transport, resourcesBlocked)
+                            val journalTransport = if (transportJournal.cleared && transport != null) {
+                                transport.copy(errors = transportJournal.session?.takeIf { it.sessionId == transport.sessionId }?.total ?: 0)
+                            } else transport
+                            DiagnosticsScreen(vpnState, journalTransport, resourcesBlocked)
                             if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
                             cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
                             VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
                             TransportJournalPanel(
                                 journal = transportJournal,
                                 preparing = request != null,
+                                exportEnabled = !clearingLogs,
                                 onExport = {
                                     if (preview == null && transportRequest == null) transportRequest = Any()
                                 },
@@ -291,6 +303,32 @@ internal fun AdaptiveDpiApp(
 }
 
 @Composable
+private fun ClearLogsPanel(clearing: Boolean, onClear: () -> Unit) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    AdaptivePanel {
+        OutlinedButton(onClick = { confirm = true }, enabled = !clearing, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(if (clearing) R.string.logs_clearing else R.string.logs_clear))
+        }
+    }
+    if (confirm) {
+        val cancel = { confirm = false }
+        ScrollableWindow(
+            dismiss = cancel,
+            title = stringResource(R.string.logs_clear_title),
+            scroll = rememberScrollState(),
+            body = { Text(stringResource(R.string.logs_clear_message)) },
+            actions = {
+                TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
+                TextButton(onClick = {
+                    confirm = false
+                    onClear()
+                }) { Text(stringResource(R.string.logs_clear)) }
+            },
+        )
+    }
+}
+
+@Composable
 private fun SectionHeading(
     title: Int,
     onBack: (() -> Unit)? = null,
@@ -332,7 +370,7 @@ private fun HomeScreen(
         StatusBadge(stringResource(vpnTitle(vpnState)), vpnState.statusLevel())
     }
 
-    AdaptivePanel {
+    AdaptiveDataPanel {
         Text(
             text = stringResource(
                 when {
@@ -355,7 +393,7 @@ private fun HomeScreen(
         VpnStopHelp(onVpnSettings)
     }
 
-    AdaptivePanel {
+    AdaptiveDataPanel {
         Text(stringResource(R.string.smart_bypass), style = MaterialTheme.typography.titleMedium)
         EngineStatus(vpnState, transport, resourcesBlocked)
     }
@@ -478,7 +516,7 @@ private fun DiagnosticsScreen(vpnState: VpnState, transport: TransportSnapshot?,
     AdaptivePanel {
         VpnStatus(vpnState)
     }
-    AdaptivePanel {
+    AdaptiveDataPanel {
         Text(stringResource(R.string.engine_status), style = MaterialTheme.typography.titleMedium)
         EngineStatus(vpnState, transport, resourcesBlocked)
         if (transport != null) {

@@ -17,6 +17,7 @@ import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 internal fun TransportJournalPanel(
     journal: TransportJournalView,
     preparing: Boolean,
+    exportEnabled: Boolean = true,
     onExport: () -> Unit,
 ) {
     var visible by rememberSaveable { mutableIntStateOf(15) }
@@ -46,7 +47,7 @@ internal fun TransportJournalPanel(
     }
     AdaptivePanel {
         Text(stringResource(R.string.transport_journal), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = onExport, enabled = journal.ready && !preparing) {
+        OutlinedButton(onClick = onExport, enabled = journal.ready && !preparing && exportEnabled) {
             Text(stringResource(R.string.transport_export))
         }
         Text(stringResource(R.string.transport_privacy), style = MaterialTheme.typography.bodySmall)

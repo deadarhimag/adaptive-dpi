@@ -15,8 +15,9 @@ internal object ExitReasonReader {
 
     fun read(context: Context): List<ProcessExitRecord> {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return emptyList()
-        val manager = context.getSystemService(ActivityManager::class.java) ?: return emptyList()
-        return manager.getHistoricalProcessExitReasons(context.packageName, 0, MAX_RECORDS).map {
+        val manager = checkNotNull(context.getSystemService(ActivityManager::class.java))
+        // Лимит применяем после исключения строк, существовавших на момент очистки.
+        return manager.getHistoricalProcessExitReasons(context.packageName, 0, 0).map {
             ProcessExitRecord(it.pid, it.timestamp, it.reason, it.processName)
         }
     }

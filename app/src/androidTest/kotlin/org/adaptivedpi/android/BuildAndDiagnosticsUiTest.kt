@@ -225,6 +225,14 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.diagnostic_export_all)).assertExists()
 
         compose.onNodeWithText(string(R.string.settings)).performClick()
+        val beforeCancel = DiagnosticExports.epoch
+        compose.onNodeWithText(string(R.string.logs_clear)).assertExists().performScrollTo().performClick()
+        compose.onNodeWithText(string(R.string.logs_clear_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.logs_clear_message)).assertExists()
+        compose.onNodeWithText(string(R.string.cancel)).performClick()
+        compose.onNodeWithText(string(R.string.logs_clear_title)).assertDoesNotExist()
+        compose.onNodeWithText(string(R.string.logs_clear)).assertExists()
+        assertEquals(beforeCancel, DiagnosticExports.epoch)
         for (title in settingsSections) {
             openSettingsSection(title)
             assertSettingsSection(title)
@@ -775,6 +783,8 @@ class BuildAndDiagnosticsUiTest {
                 onSaveDiagnostic = { _, _ -> error("Нет команды сохранения") },
                 onShareDiagnostic = { _, _ -> error("Нет команды передачи") },
                 vpnEventHistory = journal,
+                clearingLogs = false,
+                onClearLogs = {},
                 onClearVpnEventHistory = {},
                 onBuildCombinedReport = buildReport,
                 onSaveCombinedReport = {},

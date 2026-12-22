@@ -35,24 +35,35 @@ internal class FlowPipeline(
     private val salt = ByteArray(16).also(SecureRandom()::nextBytes)
     private val active = AtomicInteger()
 
-    fun begin(key: FlowKey, connectNanos: Long): FlowTracker {
-        val tracker = FlowTracker(this, hash(key), key.port, connectNanos)
-        safely { observer.onActive(active.incrementAndGet()) }
+    fun observationEpoch(): Long = try {
+        observer.epoch
+    } catch (error: Exception) {
+        reportSafely(error)
+        0
+    }
+
+    fun begin(key: FlowKey, connectNanos: Long, epoch: Long = observationEpoch()): FlowTracker {
+        val tracker = FlowTracker(this, hash(key), key.port, connectNanos, epoch)
+        var generation: FlowObservationGeneration? = null
+        safely { generation = observer.generation }
+        val measured = generation?.incrementActive(active) ?: ActiveFlowMeasurement(active.incrementAndGet(), 0)
+        safely { observer.onActive(measured.count, measured.epoch) }
         return tracker
     }
 
-    fun connectFailed(key: FlowKey, connectNanos: Long, failure: FlowFailure) {
+    fun connectFailed(key: FlowKey, connectNanos: Long, failure: FlowFailure, epoch: Long = observationEpoch()) {
         safely {
             observer.onOutcome(
                 FlowRecord(
                     hash(key), key.port, FlowKind.OTHER, null, FlowStage.CONNECT, failure, nanosToMillis(connectNanos), null,
                     0, 0, clientAbandoned = false, receiveBytesPerSecond = null,
                 ),
+                epoch,
             )
         }
     }
 
-    fun udpEnded(record: UdpRecord) = safely { observer.onUdp(record) }
+    fun udpEnded(record: UdpRecord, epoch: Long) = safely { observer.onUdp(record, epoch) }
 
     fun internalRefusal(code: TransportCode) = safely { observer.onInternalRefusal(code) }
 
@@ -100,7 +111,7 @@ internal class FlowPipeline(
 
     internal fun finished() = active.decrementAndGet()
 
-    internal fun emit(record: FlowRecord) = safely { observer.onOutcome(record) }
+    internal fun emit(record: FlowRecord, epoch: Long) = safely { observer.onOutcome(record, epoch) }
 
     internal fun nanosToMillis(nanos: Long) = TimeUnit.NANOSECONDS.toMillis(nanos)
 
@@ -162,6 +173,7 @@ internal class FlowTracker(
     private val keyHash: Int,
     private val port: Int,
     private val connectNanos: Long,
+    private val epoch: Long,
 ) {
     @Volatile var kind = FlowKind.OTHER
     @Volatile var hello: FlowHello? = null
@@ -236,6 +248,7 @@ internal class FlowTracker(
                 helloSentAt?.let { sent -> failed?.second?.minus(sent)?.takeIf { it >= 0 }?.let(owner::nanosToMillis) },
                 toServer.get(), bytesFromServer, abandoned, rate,
             ),
+            epoch,
         )
     }
 

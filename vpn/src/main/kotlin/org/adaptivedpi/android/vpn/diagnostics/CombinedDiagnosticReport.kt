@@ -83,9 +83,12 @@ fun combinedDiagnosticReport(
         appendLine("Передача данных в обе стороны: ${if (transport.transferred) "зафиксирована" else "ожидается"}")
         appendLine("Пакеты TUN: отправлено ${transport.tunSentPackets}, получено ${transport.tunReceivedPackets}")
         appendLine("Байты прямого тракта: отправлено ${transport.sentBytes}, получено ${transport.receivedBytes}")
-        appendLine("Соединения: ${transport.connections}. Операции с ошибками: ${transport.errors}.")
         val journalSession = transportJournal?.session
-        if (journalSession?.sessionId == transport.sessionId && journalSession != null && journalSession.total != transport.errors) {
+        val errors = if (transportJournal?.cleared == true) {
+            journalSession?.takeIf { it.sessionId == transport.sessionId }?.total ?: 0
+        } else transport.errors
+        appendLine("Соединения: ${transport.connections}. Операции с ошибками: $errors.")
+        if (journalSession?.sessionId == transport.sessionId && journalSession != null && journalSession.total != errors) {
             appendLine("Счётчик транспорта и сводка отказов сняты в разные моменты одного сеанса.")
         }
     }

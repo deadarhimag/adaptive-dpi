@@ -4,7 +4,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import org.adaptivedpi.android.vpn.VpnState
 import java.util.UUID
-import java.util.concurrent.atomic.AtomicBoolean
 
 internal class DiagnosticCenter(
     private val journal: DiagnosticJournal,
@@ -16,7 +15,8 @@ internal class DiagnosticCenter(
 ) {
     val events = current.asStateFlow()
     val unreadableRecords get() = journal.unreadableRecords
-    private val collectingCrash = AtomicBoolean()
+    private val crashLock = Any()
+    private var collectingCrash = false
     private var historyRead = false
 
     init {
@@ -40,19 +40,46 @@ internal class DiagnosticCenter(
     @Synchronized
     fun recordProcessExits(records: List<ProcessExitRecord>) {
         if (!historyRead) readHistory()?.let { current.value = journal.bounded(current.value + it) }
+        if (!historyRead) return
         val processed = journal.processExitIds
         val known = current.value.mapTo(processed.toHashSet()) { it.id }
         val observed = mutableListOf<UUID>()
-        val added = records.take(ExitReasonReader.MAX_RECORDS).mapNotNull { record ->
+        val candidates = records.asSequence().mapNotNull { record ->
             val code = ExitReasonReader.codeOf(record.reason) ?: return@mapNotNull null
             if (record.timestampMillis < 0) return@mapNotNull null
             val id = ExitReasonReader.idOf(record)
+            if (id in journal.clearedProcessExits) return@mapNotNull null
+            Triple(record, code, id)
+        }.take(ExitReasonReader.MAX_RECORDS)
+        val added = candidates.mapNotNull { (record, code, id) ->
             observed += id
             if (!known.add(id)) return@mapNotNull null
             // Android даёт календарную отметку. Срок хранения отсчитываем с момента наблюдения.
             newEvent(code, VpnSnapshot(VpnState.Idle), id = id, timeMillis = record.timestampMillis)
-        }
+        }.toList()
         if (observed.any { it !in processed }) store(added + current.value, observed)
+    }
+
+    @Synchronized
+    fun clearLogs(active: Pair<UUID, VpnSnapshot>?, readExits: () -> List<ProcessExitRecord>): Boolean {
+        val exits = runCatching {
+            readExits().asSequence().filter { ExitReasonReader.codeOf(it.reason) != null }.map(ExitReasonReader::idOf).toSet()
+        }
+        val history = runCatching {
+            journal.clearHistory(exits.getOrDefault(journal.clearedProcessExits + journal.processExitIds))
+            historyRead = true
+            current.value = emptyList()
+        }.isSuccess
+        val crash = synchronized(crashLock) {
+            runCatching {
+                journal.eraseCrash()
+                collectingCrash = false
+            }.isSuccess
+        }
+        val marker = runCatching {
+            journal.resetActive(active?.let { (id, vpn) -> newEvent(DiagnosticCode.VpnInterrupted, vpn, id = id) })
+        }.isSuccess
+        return history && crash && marker && exits.isSuccess
     }
 
     @Synchronized
@@ -105,9 +132,12 @@ internal class DiagnosticCenter(
 
     fun captureCrash(vpn: VpnSnapshot, error: Throwable, activeId: UUID? = null) {
         // Отдельный слот не берёт монитор обычного журнала, который мог держать упавший поток.
-        if (!collectingCrash.compareAndSet(false, true)) return
-        runCatching {
-            journal.writeCrash(newEvent(DiagnosticCode.AppCrash, vpn, error, activeId ?: UUID.randomUUID()))
+        synchronized(crashLock) {
+            if (collectingCrash) return
+            collectingCrash = true
+            runCatching {
+                journal.writeCrash(newEvent(DiagnosticCode.AppCrash, vpn, error, activeId ?: UUID.randomUUID()))
+            }
         }
     }
 

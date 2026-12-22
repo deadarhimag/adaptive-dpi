@@ -21,14 +21,15 @@ internal fun TransportSessionDiagnostics.reporter() = TransportFailureReporter(
 )
 
 internal class NativeTransportObserver(private val diagnostics: TransportSessionDiagnostics) {
-    fun accept(records: LongArray) {
-        // Заголовок содержит время и агрегаты пропущенных событий. Следом идут записи по восемь полей.
-        val droppedAt = records[0]
+    fun accept(records: LongArray) = diagnostics.acceptNative {
+        // Заголовок содержит поколение, время и агрегаты пропусков. Следом идут записи по восемь полей.
+        val epoch = records[0]
+        val droppedAt = records[1]
         categories.forEachIndexed { index, category ->
-            val count = records[index + 1]
-            if (count > 0) diagnostics.recordDropped(category, droppedAt, count)
+            val count = records[index + 2]
+            if (count > 0) diagnostics.recordDropped(category, droppedAt, count, epoch)
         }
-        for (offset in categories.size + 1 until records.size step 8) {
+        for (offset in categories.size + 2 until records.size step 8) {
             val phase = records[offset].toInt()
             val result = records[offset + 1].toInt()
             val errno = records[offset + 2].toInt().takeUnless { it == 0 }
@@ -37,7 +38,7 @@ internal class NativeTransportObserver(private val diagnostics: TransportSession
             val repeats = records[offset + 5]
             val first = records[offset + 6]
             val last = records[offset + 7]
-            diagnostics.recordBatch(state, failure(phase, result, errno, category), first, last, repeats)
+            diagnostics.recordBatch(state, failure(phase, result, errno, category), first, last, repeats, epoch)
         }
     }
 

@@ -247,12 +247,13 @@ class HevLoopbackRelay internal constructor(
     private fun tcp(peer: Peer, input: DataInputStream, output: DataOutputStream, endpoint: Endpoint) {
         observe(TCP_READ, peer) { checkDestination(endpoint) }
         val key = FlowKey(endpoint.address, endpoint.port)
+        val epoch = pipeline.observationEpoch()
         val connectStarted = System.nanoTime()
         val connection = try {
             transport.connectTcp(endpoint.address, endpoint.port)
         } catch (error: IOException) {
             // Исход подключения учитывается отдельно: сам отказ уже записан транспортом.
-            pipeline.connectFailed(key, System.nanoTime() - connectStarted, flowFailure(failures.classify(CONNECT, error)))
+            pipeline.connectFailed(key, System.nanoTime() - connectStarted, flowFailure(failures.classify(CONNECT, error)), epoch)
             observe(CONTROL_WRITE, peer) { reply(output, 5) }
             throw error
         }
@@ -268,7 +269,7 @@ class HevLoopbackRelay internal constructor(
                     closePeer(peer)
                 }
             }
-            val flow = pipeline.begin(key, connectNanos)
+            val flow = pipeline.begin(key, connectNanos, epoch)
             peer.flow = flow
             val completion = DirectionCompletion(flow::finish)
             // Отказ ключа - только отказ на стороне сервера; ошибки сокета клиента к ключу не относятся.
@@ -410,10 +411,11 @@ class HevLoopbackRelay internal constructor(
             idle.start()
             val payload = ByteArray(MAX_DATAGRAM)
             val first = observe(UDP_READ, peer) { readDatagram(peer, input, payload) } ?: return
+            val epoch = pipeline.observationEpoch()
             val connection = try {
                 transport.connectUdp(first.endpoint.address, first.endpoint.port)
             } catch (error: IOException) {
-                pipeline.udpEnded(UdpRecord(first.endpoint.port, 0, 0, if (closing) UdpEnd.CANCELLED else UdpEnd.ERROR))
+                pipeline.udpEnded(UdpRecord(first.endpoint.port, 0, 0, if (closing) UdpEnd.CANCELLED else UdpEnd.ERROR), epoch)
                 throw error
             }
             connection.use {
@@ -421,7 +423,7 @@ class HevLoopbackRelay internal constructor(
                 var sent = 0L
                 val completion = DirectionCompletion {
                     val status = if (closing) UdpEnd.CANCELLED else end.get()
-                    pipeline.udpEnded(UdpRecord(first.endpoint.port, sent, received.get(), status))
+                    pipeline.udpEnded(UdpRecord(first.endpoint.port, sent, received.get(), status), epoch)
                 }
                 var response: Future<*>? = null
                 try {

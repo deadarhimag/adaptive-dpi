@@ -26,6 +26,8 @@ internal class DiagnosticJournal(
     @Volatile private var historyLosses = 0L
     var processExitIds: List<UUID> = emptyList()
         private set
+    var clearedProcessExits: Set<UUID> = emptySet()
+        private set
     val unreadableRecords: Long get() = listOf(historyLosses, crash.losses, active.losses)
         .fold(0L) { total, loss -> total + loss.coerceAtMost(Long.MAX_VALUE - total) }
 
@@ -39,8 +41,12 @@ internal class DiagnosticJournal(
 
     fun read(): List<DiagnosticEvent> {
         var ids = emptyList<UUID>()
+        var cleared = emptySet<UUID>()
         val history = readEvents(journal) { index, line ->
-            if (index > 1 || !line.startsWith(EXIT_IDS_PREFIX)) false else {
+            if (index <= 2 && line.startsWith(CLEARED_EXITS_PREFIX)) {
+                cleared = line.removePrefix(CLEARED_EXITS_PREFIX).split(',').mapTo(mutableSetOf(), UUID::fromString)
+                true
+            } else if (index > 2 || !line.startsWith(EXIT_IDS_PREFIX)) false else {
                 val parsed = runCatching {
                     line.removePrefix(EXIT_IDS_PREFIX).split(',').map(UUID::fromString)
                 }.getOrNull()
@@ -51,6 +57,7 @@ internal class DiagnosticJournal(
             }
         }
         processExitIds = ids
+        clearedProcessExits = cleared
         historyLosses = history.losses
         val retained = bounded(history.entries)
         if (retained != history.entries || history.damaged) runCatching { write(retained) }
@@ -63,7 +70,7 @@ internal class DiagnosticJournal(
 
     fun bounded(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds): List<DiagnosticEvent> {
         val now = monotonicMillis()
-        var size = diagnosticLossHeader(historyLosses).length + exitIdsHeader(exitIds).length
+        var size = diagnosticLossHeader(historyLosses).length + exitIdsHeader(exitIds).length + clearedExitsHeader().length
         return events.filter { isFresh(it, now) }.distinctBy(DiagnosticEvent::id).take(maxEntries).takeWhile {
             size += it.encode().toByteArray(Charsets.UTF_8).size + 1
             size <= maxBytes
@@ -79,7 +86,7 @@ internal class DiagnosticJournal(
     }
 
     fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds) {
-        val header = diagnosticLossHeader(historyLosses) + exitIdsHeader(exitIds)
+        val header = diagnosticLossHeader(historyLosses) + clearedExitsHeader() + exitIdsHeader(exitIds)
         writeFile(journal, header, bounded(events, exitIds))
         processExitIds = exitIds
     }
@@ -88,6 +95,19 @@ internal class DiagnosticJournal(
     fun markActive(event: DiagnosticEvent) = active.replace(event)
     fun clearCrash() = crash.replace(null)
     fun clearActive() = active.replace(null)
+
+    fun clearHistory(clearedExits: Set<UUID>) {
+        writeFile(journal, clearedExitsHeader(clearedExits), emptyList())
+        clearedProcessExits = clearedExits
+        processExitIds = emptyList()
+        historyLosses = 0
+    }
+
+    fun eraseCrash() = crash.erase(null)
+    fun resetActive(event: DiagnosticEvent?) = active.erase(event)
+
+    private fun clearedExitsHeader(ids: Set<UUID> = clearedProcessExits) =
+        if (ids.isEmpty()) "" else "$CLEARED_EXITS_PREFIX${ids.joinToString(",")}\n"
 
     private fun exitIdsHeader(ids: List<UUID>) = if (ids.isEmpty()) "" else "$EXIT_IDS_PREFIX${ids.joinToString(",")}\n"
 
@@ -135,6 +155,13 @@ internal class DiagnosticJournal(
             write(event)
         }
 
+        @Synchronized
+        fun erase(event: DiagnosticEvent?) {
+            deleteDiagnosticFile(File(directory, "${file.name}.tmp"))
+            if (event == null) deleteDiagnosticFile(file) else writeFile(file, "", listOf(event))
+            losses = 0
+        }
+
         private fun write(event: DiagnosticEvent?) {
             if (event == null && losses == 0L) Files.deleteIfExists(file.toPath())
             else writeFile(file, diagnosticLossHeader(losses), listOfNotNull(event))
@@ -180,7 +207,19 @@ internal class DiagnosticJournal(
     private companion object {
         val processBootMark = UUID.randomUUID().toString()
         const val EXIT_IDS_PREFIX = "exits\t"
+        const val CLEARED_EXITS_PREFIX = "cleared-exits\t"
     }
+}
+
+internal fun deleteDiagnosticFile(file: File) {
+    val path = file.toPath()
+    val attrs = try {
+        Files.readAttributes(path, BasicFileAttributes::class.java, java.nio.file.LinkOption.NOFOLLOW_LINKS)
+    } catch (_: NoSuchFileException) {
+        return
+    }
+    check(attrs.isRegularFile)
+    Files.deleteIfExists(path)
 }
 
 private const val LOSS_PREFIX = "loss\t"

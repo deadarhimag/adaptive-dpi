@@ -151,6 +151,9 @@ class MainActivity : ComponentActivity() {
                         onSaveDiagnostic = ::saveDiagnostic,
                         onShareDiagnostic = ::shareDiagnostic,
                         vpnEventHistory = VpnEventHistory.state.collectAsStateWithLifecycle().value,
+                        clearingLogs = snapshotPreparation.clearingLogs.value,
+                        logsEpoch = DiagnosticExports.visibleEpoch.longValue,
+                        onClearLogs = ::clearLogs,
                         onClearVpnEventHistory = ::clearVpnEventHistory,
                         onBuildCombinedReport = ::buildCombinedReport,
                         onSaveCombinedReport = ::saveCombinedReport,
@@ -163,7 +166,7 @@ class MainActivity : ComponentActivity() {
                         onBuildTransportJournal = ::buildTransportReport,
                         onSaveTransportJournal = ::requestSaveTransportJournal,
                         onShareTransportJournal = { report ->
-                            shareReport { DiagnosticExports.shareTransportJournal(applicationContext, report) }
+                            shareReport { epoch -> DiagnosticExports.prepareTransportShare(applicationContext, report, epoch) }
                         },
                         onStopVpn = VpnController::stop,
                         onVpnSettings = ::openVpnSettings,
@@ -173,15 +176,24 @@ class MainActivity : ComponentActivity() {
                     )
                 }
                 val feedback = snapshotPreparation.feedback.value
+                val clearFeedback = snapshotPreparation.clearFeedback.value
+                LaunchedEffect(clearFeedback) {
+                    if (clearFeedback != null) {
+                        val message = if (clearFeedback.isEmpty()) getString(R.string.logs_clear_done)
+                        else getString(R.string.logs_clear_partial, clearFeedback.joinToString(", ") { getString(it) })
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        snapshotPreparation.clearFeedback.value = null
+                    }
+                }
                 LaunchedEffect(feedback) {
                     if (feedback != null) {
                         Toast.makeText(this@MainActivity, feedback, Toast.LENGTH_SHORT).show()
                         snapshotPreparation.feedback.value = null
                     }
                 }
-                val review = remember(retryId) { mutableStateOf(false) }
-                val retryPreview = remember(retryId) { mutableStateOf<String?>(null) }
-                if (!switchOpen && retryId != null) {
+                val review = remember(retryId, DiagnosticExports.visibleEpoch.longValue) { mutableStateOf(false) }
+                val retryPreview = remember(retryId, DiagnosticExports.visibleEpoch.longValue) { mutableStateOf<String?>(null) }
+                if (!switchOpen && retryId != null && !snapshotPreparation.clearingLogs.value) {
                     val legacy = DiagnosticExports.expectedFingerprint(retryId) == null
                     val report = retryPreview.value
                     if (review.value && report != null) {
@@ -357,6 +369,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun openPreparedReport(id: String, name: String) {
+        val epoch = DiagnosticExports.epoch
         lifecycleScope.launch {
             val task = snapshotPreparation.taskFor(name)
             val creating = task?.creating == true
@@ -375,6 +388,7 @@ class MainActivity : ComponentActivity() {
                 if (preparingReportId != id) return@withResumed
                 preparingReportId = null
                 snapshotPreparation.take(name)
+                if (epoch != DiagnosticExports.epoch) return@withResumed
                 when (prepared) {
                     null -> {
                         if (creating) snapshotPreparation.discard(applicationContext, name)
@@ -480,29 +494,34 @@ class MainActivity : ComponentActivity() {
     private fun shareDiagnostic(event: DiagnosticEvent, report: String) = shareReport(DiagnosticExports.fileName(event), report)
 
     private fun shareReport(fileName: String, report: String, retryId: String? = null) =
-        shareReport(retryId) { prepared -> DiagnosticExports.shareIntent(applicationContext, fileName, report, prepared) }
+        shareReport(retryId) { epoch -> DiagnosticExports.prepareShare(applicationContext, fileName, report, epoch) }
 
-    private fun shareReport(retryId: String? = null, buildSendIntent: suspend (((File) -> Unit)?) -> Intent) {
+    private fun shareReport(retryId: String? = null, prepare: (Long) -> DiagnosticExports.ShareDraft) {
+        if (snapshotPreparation.clearingLogs.value) return
+        val epoch = DiagnosticExports.epoch
         lifecycleScope.launch {
             val name = retryId?.let { snapshotName(it) ?: return@launch }
+            var draft: DiagnosticExports.ShareDraft? = null
             var attachment: File? = null
-            val prepared: ((File) -> Unit)? = if (retryId == null) null else { file -> attachment = file }
             if (retryId != null && !snapshotPreparation.beginShare(retryId)) return@launch
             var launched = false
             try {
-                val send = withContext(Dispatchers.IO) { buildSendIntent(prepared) }
+                withContext(Dispatchers.IO) { draft = prepare(epoch) }
+                if (DiagnosticExports.epoch != epoch) return@launch
+                val send = DiagnosticExports.shareIntent(applicationContext, checkNotNull(draft)) { attachment = it }
                 startActivity(DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share)))
                 launched = true
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                reportExportError(DiagnosticCode.ShareFailed, error)
+                if (DiagnosticExports.epoch == epoch) reportExportError(DiagnosticCode.ShareFailed, error)
             } finally {
-                if (retryId != null && name != null) {
-                    snapshotPreparation.finishShare(applicationContext, retryId, name, launched)
-                    // При отмене между IO и Main результат withContext мог не дойти до вызывающего кода.
-                    if (!launched) attachment?.let { file ->
-                        withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+                if (retryId != null && name != null) snapshotPreparation.finishShare(applicationContext, retryId, name, launched)
+                // При отмене между IO и Main результат withContext мог не дойти до вызывающего кода.
+                if (!launched) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        draft?.file?.delete()
+                        attachment?.delete()
                     }
                 }
             }
@@ -514,7 +533,15 @@ class MainActivity : ComponentActivity() {
         VpnDiagnostics.recordAsync(code, error)
     }
 
+    private fun clearLogs() {
+        preparingReportId = null
+        diagnosticRequest.value = null
+        snapshotPreparation.clearLogs(applicationContext)
+        documentPicker.close()
+    }
+
     private fun clearVpnEventHistory() {
+        if (snapshotPreparation.clearingLogs.value) return
         lifecycleScope.launch {
             if (!VpnEventHistory.clear()) {
                 Toast.makeText(this@MainActivity, R.string.vpn_journal_clear_failed, Toast.LENGTH_LONG).show()

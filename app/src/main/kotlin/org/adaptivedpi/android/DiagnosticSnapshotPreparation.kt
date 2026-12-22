@@ -13,12 +13,15 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
+import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
+import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import java.util.UUID
 
 /** Связывает callback AndroidX с ключом запуска, который переживает пересоздание Activity. */
@@ -47,7 +50,7 @@ internal class DiagnosticSnapshotPreparation(
         withContext(Dispatchers.IO) { DiagnosticExports.hasPending(context, name) }
     },
 ) : ViewModel() {
-    data class Picker(val id: String, val key: String?, val transport: List<String>? = null)
+    data class Picker(val id: String, val key: String?, val transport: List<String>? = null, val epoch: Long = DiagnosticExports.epoch)
     data class Preparation(val name: String, val creating: Boolean, val job: Deferred<DiagnosticExports.PreparedSnapshot>)
     private data class Recovery(val id: String, val picker: Picker?)
 
@@ -58,13 +61,55 @@ internal class DiagnosticSnapshotPreparation(
     private var recoveryJob: Job? = null
     var picker: Picker? = null
         private set
-    var writing: String? = null
-        private set
+    private var writingRequest: Picker? = null
+    val writing get() = writingRequest?.takeIf { it.epoch == DiagnosticExports.epoch }?.id
     val retry = mutableStateOf<String?>(null)
     val feedback = mutableStateOf<Int?>(null)
+    val clearingLogs get() = DiagnosticExports.clearingLogs
+    val clearFeedback = mutableStateOf<List<Int>?>(null)
     private var sharing: String? = null
     val retryOnSave get() = retry.value ?: sharing ?: recovering?.takeIf { it.picker == null }?.id
-    val busy get() = picker != null || writing != null || retryOnSave != null
+    val busy get() = clearingLogs.value || picker != null || writing != null || retryOnSave != null
+
+    @MainThread
+    fun clearLogs(context: Context) {
+        if (clearingLogs.value) return
+        clearingLogs.value = true
+        val documentUnconfirmed = DiagnosticExports.invalidatePreviews()
+        picker = null
+        writingRequest = null
+        write = null
+        recovering = null
+        retry.value = null
+        sharing = null
+        snapshot?.job?.cancel()
+        snapshot = null
+        val app = context.applicationContext
+        viewModelScope.launch {
+            try {
+                clearFeedback.value = withContext(Dispatchers.IO + NonCancellable) {
+                    clearDiagnosticLogSources(
+                        documentUnconfirmed,
+                        reports = { DiagnosticExports.clearPending(app) },
+                        errors = VpnDiagnostics::clearLogs,
+                        transport = TransportDiagnostics::clearLogs,
+                        vpnEvents = { VpnEventHistory.clear(resetDrops = true) },
+                    ).map {
+                        when (it) {
+                            DiagnosticLogClearIssue.Reports -> R.string.logs_clear_reports
+                            DiagnosticLogClearIssue.ReportsAfterRestart -> R.string.logs_clear_reports_restart
+                            DiagnosticLogClearIssue.Errors -> R.string.logs_clear_errors
+                            DiagnosticLogClearIssue.Transport -> R.string.transport_journal
+                            DiagnosticLogClearIssue.VpnEvents -> R.string.vpn_journal_title
+                            DiagnosticLogClearIssue.DocumentOutcome -> R.string.logs_clear_document_unknown
+                        }
+                    }
+                }
+            } finally {
+                clearingLogs.value = false
+            }
+        }
+    }
 
     // Во время запуска скрываем повтор, но сохраняем владение и ID для восстановления.
     @MainThread
@@ -97,7 +142,13 @@ internal class DiagnosticSnapshotPreparation(
         val name = snapshotName(saved.id)
         val app = context.applicationContext
         return viewModelScope.launch {
-            val exists = name != null && snapshotExists(app, name)
+            val exists = try {
+                name != null && snapshotExists(app, name)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Exception) {
+                false
+            }
             // Принятый callback уже передал запрос записи или отмене.
             if (recovering !== saved) return@launch
             // Эта публикация на Main окончательно завершает прежний ключ.
@@ -127,10 +178,11 @@ internal class DiagnosticSnapshotPreparation(
     fun prepare(context: Context, name: String, report: String?) {
         check(snapshot == null)
         val app = context.applicationContext
+        val epoch = DiagnosticExports.epoch
         val job = viewModelScope.async(Dispatchers.IO) {
             if (report == null) DiagnosticExports.armRetry(app, name)
             else {
-                DiagnosticExports.storePending(app, report, name)
+                DiagnosticExports.storePending(app, report, name, epoch)
                 DiagnosticExports.PreparedSnapshot.Ready
             }
         }
@@ -149,11 +201,13 @@ internal class DiagnosticSnapshotPreparation(
         val name = snapshotName(id)
         picker = null
         recovering = null
-        writing = id
+        writingRequest = request
         val app = context.applicationContext
+        val epoch = request.epoch
         write = viewModelScope.launch {
             try {
                 val result = withContext(Dispatchers.IO) {
+                    if (epoch != DiagnosticExports.epoch || clearingLogs.value) return@withContext R.string.diagnostic_missing
                     if (uri == null) {
                         if (name != null && !DiagnosticExports.cancelPending(app, name)) {
                             return@withContext R.string.diagnostic_outcome_unknown
@@ -164,7 +218,9 @@ internal class DiagnosticSnapshotPreparation(
                         // После гибели процесса показанного журнала уже нет.
                         val report = request.transport ?: return@withContext R.string.diagnostic_missing
                         ensureActive()
-                        DiagnosticExports.saveTransportJournal(app, uri, report)
+                        if (!DiagnosticExports.saveTransportJournal(app, uri, report, epoch)) {
+                            return@withContext R.string.diagnostic_missing
+                        }
                     } else {
                         // Прежний ID события без снимка не даёт права читать текущее событие.
                         if (name == null) return@withContext R.string.diagnostic_missing
@@ -185,11 +241,14 @@ internal class DiagnosticSnapshotPreparation(
                             return@withContext R.string.diagnostic_missing
                         }
                         ensureActive()
-                        DiagnosticExports.save(app, uri, report)
-                        DiagnosticExports.deletePending(app, name)
+                        if (!DiagnosticExports.save(app, uri, report, epoch)) {
+                            return@withContext R.string.diagnostic_missing
+                        }
+                        if (epoch == DiagnosticExports.epoch) DiagnosticExports.deletePending(app, name)
                     }
                     R.string.diagnostic_saved
                 }
+                if (epoch != DiagnosticExports.epoch) return@launch
                 if (result == R.string.diagnostic_outcome_unknown) {
                     retry.value = id
                 } else {
@@ -199,11 +258,12 @@ internal class DiagnosticSnapshotPreparation(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (error: Exception) {
+                if (epoch != DiagnosticExports.epoch) return@launch
                 if (name != null) retry.value = id
                 VpnDiagnostics.recordAsync(DiagnosticCode.SaveFailed, error)
                 feedback.value = R.string.diagnostic_save_failed_export
             } finally {
-                writing = null
+                if (writingRequest === request) writingRequest = null
             }
         }
         return write

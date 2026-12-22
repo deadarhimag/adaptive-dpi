@@ -326,6 +326,16 @@ If the engine measurements and the summary differ, keep in mind that the app may
 
 ## 7. Clearing your history
 
+1. Open the main **Settings** screen.
+2. Tap **Clear all logs**.
+3. Confirm permanent deletion or tap **Cancel**.
+
+This clears the VPN event log, error log and transport log, including their buffers and private report drafts. New events appear after clearing. The active VPN session continues. Settings, themes, Android system history, saved documents and shared attachments are kept. If a previously authorized document save is still in progress, log clearing continues and the app reports that the save outcome is unknown.
+
+If clearing is only partially confirmed, the app lists the affected sources. You can retry from the same screen. The app tells you if private reports may become available again after a restart.
+
+### Clearing only the VPN event log
+
 1. Open **Diagnostics**.
 2. Find the **VPN event log** and wait for it to load.
 3. Tap **Clear log** if the button is available.
@@ -346,8 +356,6 @@ Clearing the log affects the entire VPN event log. A successful clear also reset
 - Information about dropped events that is still in the running app’s memory.
 - Previously prepared reports.
 - Saved documents, shared attachments and copies held by recipients.
-
-The current version has no separate user controls for clearing the error log or transport log.
 
 After a successful clear, the warning about dropped events may remain while the **Clear log** button disappears. This alone does not mean that the old entries are still present.
 
@@ -476,9 +484,9 @@ Check notification permission and the individual notification categories. Review
 
 The app may have detected that a previous session did not end normally. That entry alone cannot establish the exact reason the session ended.
 
-### Why does a report still contain information after I cleared the VPN event log?
+### Why does an already saved copy contain old entries?
 
-The report may have been prepared before you cleared the log. Clearing the VPN event log leaves other logs, previously prepared reports and external copies unaffected.
+Clearing all logs applies to the app’s logs and private drafts. A file that was already saved or shared keeps the contents it had when it was exported.
 
 ### What should I do if I do not know the result of an action?
 
