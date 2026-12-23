@@ -14,6 +14,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -103,13 +104,29 @@ private class AppearanceSettingsCases(private val stored: SharedPreferences) {
 
     private fun intermediateFailureKeepsNewestPreviewAndConfirmation() {
         val faults = AtomicInteger()
-        val owner = AppSettings(rejectWrites { it == 1 }, { faults.incrementAndGet() })
-        complete {
-            owner.savePalette(Palette.Amber)
-            owner.saveBlackInDark(true)
-            owner.saveTheme(ThemeMode.Light)
-        }
+        val choicesQueued = CountDownLatch(1)
+        val owner = AppSettings(
+            rejectWrites { attempt ->
+                // Первый commit должен завершиться после постановки следующих запросов.
+                if (attempt != 1) return@rejectWrites false
+                choicesQueued.await()
+                true
+            },
+            { faults.incrementAndGet() },
+        )
         val expected = Appearance(ThemeMode.Light, Palette.Amber, true)
+        complete {
+            try {
+                owner.savePalette(Palette.Amber)
+                owner.saveBlackInDark(true)
+                owner.saveTheme(ThemeMode.Light).also {
+                    assertEquals(expected, owner.appearance.value.value)
+                    assertTrue(owner.appearance.value.saving)
+                }
+            } finally {
+                choicesQueued.countDown()
+            }
+        }
         assertEquals(expected, owner.appearance.value.value)
         assertEquals(expected, open().appearance.value.value)
         assertFalse(owner.appearance.value.writeFailed)
