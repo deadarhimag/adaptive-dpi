@@ -16,7 +16,7 @@ import org.adaptivedpi.android.engine.TransportCategory
 import org.adaptivedpi.android.engine.TransportDisposition
 import org.adaptivedpi.android.engine.TransportFailure
 import org.adaptivedpi.android.engine.TransportCode
-import org.adaptivedpi.android.engine.flow.FlowObserver
+import org.adaptivedpi.android.engine.flow.EpochUdpObserver
 import org.adaptivedpi.android.engine.flow.FlowObservationGeneration
 import org.adaptivedpi.android.engine.flow.FlowOutcomeRecorder
 import org.adaptivedpi.android.engine.flow.FlowRecord
@@ -134,7 +134,7 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
         flowRecorder = FlowOutcomeRecorder()
     }
 
-    val flowObserver: FlowObserver = object : FlowObserver {
+    val flowObserver: EpochUdpObserver = object : EpochUdpObserver {
         override val generation get() = journal?.flowGeneration
         override fun onOutcome(outcome: FlowRecord) = onOutcome(outcome, epoch)
         override fun onUdp(association: UdpRecord) = onUdp(association, epoch)

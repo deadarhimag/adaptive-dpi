@@ -63,7 +63,13 @@ internal class FlowPipeline(
         }
     }
 
-    fun udpEnded(record: UdpRecord, epoch: Long) = safely { observer.onUdp(record, epoch) }
+    fun udpEnded(record: UdpRecord, epoch: Long) = safely {
+        if (observer is EpochUdpObserver) {
+            observer.onUdp(record, epoch)
+        } else {
+            observer.onUdp(record)
+        }
+    }
 
     fun internalRefusal(code: TransportCode) = safely { observer.onInternalRefusal(code) }
 

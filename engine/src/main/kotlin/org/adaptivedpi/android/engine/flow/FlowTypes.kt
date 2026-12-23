@@ -85,7 +85,6 @@ interface FlowObserver {
     fun onUdp(association: UdpRecord) = Unit
     // У итоговой записи есть данные за всё соединение. Поколение снимается до подключения.
     fun onOutcome(outcome: FlowRecord, epoch: Long) = onOutcome(outcome)
-    fun onUdp(association: UdpRecord, epoch: Long) = onUdp(association)
     /** Отказ самого релея (лимиты, перегрузка): не отказ ключа. */
     fun onInternalRefusal(code: TransportCode) = Unit
     /** Число одновременных TCP-соединений после открытия нового. */
@@ -97,4 +96,9 @@ interface FlowObserver {
             override fun onOutcome(outcome: FlowRecord) = Unit
         }
     }
+}
+
+/** Получает исходную эпоху UDP-ассоциации, снятую до подключения. */
+interface EpochUdpObserver : FlowObserver {
+    fun onUdp(association: UdpRecord, epoch: Long)
 }
