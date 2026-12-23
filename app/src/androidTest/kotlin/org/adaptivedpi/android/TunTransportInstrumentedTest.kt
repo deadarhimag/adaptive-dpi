@@ -348,14 +348,13 @@ class TunTransportInstrumentedTest {
     }
 
     internal fun assertOnlyFixtureRoute(connectivity: ConnectivityManager, ip: InetAddress) = runBlocking {
-        val link = withTimeout(TIMEOUT.toLong()) {
-            while (true) {
-                val found = findVpnRoute(connectivity, ip)
-                if (found != null) return@withTimeout found
-                delay(100)
-            }
-            error("Недостижимый код")
+        withTimeout(TIMEOUT.toLong()) {
+            while (!assertOnlyFixtureRouteIfPresent(connectivity, ip)) delay(100)
         }
+    }
+
+    internal fun assertOnlyFixtureRouteIfPresent(connectivity: ConnectivityManager, ip: InetAddress): Boolean {
+        val link = findVpnRoute(connectivity, ip) ?: return false
         val routes = link.routes.filter {
             Build.VERSION.SDK_INT < 33 || it.type == RouteInfo.RTN_UNICAST
         }
@@ -365,6 +364,7 @@ class TunTransportInstrumentedTest {
             address is Inet4Address && it.destination.prefixLength == 32 &&
                 (address == ip || address.address.contentEquals(byteArrayOf(192.toByte(), 0, 2, 1)))
         })
+        return true
     }
 
     private fun awaitRouteRemoval(connectivity: ConnectivityManager, ip: InetAddress) = runBlocking {

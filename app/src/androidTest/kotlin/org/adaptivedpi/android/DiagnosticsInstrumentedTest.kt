@@ -28,6 +28,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.R as VpnR
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
@@ -49,6 +50,7 @@ import org.junit.Test
 import java.io.File
 import java.io.StringWriter
 import java.io.DataInputStream
+import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -818,18 +820,32 @@ class DiagnosticsInstrumentedTest {
         val experiment = checkNotNull(arguments.getString("recoveryRunId"))
         require(UUID.fromString(experiment).toString() == experiment)
         val target = checkNotNull(arguments.getString("transportTarget"))
+        val fixtureAddress = checkNotNull(ExperimentalTarget.parse(target))
+        val connectivity = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
+        val fixture = TunTransportInstrumentedTest()
         ActivityScenario.launch(TransportTestActivity::class.java).use { scenario ->
             try {
+                var requestedSession: UUID? = null
                 scenario.onActivity {
                     assertEquals(null, VpnService.prepare(it))
+                    val previousSession = VpnController.currentSessionId
                     assertEquals(null, VpnController.requestStart(it, target))
+                    if (VpnController.state.value == VpnState.Starting) {
+                        requestedSession = VpnController.currentSessionId?.takeIf { id -> id != previousSession }
+                    }
                 }
-                await { VpnController.state.value == VpnState.EngineRunning }
-                val session = checkNotNull(VpnController.currentSessionId)
-                assertFixtureEcho(target)
+                val session = checkNotNull(requestedSession) { "Не принят новый сеанс VPN" }
+                await {
+                    VpnController.state.value == VpnState.EngineRunning &&
+                        fixture.assertOnlyFixtureRouteIfPresent(connectivity, fixtureAddress)
+                }
+                assertRecoverySessionRunning(session)
+                assertFixtureEcho(target, requireTunSource = true)
                 assertTrue(androidVpnExists())
                 await { File(context.noBackupFilesDir, "diagnostics/active-vpn").length() > 0L }
-                Log.i("VpnRecoveryTest", "READY $experiment ${android.os.Process.myPid()} $session")
+                assertRecoverySessionRunning(session) {
+                    Log.i("VpnRecoveryTest", "READY $experiment ${android.os.Process.myPid()} $session")
+                }
                 CountDownLatch(1).await(40, TimeUnit.SECONDS)
                 error("Управляющий сценарий не уничтожил процесс")
             } finally {
@@ -877,11 +893,31 @@ class DiagnosticsInstrumentedTest {
         return manager.allNetworks.any { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
     }
 
-    private fun assertFixtureEcho(target: String) {
+    private fun assertRecoverySessionRunning(session: UUID, onConfirmed: () -> Unit = {}) {
+        var running = false
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            running = VpnController.state.value == VpnState.EngineRunning && VpnController.currentSessionId == session
+            if (running) onConfirmed()
+        }
+        assertTrue("Сеанс VPN сменился или остановлен до READY", running)
+    }
+
+    private fun assertFixtureEcho(target: String, requireTunSource: Boolean = false) {
         val expected = "vpn-system-recovery ✓".toByteArray()
         Socket(Proxy.NO_PROXY).use { socket ->
             socket.soTimeout = 5_000
-            socket.connect(InetSocketAddress(target, 39052), 5_000)
+            if (requireTunSource) Log.i("VpnRecoveryTest", "Начало TCP-подключения перед READY")
+            try {
+                socket.connect(InetSocketAddress(target, 39052), 5_000)
+            } catch (error: IOException) {
+                if (requireTunSource) {
+                    Log.w("VpnRecoveryTest", "TCP-подключение перед READY завершилось ошибкой ${error.javaClass.simpleName}")
+                }
+                throw error
+            }
+            if (requireTunSource) {
+                assertTrue("Для эха перед READY нужен локальный адрес TUN", socket.localAddress.hostAddress == "192.0.2.1")
+            }
             socket.getOutputStream().write(expected)
             val received = ByteArray(expected.size)
             DataInputStream(socket.getInputStream()).readFully(received)
