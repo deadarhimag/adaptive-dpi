@@ -422,23 +422,110 @@ class ExtendedTunTransportInstrumentedTest {
         activity: ActivityScenario<TransportTestActivity>, pool: ExecutorService, exchangesPerWorker: Int,
         phase: String,
     ) {
-        start(activity)
+        val session = start(activity)
+        var baseline: Result<CounterObservation>? = null
+        var afterFutures: Result<CounterObservation>? = null
+        var completed: List<CounterWorkload>? = null
+        var primary: Throwable? = null
         try {
             val before = snapshot()
+            baseline = observeCounters { before }
             val workloads = List(4) {
-                pool.submit<Pair<Int, Int>> {
+                pool.submit<CounterWorkload> {
                     var sent = 0
                     var received = 0
-                    repeat(exchangesPerWorker) {
-                        fixture.exchangeAll(ip) { _, up, down -> sent += up; received += down }
+                    val echoes = mutableListOf<String>()
+                    repeat(exchangesPerWorker) { exchange ->
+                        fixture.exchangeAll(ip, observeClientSource = { protocol, source ->
+                            reportCounterEvidence {
+                                echoes += "exchange=${exchange + 1} protocol=$protocol source=$source " +
+                                    "path=UNKNOWN echo=verified observedAtMs=${SystemClock.elapsedRealtime()}"
+                            }
+                        }) { _, up, down -> sent += up; received += down }
                     }
-                    sent to received
+                    CounterWorkload(sent, received, echoes)
                 }
             }
             val totals = workloads.map { it.get(15, TimeUnit.SECONDS) }
-            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second }, phase = phase)
+            completed = totals
+            afterFutures = observeCounters { VpnController.transport.value }
+            verifyCounters(before, totals.sumOf { it.sent }, totals.sumOf { it.received }, phase, session)
+        } catch (error: Throwable) {
+            primary = error
+            throw error
         } finally {
-            stop()
+            var stopError: Throwable? = null
+            try {
+                stop()
+            } catch (error: Throwable) {
+                stopError = error
+                val first = primary
+                if (first == null) {
+                    primary = error
+                    throw error
+                }
+                if (first !== error) first.addSuppressed(error)
+            } finally {
+                if (primary != null) {
+                    val final = observeCounters { VpnController.transport.value }
+                    reportCounterObservation(phase, session, "baseline", baseline, primary)
+                    reportCounterObservation(phase, session, "after-futures", afterFutures, primary)
+                    reportCounterObservation(
+                        phase, session, "after-stop", final, primary,
+                        stopError?.let { "stop=failed cleanupError=${it.javaClass.simpleName}" } ?: "stop=ok",
+                    )
+                    reportCounterEvidence(primary) {
+                        completed?.forEachIndexed { index, workload ->
+                            Log.i(TAG, "Repeated counters: phase=$phase session=$session worker=${index + 1} " +
+                                workload.echoes.joinToString(" | "))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private data class CounterWorkload(val sent: Int, val received: Int, val echoes: List<String>)
+
+    private data class CounterObservation(val observedAtMs: Long, val snapshot: TransportSnapshot?)
+
+    private inline fun observeCounters(read: () -> TransportSnapshot?): Result<CounterObservation> = runCatching {
+        val snapshot = read()
+        CounterObservation(SystemClock.elapsedRealtime(), snapshot)
+    }
+
+    private inline fun reportCounterEvidence(primary: Throwable? = null, report: () -> Unit) {
+        try {
+            report()
+        } catch (error: Throwable) {
+            if (primary != null && primary !== error) primary.addSuppressed(error)
+            runCatching { Log.w(TAG, "Repeated counters: diagnosticError=${error.javaClass.simpleName}") }
+        }
+    }
+
+    private fun reportCounterObservation(
+        phase: String, session: UUID, stage: String, observation: Result<CounterObservation>?,
+        primary: Throwable?, extra: String = "",
+    ) = reportCounterEvidence(primary) {
+        val prefix = "Repeated counters: phase=$phase session=$session stage=$stage $extra"
+        observation?.exceptionOrNull()?.let { error ->
+            if (primary != null && primary !== error) primary.addSuppressed(error)
+            Log.w(TAG, "$prefix diagnosticError=${error.javaClass.simpleName}")
+            return@reportCounterEvidence
+        }
+        val sample = observation?.getOrNull()
+        val current = sample?.snapshot
+        if (sample == null) {
+            Log.i(TAG, "$prefix snapshot=not-observed")
+        } else if (current == null) {
+            Log.i(TAG, "$prefix observedAtMs=${sample.observedAtMs} snapshot=unavailable")
+        } else {
+            Log.i(TAG, "$prefix observedAtMs=${sample.observedAtMs} snapshotSession=${current.sessionId} " +
+                "sessionMatches=${session == current.sessionId} sentBytes=${current.sentBytes} " +
+                "receivedBytes=${current.receivedBytes} tunSentPackets=${current.tunSentPackets} " +
+                "tunReceivedPackets=${current.tunReceivedPackets} running=${current.running} finalized=${current.finalized} " +
+                "openedTcp=${current.openedTcp} closedTcp=${current.closedTcp} " +
+                "openedUdp=${current.openedUdp} closedUdp=${current.closedUdp}")
         }
     }
 
@@ -585,17 +672,36 @@ class ExtendedTunTransportInstrumentedTest {
         }
     }
 
-    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int, phase: String? = null) {
+    private fun verifyCounters(
+        before: TransportSnapshot, sent: Int, received: Int, phase: String? = null, session: UUID? = null,
+    ) {
         var lastObserved: TransportSnapshot? = null
+        var lastEvaluated: Result<CounterObservation>? = null
         try {
             awaitSnapshot {
-                if (phase != null) lastObserved = it
+                if (phase != null) {
+                    lastObserved = it
+                    lastEvaluated = observeCounters { it }
+                }
                 it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
                     it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
                     it.receivedBytes == before.receivedBytes + received
             }
         } catch (error: TimeoutCancellationException) {
-            if (phase != null) logCounterTimeout(phase, before, lastObserved, sent, received)
+            if (phase != null && session != null) {
+                val current = observeCounters { VpnController.transport.value }
+                reportCounterEvidence(error) { logCounterTimeout(phase, before, lastObserved, sent, received) }
+                reportCounterObservation(phase, session, "last-evaluated", lastEvaluated, error)
+                val timeoutSnapshot = current.getOrNull()?.snapshot
+                val sameContent = if (timeoutSnapshot == null || lastObserved == null) {
+                    "UNKNOWN"
+                } else {
+                    (timeoutSnapshot == lastObserved).toString()
+                }
+                reportCounterObservation(
+                    phase, session, "timeout-current", current, error, "sameContentAsEvaluated=$sameContent",
+                )
+            }
             throw error
         }
     }

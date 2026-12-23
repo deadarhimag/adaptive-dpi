@@ -295,6 +295,7 @@ class TunTransportInstrumentedTest {
     internal fun exchangeAll(
         ip: InetAddress,
         tcpObservation: PhysicalTcpObservation? = null,
+        observeClientSource: ((String, String) -> Unit)? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
         val tcp = byteArrayOf(1, 2, 3, 4, 97)
@@ -303,6 +304,7 @@ class TunTransportInstrumentedTest {
             Socket(Proxy.NO_PROXY).use { client ->
                 assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp))
                 echoMatched = true
+                observeClientSource?.invoke("TCP", clientSource { client.localAddress })
             }
         }
         if (tcpObservation == null) {
@@ -315,7 +317,10 @@ class TunTransportInstrumentedTest {
         verified("TCP", tcp.size, tcp.size)
 
         val udp = byteArrayOf(5, 4, 3, 2, -14)
-        DatagramSocket().use { assertArrayEquals("UDP echo", udp, exchangeUdp(it, ip, 39_052, udp)) }
+        DatagramSocket().use {
+            assertArrayEquals("UDP echo", udp, exchangeUdp(it, ip, 39_052, udp))
+            observeClientSource?.invoke("UDP", clientSource { it.localAddress })
+        }
         verified("UDP", udp.size, udp.size)
 
         val dns = byteArrayOf(
@@ -327,9 +332,21 @@ class TunTransportInstrumentedTest {
             this[3] = 0x80.toByte()
             this[7] = 1
         } + byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192.toByte(), 0, 2, 45)
-        DatagramSocket().use { assertArrayEquals("DNS A через UDP", dnsReply, exchangeUdp(it, ip, 39_053, dns)) }
+        DatagramSocket().use {
+            assertArrayEquals("DNS A через UDP", dnsReply, exchangeUdp(it, ip, 39_053, dns))
+            observeClientSource?.invoke("DNS/UDP", clientSource { it.localAddress })
+        }
         verified("DNS/UDP", dns.size, dnsReply.size)
     }
+
+    private inline fun clientSource(readAddress: () -> InetAddress?): String = runCatching {
+        val address = readAddress()
+        when {
+            address == null || address.isAnyLocalAddress -> "UNKNOWN"
+            address.hostAddress == "192.0.2.1" -> "TUN_ADDRESS"
+            else -> "OTHER"
+        }
+    }.getOrElse { "UNKNOWN sourceError=${it.javaClass.simpleName}" }
 
     private fun exchangeTcp(client: Socket, ip: InetAddress, payload: ByteArray): ByteArray {
         client.soTimeout = TIMEOUT
