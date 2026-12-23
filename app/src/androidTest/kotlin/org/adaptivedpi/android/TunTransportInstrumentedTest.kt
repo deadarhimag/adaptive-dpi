@@ -140,12 +140,16 @@ class TunTransportInstrumentedTest {
                         before
                     }
                     reportSnapshot(index + 1, "live", before)
+                    reportPublishedCounters(index + 1, "before-tcp", before)
                     exchangeAll(ip, tcpObservation) { protocol, sent, received ->
                         val after = if (protocol == "TCP") {
+                            reportC1Phase("C1FixtureEcho/v1|${index + 1}|TCP|EXACT_ECHO|$sent|$received")
                             tcpObservation.stage<TransportSnapshot>(PhysicalTcpStage.COUNTERS, { accepted ->
                                 "expectedSent=$sent expectedReceived=$received " +
                                     physicalTcpSnapshot(before, accepted ?: VpnController.transport.value)
-                            }) { verifyTunAdvanced(before, sent, received) }
+                            }) { verifyTunAdvanced(before, sent, received) }.also {
+                                reportPublishedCounters(index + 1, "after-tcp", it)
+                            }
                         } else {
                             verifyTunAdvanced(before, sent, received)
                         }
@@ -194,6 +198,7 @@ class TunTransportInstrumentedTest {
                                 assertTrue(final.transferred)
                                 assertEquals(0, final.connections)
                                 reportSnapshot(index + 1, "final", final)
+                                reportPublishedCounters(index + 1, "after-stop", final)
                                 reportPhase("$session: маршрут снят, активных соединений 0")
                                 reportProgress("session${index + 1}=closed")
                             }
@@ -265,8 +270,19 @@ class TunTransportInstrumentedTest {
     }
 
     private fun reportSnapshot(session: Int, stage: String, snapshot: TransportSnapshot) {
+        reportC1Phase("C1Snapshot/v1|$session|$stage|${snapshot.sessionId}")
+    }
+
+    private fun reportPublishedCounters(session: Int, stage: String, snapshot: TransportSnapshot) {
+        reportC1Phase(
+            "C1Published/v1|$session|$stage|${snapshot.sessionId}|" +
+                "${snapshot.sentBytes}|${snapshot.receivedBytes}|${snapshot.finalized}",
+        )
+    }
+
+    private fun reportC1Phase(value: String) {
         InstrumentationRegistry.getInstrumentation().sendStatus(2, Bundle().apply {
-            putString("transportPhase", "C1Snapshot/v1|$session|$stage|${snapshot.sessionId}")
+            putString("transportPhase", value)
         })
     }
 
