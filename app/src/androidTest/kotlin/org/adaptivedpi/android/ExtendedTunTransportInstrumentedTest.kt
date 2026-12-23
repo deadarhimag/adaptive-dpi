@@ -13,6 +13,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -362,11 +363,13 @@ class ExtendedTunTransportInstrumentedTest {
             val pool = Executors.newFixedThreadPool(4)
             try {
                 stopWhileUdpResponseIsWaiting(activity)
-                repeat(2) { exerciseSession(activity, pool, exchangesPerWorker = 1) }
+                repeat(2) { index ->
+                    exerciseSession(activity, pool, exchangesPerWorker = 1, phase = "warmup-${index + 1}")
+                }
                 val baseline = resources()
                 assertEquals(0, baseline.transportThreads)
-                repeat(10) {
-                    exerciseSession(activity, pool, exchangesPerWorker = 3)
+                repeat(10) { index ->
+                    exerciseSession(activity, pool, exchangesPerWorker = 3, phase = "load-${index + 1}")
                     awaitCondition(5_000) {
                         val now = resources()
                         now.transportThreads == 0 && now.sockets <= baseline.sockets + 1 &&
@@ -417,6 +420,7 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun exerciseSession(
         activity: ActivityScenario<TransportTestActivity>, pool: ExecutorService, exchangesPerWorker: Int,
+        phase: String,
     ) {
         start(activity)
         try {
@@ -432,7 +436,7 @@ class ExtendedTunTransportInstrumentedTest {
                 }
             }
             val totals = workloads.map { it.get(15, TimeUnit.SECONDS) }
-            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second })
+            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second }, phase = phase)
         } finally {
             stop()
         }
@@ -581,12 +585,42 @@ class ExtendedTunTransportInstrumentedTest {
         }
     }
 
-    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int) {
-        awaitSnapshot {
-            it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
-                it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
-                it.receivedBytes == before.receivedBytes + received
+    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int, phase: String? = null) {
+        var lastObserved: TransportSnapshot? = null
+        try {
+            awaitSnapshot {
+                if (phase != null) lastObserved = it
+                it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
+                    it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
+                    it.receivedBytes == before.receivedBytes + received
+            }
+        } catch (error: TimeoutCancellationException) {
+            if (phase != null) logCounterTimeout(phase, before, lastObserved, sent, received)
+            throw error
         }
+    }
+
+    private fun logCounterTimeout(
+        phase: String, before: TransportSnapshot, observed: TransportSnapshot?, sent: Int, received: Int,
+    ) {
+        val expectedSent = before.sentBytes + sent
+        val expectedReceived = before.receivedBytes + received
+        val prefix = "Repeated sessions: phase=$phase wait=counters outcome=timeout"
+        if (observed == null) {
+            Log.i(TAG, "$prefix snapshot=UNKNOWN sentBytesExpected=$expectedSent receivedBytesExpected=$expectedReceived")
+            return
+        }
+        Log.i(TAG, "$prefix snapshot=last-evaluated " +
+            "sessionMatches=${observed.sessionId == before.sessionId} " +
+            "sessionIdsPresent=${before.sessionId != null && observed.sessionId != null} " +
+            "sentPacketsAdvanced=${observed.tunSentPackets > before.tunSentPackets} " +
+            "sentPacketsBaseline=${before.tunSentPackets} sentPacketsObserved=${observed.tunSentPackets} " +
+            "receivedPacketsAdvanced=${observed.tunReceivedPackets > before.tunReceivedPackets} " +
+            "receivedPacketsBaseline=${before.tunReceivedPackets} receivedPacketsObserved=${observed.tunReceivedPackets} " +
+            "sentBytesMatch=${observed.sentBytes == expectedSent} sentBytesExpected=$expectedSent " +
+            "sentBytesObserved=${observed.sentBytes} " +
+            "receivedBytesMatch=${observed.receivedBytes == expectedReceived} receivedBytesExpected=$expectedReceived " +
+            "receivedBytesObserved=${observed.receivedBytes}")
     }
 
     private fun snapshot() = checkNotNull(VpnController.transport.value)
