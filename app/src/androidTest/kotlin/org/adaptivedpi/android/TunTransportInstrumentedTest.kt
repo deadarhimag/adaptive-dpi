@@ -37,6 +37,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.DataInputStream
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -402,17 +403,20 @@ class TunTransportInstrumentedTest {
         })
     }
 
+    internal enum class FixtureTcpStage { CONNECT, WRITE, READ }
+
     internal fun exchangeAll(
         ip: InetAddress,
         tcpObservation: PhysicalTcpObservation? = null,
         observeClientSource: ((String, String) -> Unit)? = null,
+        observeTcpFailure: ((FixtureTcpStage, IOException) -> Unit)? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
         val tcp = byteArrayOf(1, 2, 3, 4, 97)
         var echoMatched = false
         val echo: () -> Unit = {
             Socket(Proxy.NO_PROXY).use { client ->
-                assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp))
+                assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, observeTcpFailure))
                 echoMatched = true
                 observeClientSource?.invoke("TCP", clientSource { client.localAddress })
             }
@@ -458,11 +462,36 @@ class TunTransportInstrumentedTest {
         }
     }.getOrElse { "UNKNOWN sourceError=${it.javaClass.simpleName}" }
 
-    private fun exchangeTcp(client: Socket, ip: InetAddress, payload: ByteArray): ByteArray {
+    private fun exchangeTcp(
+        client: Socket,
+        ip: InetAddress,
+        payload: ByteArray,
+        observeFailure: ((FixtureTcpStage, IOException) -> Unit)? = null,
+    ): ByteArray {
         client.soTimeout = TIMEOUT
-        client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
-        client.getOutputStream().write(payload)
-        return ByteArray(payload.size).also { DataInputStream(client.getInputStream()).readFully(it) }
+        observeFixtureTcpFailure(FixtureTcpStage.CONNECT, observeFailure) {
+            client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
+        }
+        observeFixtureTcpFailure(FixtureTcpStage.WRITE, observeFailure) {
+            client.getOutputStream().write(payload)
+        }
+        return observeFixtureTcpFailure(FixtureTcpStage.READ, observeFailure) {
+            ByteArray(payload.size).also { DataInputStream(client.getInputStream()).readFully(it) }
+        }
+    }
+
+    private inline fun <T> observeFixtureTcpFailure(
+        stage: FixtureTcpStage,
+        noinline observeFailure: ((FixtureTcpStage, IOException) -> Unit)?,
+        operation: () -> T,
+    ): T {
+        if (observeFailure == null) return operation()
+        try {
+            return operation()
+        } catch (error: IOException) {
+            runCatching { observeFailure(stage, error) }
+            throw error
+        }
     }
 
     private fun exchangeUdp(client: DatagramSocket, ip: InetAddress, port: Int, payload: ByteArray): ByteArray {

@@ -110,7 +110,23 @@ class ExtendedTunTransportInstrumentedTest {
             withSession { session ->
                 Log.i(TAG, "Idle TCP: phase=start outcome=ok")
                 val before = snapshot()
-                connect(LONG_TCP, readTimeout = 80_000).use { socket ->
+                Log.i(TAG, "Idle TCP: phase=connect outcome=enter session=$session " +
+                    "elapsedRealtimeMs=${SystemClock.elapsedRealtime()} port=$LONG_TCP " +
+                    "snapshotSession=${before.sessionId} running=${before.running}")
+                val idleSocket = try {
+                    connect(LONG_TCP, readTimeout = 80_000)
+                } catch (error: Throwable) {
+                    runCatching {
+                        val errno = ((error as? ErrnoException) ?: (error.cause as? ErrnoException))?.errno
+                        Log.i(TAG, "Idle TCP: phase=connect outcome=error session=$session " +
+                            "elapsedRealtimeMs=${SystemClock.elapsedRealtime()} error=${error.javaClass.simpleName} " +
+                            "errno=${errno ?: "unavailable"}")
+                    }
+                    throw error
+                }
+                idleSocket.use { socket ->
+                    Log.i(TAG, "Idle TCP: phase=connect outcome=ok session=$session " +
+                        "elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
                     idleTcpPhase("echo") {
                         socket.getOutputStream().write('I'.code)
                         assertEquals('I'.code, socket.getInputStream().read())
@@ -435,18 +451,29 @@ class ExtendedTunTransportInstrumentedTest {
         try {
             val before = snapshot()
             baseline = observeCounters { before }
-            val workloads = List(4) {
+            val workloads = List(4) { worker ->
                 pool.submit<CounterWorkload> {
                     var sent = 0
                     var received = 0
                     val echoes = mutableListOf<String>()
                     repeat(exchangesPerWorker) { exchange ->
-                        fixture.exchangeAll(ip, observeClientSource = { protocol, source ->
-                            reportCounterEvidence {
-                                echoes += "exchange=${exchange + 1} protocol=$protocol source=$source " +
-                                    "path=UNKNOWN echo=verified observedAtMs=${SystemClock.elapsedRealtime()}"
-                            }
-                        }) { _, up, down -> sent += up; received += down }
+                        fixture.exchangeAll(
+                            ip,
+                            observeClientSource = { protocol, source ->
+                                reportCounterEvidence {
+                                    echoes += "exchange=${exchange + 1} protocol=$protocol source=$source " +
+                                        "path=UNKNOWN echo=verified observedAtMs=${SystemClock.elapsedRealtime()}"
+                                }
+                            },
+                            observeTcpFailure = { stage, error ->
+                                val observedAtMs = SystemClock.elapsedRealtime()
+                                reportCounterEvidence(error) {
+                                    Log.i(TAG, "Repeated fixture TCP: phase=$phase session=$session " +
+                                        "worker=${worker + 1} exchange=${exchange + 1} stage=${stage.name} " +
+                                        "error=${error.javaClass.simpleName} observedAtMs=$observedAtMs")
+                                }
+                            },
+                        ) { _, up, down -> sent += up; received += down }
                     }
                     CounterWorkload(sent, received, echoes)
                 }
@@ -460,6 +487,7 @@ class ExtendedTunTransportInstrumentedTest {
             throw error
         } finally {
             var stopError: Throwable? = null
+            val stopInvokedAtMs = SystemClock.elapsedRealtime()
             try {
                 stop()
             } catch (error: Throwable) {
@@ -475,9 +503,10 @@ class ExtendedTunTransportInstrumentedTest {
                     val final = observeCounters { VpnController.transport.value }
                     reportCounterObservation(phase, session, "baseline", baseline, primary)
                     reportCounterObservation(phase, session, "after-futures", afterFutures, primary)
+                    val stopResult = stopError?.let { "stop=failed cleanupError=${it.javaClass.simpleName}" } ?: "stop=ok"
                     reportCounterObservation(
                         phase, session, "after-stop", final, primary,
-                        stopError?.let { "stop=failed cleanupError=${it.javaClass.simpleName}" } ?: "stop=ok",
+                        "$stopResult stopInvokedAtMs=$stopInvokedAtMs",
                     )
                     reportCounterEvidence(primary) {
                         completed?.forEachIndexed { index, workload ->
