@@ -21,6 +21,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.adaptivedpi.android.vpn.C1SnapshotTrace
 import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.TransportTestHooks
@@ -444,12 +445,24 @@ class ExtendedTunTransportInstrumentedTest {
         phase: String, phaseSlot: Int,
     ) {
         val session = start(activity)
+        val traceRun = UUID.randomUUID().takeIf {
+            phase == "load-5" && InstrumentationRegistry.getArguments().getString("load5CounterTrace") == "true"
+        }
+        var trace: C1SnapshotTrace? = null
         var baseline: Result<CounterObservation>? = null
         var afterFutures: Result<CounterObservation>? = null
         var completed: List<CounterWorkload>? = null
         var primary: Throwable? = null
         try {
+            traceRun?.let { run ->
+                reportCounterEvidence {
+                    trace = TransportTestHooks.armC1SnapshotTrace(run, session)
+                    Log.i(TAG, "Load5Counters/v1 run=$run session=$session phaseSlot=$phaseSlot " +
+                        "coverage=${if (trace == null) "UNAVAILABLE" else "SESSION_AGGREGATE"}")
+                }
+            }
             val before = snapshot()
+            reportCounterEvidence { trace?.baseline(before) }
             baseline = observeCounters { before }
             val workloads = List(4) { worker ->
                 pool.submit<CounterWorkload> {
@@ -481,7 +494,14 @@ class ExtendedTunTransportInstrumentedTest {
                                 }
                             },
                             tcpPayload = tcpPayload,
-                        ) { _, up, down -> sent += up; received += down }
+                        ) { protocol, up, down ->
+                            sent += up
+                            received += down
+                            if (trace != null) reportCounterEvidence {
+                                Log.i(TAG, "Load5Counters/v1 run=$traceRun session=$session phaseSlot=$phaseSlot " +
+                                    "attemptSlot=$attemptSlot protocol=$protocol verifiedSent=$up verifiedReceived=$down")
+                            }
+                        }
                     }
                     CounterWorkload(sent, received, echoes)
                 }
@@ -489,7 +509,13 @@ class ExtendedTunTransportInstrumentedTest {
             val totals = workloads.map { it.get(15, TimeUnit.SECONDS) }
             completed = totals
             afterFutures = observeCounters { VpnController.transport.value }
-            verifyCounters(before, totals.sumOf { it.sent }, totals.sumOf { it.received }, phase, session)
+            val sent = totals.sumOf { it.sent }
+            val received = totals.sumOf { it.received }
+            if (trace != null) reportCounterEvidence {
+                Log.i(TAG, "Load5Counters/v1 run=$traceRun session=$session stage=expectation " +
+                    "operations=${totals.sumOf { it.echoes.size }} sentDelta=$sent receivedDelta=$received")
+            }
+            verifyCounters(before, sent, received, phase, session, trace)
         } catch (error: Throwable) {
             primary = error
             throw error
@@ -507,6 +533,17 @@ class ExtendedTunTransportInstrumentedTest {
                 }
                 if (first !== error) first.addSuppressed(error)
             } finally {
+                trace?.let { active ->
+                    try {
+                        reportCounterEvidence { active.afterStop(VpnController.transport.value) }
+                    } finally {
+                        reportCounterEvidence {
+                            TransportTestHooks.finishC1SnapshotTrace(active).forEach {
+                                Log.i(TAG, "Load5Counters/v1 session=$session $it")
+                            }
+                        }
+                    }
+                }
                 if (primary != null) {
                     val final = observeCounters { VpnController.transport.value }
                     reportCounterObservation(phase, session, "baseline", baseline, primary)
@@ -716,11 +753,13 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun verifyCounters(
         before: TransportSnapshot, sent: Int, received: Int, phase: String? = null, session: UUID? = null,
+        trace: C1SnapshotTrace? = null,
     ) {
         var lastObserved: TransportSnapshot? = null
         var lastEvaluated: Result<CounterObservation>? = null
         try {
             awaitSnapshot {
+                if (trace != null) reportCounterEvidence { trace.evaluated(it) }
                 if (phase != null) {
                     lastObserved = it
                     lastEvaluated = observeCounters { it }
@@ -735,6 +774,7 @@ class ExtendedTunTransportInstrumentedTest {
                 reportCounterEvidence(error) { logCounterTimeout(phase, before, lastObserved, sent, received) }
                 reportCounterObservation(phase, session, "last-evaluated", lastEvaluated, error)
                 val timeoutSnapshot = current.getOrNull()?.snapshot
+                if (trace != null) reportCounterEvidence(error) { trace.timeout(timeoutSnapshot) }
                 val sameContent = if (timeoutSnapshot == null || lastObserved == null) {
                     "UNKNOWN"
                 } else {
