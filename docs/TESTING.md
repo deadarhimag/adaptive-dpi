@@ -99,6 +99,24 @@ PR из форков сейчас останавливаются до checkout (
 
 После установки APK каждый свежий AVD запускает `SafFixtureInstrumentedTest` до системного согласия и основных наборов. Для локального повтора на одноразовом AVD запусти `adb -s emulator-PORT shell am instrument -w -r -e class org.adaptivedpi.android.SafFixtureInstrumentedTest org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner`. Критерии: UID тестового APK и PID, отличный от инструментализации, реальный URI, блокировка до release, размер и SHA-256, два управляемых отказа, обрыв, ошибка чтения, повторное открытие, тайм-ауты и завершение старого работника при reset. Обрыв и ошибки фикстуры не должны давать digest успеха. Протокол должен содержать все четыре именованных теста и итог AndroidJUnitRunner. При аварии скрипт останавливает прогон и сохраняет протокол, crash log и, если сформирован, JUnit XML в `saf-fixture/`. DEX-проверка дополняет этот запуск.
 
+
+## Компонентная квитанция Blocking TCP для Т7
+
+После отдельного допуска и установки проверенной пары debug APK и AndroidTest APK на выбранном изолированном стенде запустить только этот метод. Для каждого запуска независимо создать новый UUID и новый каталог результатов. Команды для Bash из корня репозитория:
+
+```bash
+adb -s "$ANDROID_SERIAL" shell am instrument -w -r \
+  -e class 'org.adaptivedpi.android.BlockingAdmissionInstrumentedTest#keepsConnectionAfterInjectedPrepareFailure' \
+  -e blockingAdmissionRunId "$run_id" \
+  org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner > "$results/instrumentation.log"
+python3 -B scripts/tests/t7-blocking-admission-junit.py "$run_id" \
+  "$results/instrumentation.log" "$results/TEST-BlockingAdmission.xml"
+```
+
+Запуск должен завершиться без ошибки ADB. На хосте нужен Node.js 24 для разбора квитанции без потерь точности. Адаптер требует одну запись Bundle между началом и успешным исходом целевого метода. Он выдаёт новый JUnit XML из того же захвата с UUID, capture ID, PID и SHA-256 исходного вывода. Повторно использовать UUID, захват или путь JUnit нельзя. Отдельно сохранить факт установки точной пары APK с SHA-256, ревизию, API и ABI. Адаптер проверяет согласованность захвата, а происхождение пары и стенда подтверждается отдельно.
+
+`COMPONENT_POLICY` означает подтверждённый обмен у того же экземпляра TCP после управляемого отказа новой заявки в `prepare`. Этот компонентный опыт использует loopback и проверяет `OutboundTransport`. Системное исчерпание ресурсов, UDP, TUN/HEV, Selector и сквозной Т7 требуют собственных свидетельств. Сценарий запускается адресно вне штатных наборов CI.
+
 ## Системный сценарий гибели процесса VPN
 
 После базового набора CI повторно использует тот же одноразовый AVD, локальный стенд и уже установленный AndroidTest APK. Скрипт [test-vpn-process-recovery.sh](../.github/scripts/test-vpn-process-recovery.sh) принимает серийный номер `emulator-<port>` и каталог результатов. Он передаёт подготовительному тесту новый UUID эксперимента и принимает ровно одну READY с этим UUID. До SIGKILL сверяются PID сообщения, PID в заголовке logcat, текущий PID пакета, ID сеанса в активном маркере и адрес TUN. Преждевременный итог instrumentation прекращает эксперимент. После SIGKILL следующий запуск подтверждает новый PID, отсутствие VPN-маршрута, побайтовый TCP echo через восстановленную сеть, уникальную запись и уведомление с ID сеанса. Скрипт завершает приложение и проверяет отсутствие PID и адреса TUN также при ошибке. Успешный JSON содержит UUID, PID и ID сеанса и выдаётся после подтверждения очистки. Данные пишутся в `process-recovery/` в артефакте базового набора. Это отдельный сценарий, число базовых XML-тестов от него не увеличивается.
