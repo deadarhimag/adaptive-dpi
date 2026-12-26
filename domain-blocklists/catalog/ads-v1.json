@@ -1,0 +1,170 @@
+{
+  "schemaVersion": 1,
+  "catalogVersion": 1,
+  "checkedOn": "2026-12-26",
+  "researchBase": "2ec3d33a57e11b773d085d7e5e13bd52e3d09873",
+  "edition": "1b8-ads-exact-v1",
+  "origin": "owner_documentation_independent_facts",
+  "defaultActivation": false,
+  "unknownDecision": "allow",
+  "distribution": {
+    "sourceEdition": "handoff_for_publication_review",
+    "applicationUpdate": "not_admitted",
+    "thirdPartyListsImported": 0
+  },
+  "sourcePolicies": {
+    "googleDevelopers": {
+      "url": "https://developers.google.com/terms/site-policies",
+      "documentationLicense": "CC-BY-4.0",
+      "scope": "Текст страниц с соответствующим уведомлением. Условия примеров кода отдельные."
+    },
+    "googleHelp": {
+      "url": "https://policies.google.com/terms?hl=en#toc-content",
+      "documentationLicense": null,
+      "scope": "Версия условий США от 2026-07-30. Общее разрешение на перепубликацию текста справки или данных сервиса не установлено."
+    },
+    "kevel": {
+      "url": "https://dev.kevel.com/docs/terms-of-service",
+      "documentationLicense": null,
+      "scope": "§§ 2.1, 3.1, 4.1–4.2 регулируют доступ клиентов, права на сервис и контент. Отдельная лицензия на перепубликацию документации и данных не установлена."
+    }
+  },
+  "entries": [
+    {
+      "domain": "pubads.g.doubleclick.net",
+      "scope": "exact",
+      "action": "block",
+      "category": "ads",
+      "owner": "Google LLC",
+      "service": "Google Ad Manager / IMA",
+      "purpose": "Выдаёт описания видеорекламы VAST и расписания VMAP для рекламных вставок.",
+      "evidence": [
+        {
+          "url": "https://developers.google.com/interactive-media-ads/docs/sdks/html5/client-side/tags#single_inline_linear",
+          "locator": "IMA sample tags, Single Inline Linear",
+          "lastUpdated": "2026-12-14"
+        },
+        {
+          "url": "https://developers.google.com/ad-manager/dynamic-ad-insertion/api/ad-break/use-ad-break-params#override_ad_tag_parameters",
+          "locator": "Ad Break API, Override ad tag parameters",
+          "lastUpdated": "2026-10-19"
+        }
+      ],
+      "sourcePolicyIds": [
+        "googleDevelopers"
+      ],
+      "classification": "documented_ad_delivery",
+      "falsePositiveRisk": {
+        "level": "medium",
+        "effect": "Плеер, ожидающий ответа на рекламную вставку, может задержать или прервать воспроизведение основного видео."
+      },
+      "exception": {
+        "scope": "exact",
+        "action": "allow",
+        "when": "Если нарушается воспроизведение или проверка рекламных вставок, разрешить это точное имя."
+      }
+    },
+    {
+      "domain": "s.zkcdn.net",
+      "scope": "exact",
+      "action": "block",
+      "category": "ads",
+      "owner": "Adzerk, Inc. (Kevel)",
+      "service": "Kevel Ad Server",
+      "purpose": "Доставляет изображения рекламных материалов и библиотеку, загружающую объявления.",
+      "evidence": [
+        {
+          "url": "https://dev.kevel.com/reference/multi-winner-placements#response",
+          "locator": "Multi-Winner Placements, пример ответа, поле imageUrl",
+          "lastUpdated": null
+        },
+        {
+          "url": "https://dev.kevel.com/docs/modifying-the-ad-code#serving-to-secure-pages",
+          "locator": "Modifying the Ad Code, Serving to Secure Pages",
+          "lastUpdated": null
+        }
+      ],
+      "sourcePolicyIds": [
+        "kevel"
+      ],
+      "classification": "documented_ad_delivery",
+      "falsePositiveRisk": {
+        "level": "medium",
+        "effect": "Может пропасть изображение объявления или перестать работать его предпросмотр."
+      },
+      "exception": {
+        "scope": "exact",
+        "action": "allow",
+        "when": "Для редактора рекламы или затронутого приложения разрешить это точное имя."
+      }
+    },
+    {
+      "domain": "s0.2mdn.net",
+      "scope": "exact",
+      "action": "block",
+      "category": "ads",
+      "owner": "Google LLC",
+      "service": "Google Studio / Display & Video 360",
+      "purpose": "Доставляет библиотеки и ресурсы HTML5-объявлений, размещённых в Studio.",
+      "evidence": [
+        {
+          "url": "https://support.google.com/richmedia/answer/6307288",
+          "locator": "Studio hosted JavaScript libraries, вводный абзац и примеры URL",
+          "lastUpdated": null
+        },
+        {
+          "url": "https://support.google.com/richmedia/answer/2877150",
+          "locator": "Supported data types for dynamic creative feeds, Asset URL",
+          "lastUpdated": null
+        }
+      ],
+      "sourcePolicyIds": [
+        "googleHelp"
+      ],
+      "classification": "documented_ad_delivery",
+      "falsePositiveRisk": {
+        "level": "medium",
+        "effect": "Могут перестать отображаться rich-media объявления и предпросмотр креатива в Studio."
+      },
+      "exception": {
+        "scope": "exact",
+        "action": "allow",
+        "when": "Для создания или предпросмотра в Studio разрешить это точное имя."
+      }
+    },
+    {
+      "domain": "static.adzerk.net",
+      "scope": "exact",
+      "action": "block",
+      "category": "ads",
+      "owner": "Adzerk, Inc. (Kevel)",
+      "service": "Kevel Decision API / Creative assets",
+      "purpose": "Доставляет изображения рекламных материалов, возвращённых API. Хосты измерения в документированном примере отделены.",
+      "evidence": [
+        {
+          "url": "https://dev.kevel.com/docs/decision-api-quickstart#parsing-the-response",
+          "locator": "Decision API Quickstart, Parsing the Response, поля imageUrl и impressionUrl",
+          "lastUpdated": null
+        },
+        {
+          "url": "https://dev.kevel.com/docs/custom-domain",
+          "locator": "Custom Domain, примечание о размещении рекламных ресурсов",
+          "lastUpdated": null
+        }
+      ],
+      "sourcePolicyIds": [
+        "kevel"
+      ],
+      "classification": "documented_ad_delivery",
+      "falsePositiveRisk": {
+        "level": "medium",
+        "effect": "Могут исчезнуть изображения или предпросмотр рекламных материалов."
+      },
+      "exception": {
+        "scope": "exact",
+        "action": "allow",
+        "when": "Для редактора рекламы или затронутого приложения разрешить это точное имя."
+      }
+    }
+  ]
+}
