@@ -15,6 +15,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
     private var operationId: String? = null
     private var stopService: (() -> Unit)? = null
     private var stopIssued = false
+    private var revokedRestartTicket: String? = null
     private val recordedPermissionResults = mutableSetOf<VpnEventType>()
     val state = currentState.asStateFlow()
     val resourcesBlocked = blocked.asStateFlow()
@@ -23,6 +24,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
 
     fun beginConsent(id: String, restoring: Boolean = false): Boolean {
         if (blocked.value || !state.value.canStart || (restoring && state.value != VpnState.Idle)) return false
+        revokedRestartTicket = null
         operationId = id
         stopIssued = false
         recordedPermissionResults.clear()
@@ -92,14 +94,23 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
         if (id == operationId && stopService != null && state.value.canStop) delayedStep.value = step
     }
 
-    fun serviceEnded(id: String, event: VpnEvent, code: DiagnosticCode? = null, released: Boolean = true) {
-        if (id != operationId || stopService == null) return
+    /** Возвращает одноразовый билет ручного повтора для принятого завершения по отзыву. */
+    fun serviceEnded(id: String, event: VpnEvent, code: DiagnosticCode? = null, released: Boolean = true): String? {
+        if (id != operationId || stopService == null) return null
         stopService = null
         delayedStep.value = null
         if (!released) blocked.value = true
         update(id, if (released) event else VpnEvent.CleanupFailed, code)
         if (state.value.canStart) operationId = null
         if (released) blocked.value = false
+        if (!released || code != null || event != VpnEvent.SystemConsentRevoked || state.value != VpnState.ConsentRevoked) return null
+        return UUID.randomUUID().toString().also { revokedRestartTicket = it }
+    }
+
+    fun consumeRevokedRestart(ticket: String): Boolean {
+        if (ticket != revokedRestartTicket || state.value != VpnState.ConsentRevoked || blocked.value) return false
+        revokedRestartTicket = null
+        return true
     }
 
     private fun record(type: VpnEventType, id: String?, code: DiagnosticCode? = null) {

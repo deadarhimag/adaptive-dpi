@@ -447,7 +447,6 @@ class AdaptiveVpnService : VpnService() {
                 transportDiagnostics?.reporter()?.record(TransportFailure(LIFECYCLE_STOP,
                     TransportCategory.CANCELLED, TransportCode.VPN_PERMISSION_REVOKED))
                 finishSession(VpnEvent.SystemConsentRevoked)
-                VpnRevokedNotice.show(this)
             }
         }
     }
@@ -554,7 +553,9 @@ class AdaptiveVpnService : VpnService() {
         }
         if (!cleanupFailed) activeMarker?.let { VpnDiagnostics.endActive(it) }
         activeMarker = null
-        VpnController.serviceEnded(id, event, code, released = !cleanupFailed)
+        VpnController.serviceEnded(id, event, code, released = !cleanupFailed)?.let { ticket ->
+            VpnRevokedNotice.show(this, ticket)
+        }
         if (cleanupFailed || cleanup.issues.isNotEmpty()) {
             reportCleanup(DiagnosticCode.VpnCleanupFailed, id, snapshot.copy(state = VpnController.state.value), cleanup,
                 error = result.exceptionOrNull(), recordHistory = !cleanupFailed)

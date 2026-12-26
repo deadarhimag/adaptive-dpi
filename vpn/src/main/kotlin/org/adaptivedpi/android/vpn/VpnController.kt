@@ -41,6 +41,7 @@ object VpnController {
         require(target == null || applicationPackage == null)
         val id = "$processId:${UUID.randomUUID()}"
         if (!lifecycle.beginConsent(id)) return null
+        VpnRevokedNotice.cancel(context)
         transportSnapshot.value = null
 
         return try {
@@ -58,11 +59,20 @@ object VpnController {
         }
     }
 
+    fun consumeRevokedRestart(context: Context, intent: Intent): Boolean {
+        val ticket = VpnRevokedNotice.ticket(intent) ?: return false
+        if (!lifecycle.consumeRevokedRestart(ticket)) return false
+        VpnRevokedNotice.cancel(context)
+        return true
+    }
+
     fun consentLaunched(id: String) = lifecycle.permissionResult(id, VpnEventType.PermissionRequested)
 
     fun completeConsent(context: Context, id: String, granted: Boolean, target: String? = null, applicationPackage: String? = null) {
         // В новом процессе восстанавливается только запрос, для которого Android доставил результат.
-        if (!id.startsWith("$processId:")) lifecycle.beginConsent(id, restoring = true)
+        if (!id.startsWith("$processId:") && lifecycle.beginConsent(id, restoring = true)) {
+            VpnRevokedNotice.cancel(context)
+        }
         if (!lifecycle.isAwaitingConsent(id)) return
 
         if (!granted) {

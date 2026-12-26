@@ -8,6 +8,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 
 /**
@@ -17,8 +18,12 @@ import android.os.Build
 internal object VpnRevokedNotice {
     private const val CHANNEL_ID = "vpn_revoked"
     private const val NOTIFICATION_ID = 3
+    private const val RESTART_SCHEME = "adaptive-dpi-restart"
+    private var restartAction: PendingIntent? = null
 
-    fun show(context: Context) {
+    fun ticket(intent: Intent): String? = intent.data?.takeIf { it.scheme == RESTART_SCHEME }?.schemeSpecificPart
+
+    fun show(context: Context, ticket: String) {
         runCatching {
             val localized = VpnNotificationLanguage.context(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
@@ -30,12 +35,16 @@ internal object VpnRevokedNotice {
                 NotificationChannel(CHANNEL_ID, localized.getString(R.string.vpn_revoked_channel), NotificationManager.IMPORTANCE_DEFAULT),
             )
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
+            launch.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val status = PendingIntent.getActivity(context, 0, launch, PendingIntent.FLAG_IMMUTABLE)
             val restart = PendingIntent.getActivity(
                 context, 0,
                 Intent(launch).setAction(VpnController.ACTION_RESTART)
-                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-                PendingIntent.FLAG_IMMUTABLE,
+                    .setData(Uri.fromParts(RESTART_SCHEME, ticket, null)),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_ONE_SHOT,
             )
+            restartAction?.cancel()
+            restartAction = restart
             val message = localized.getString(R.string.vpn_revoked_message)
             manager.notify(
                 NOTIFICATION_ID,
@@ -44,7 +53,7 @@ internal object VpnRevokedNotice {
                     .setContentTitle(localized.getString(R.string.vpn_revoked_title))
                     .setContentText(message)
                     .setStyle(Notification.BigTextStyle().bigText(message))
-                    .setContentIntent(restart)
+                    .setContentIntent(status)
                     .addAction(Notification.Action.Builder(null, localized.getString(R.string.vpn_revoked_restart), restart).build())
                     .setAutoCancel(true)
                     .setCategory(Notification.CATEGORY_STATUS)
@@ -56,6 +65,8 @@ internal object VpnRevokedNotice {
 
     /** Новый сеанс делает уведомление устаревшим. */
     fun cancel(context: Context) {
+        runCatching { restartAction?.cancel() }
+        restartAction = null
         runCatching { context.getSystemService(NotificationManager::class.java)?.cancel(NOTIFICATION_ID) }
     }
 }

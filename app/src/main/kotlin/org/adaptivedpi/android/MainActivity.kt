@@ -312,7 +312,7 @@ class MainActivity : AppCompatActivity() {
     private fun handleRestartRequest(intent: Intent) {
         if (intent.action != VpnController.ACTION_RESTART) return
         intent.setAction(null)
-        requestVpnStart()
+        if (VpnController.consumeRevokedRestart(this, intent) && pendingVpnSwitch.value == null) requestVpnStart()
     }
 
     override fun onDestroy() {
