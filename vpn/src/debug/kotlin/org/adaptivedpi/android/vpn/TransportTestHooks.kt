@@ -2,12 +2,14 @@ package org.adaptivedpi.android.vpn
 
 import android.net.Network
 import android.net.VpnService
+import android.util.Log
 import org.adaptivedpi.android.vpn.analysis.SystemDns
 import org.adaptivedpi.android.vpn.diagnostics.PhysicalProbeNetwork
 import org.adaptivedpi.android.vpn.diagnostics.ProbeNetwork
 import org.adaptivedpi.android.vpn.diagnostics.ProbeStage
 import org.adaptivedpi.android.vpn.diagnostics.ProbeStatus
 import org.adaptivedpi.android.vpn.diagnostics.ResourceProbe
+import org.adaptivedpi.android.vpn.diagnostics.VpnCleanupDetails
 import java.io.ByteArrayInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -18,8 +20,10 @@ import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Синхронизация инструментальных тестов внутри debug-процесса. */
 object TransportTestHooks {
@@ -31,6 +35,22 @@ object TransportTestHooks {
 
     internal fun pendingTcpClosing() { beforePendingTcpClose?.invoke() }
     internal fun workerRelayClosing() { beforeWorkerRelayClose?.invoke() }
+
+    fun armS1TerminalReceipt(session: UUID): AutoCloseable {
+        val owner = "${VpnController.processIdentity}:$session"
+        s1TerminalReceiptOwner.set(owner)
+        return AutoCloseable { s1TerminalReceiptOwner.compareAndSet(owner, null) }
+    }
+
+    fun armC1SnapshotTrace(run: UUID, session: UUID): C1SnapshotTrace? {
+        val trace = C1SnapshotTrace(run, session)
+        return trace.takeIf { c1SnapshotTrace.compareAndSet(null, trace) }
+    }
+
+    fun finishC1SnapshotTrace(trace: C1SnapshotTrace): List<String> {
+        c1SnapshotTrace.compareAndSet(trace, null)
+        return trace.finish()
+    }
 
     @Volatile private var fixtureRoute: Pair<VpnService, Network>? = null
 
@@ -77,4 +97,24 @@ object TransportTestHooks {
         })
 
     private external fun withNativePollLock(action: Runnable)
+}
+
+private val s1TerminalReceiptOwner = AtomicReference<String>()
+
+internal fun recordS1TerminalCleanup(owner: String, details: () -> VpnCleanupDetails?) {
+    val armedOwner = s1TerminalReceiptOwner.get() ?: return
+    if (owner != armedOwner) return
+    runCatching {
+        val cleanup = details() ?: return
+        val session = cleanup.session ?: return
+        if (owner != "${VpnController.processIdentity}:$session" ||
+            !s1TerminalReceiptOwner.compareAndSet(armedOwner, null)
+        ) return
+
+        Log.i("RelayWaitDiag", "S1_TERMINAL_V1 owner=$owner session=$session terminal=true " +
+            "cleanupFailed=${cleanup.incomplete} pendingMask=${cleanup.relay?.pendingMask ?: "unknown"} " +
+            "socketConfirmed=${cleanup.sockets?.confirmed ?: "unknown"} " +
+            "nativeReleased=${cleanup.nativeReleased ?: "unknown"} tunClosed=${cleanup.tunClosed ?: "unknown"} " +
+            "active=${cleanup.activeConnections ?: "unknown"} pending=${cleanup.pendingConnections ?: "unknown"}")
+    }
 }

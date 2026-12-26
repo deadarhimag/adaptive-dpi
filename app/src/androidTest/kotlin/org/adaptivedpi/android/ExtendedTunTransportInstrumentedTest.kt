@@ -10,11 +10,18 @@ import android.system.Os
 import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import org.adaptivedpi.android.vpn.C1SnapshotTrace
 import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.TransportTestHooks
@@ -23,6 +30,7 @@ import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
+import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -38,6 +46,9 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
+import java.time.OffsetDateTime
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -46,6 +57,8 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class ExtendedTunTransportInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -94,26 +107,56 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 120_000)
     fun fullyIdleTcpClosesThroughTunAndReleasesTheConnection() {
-        val session = withSession { session ->
-            val before = snapshot()
-            connect(LONG_TCP, readTimeout = 80_000).use { socket ->
-                socket.getOutputStream().write('I'.code)
-                assertEquals('I'.code, socket.getInputStream().read())
-                verifyCounters(before, 1, 1)
-                val started = SystemClock.elapsedRealtime()
-                try {
-                    assertEquals(-1, socket.getInputStream().read())
-                } catch (_: SocketException) {
-                    // Android может вернуть RST. Отдельно подтверждаем закрытие исходящего сокета.
+        val session = idleTcpPhase("session") {
+            withSession { session ->
+                Log.i(TAG, "Idle TCP: phase=start outcome=ok")
+                val before = snapshot()
+                Log.i(TAG, "Idle TCP: phase=connect outcome=enter session=$session " +
+                    "elapsedRealtimeMs=${SystemClock.elapsedRealtime()} port=$LONG_TCP " +
+                    "snapshotSession=${before.sessionId} running=${before.running}")
+                val idleSocket = try {
+                    connect(LONG_TCP, readTimeout = 80_000)
+                } catch (error: Throwable) {
+                    runCatching {
+                        val errno = ((error as? ErrnoException) ?: (error.cause as? ErrnoException))?.errno
+                        Log.i(TAG, "Idle TCP: phase=connect outcome=error session=$session " +
+                            "elapsedRealtimeMs=${SystemClock.elapsedRealtime()} error=${error.javaClass.simpleName} " +
+                            "errno=${errno ?: "unavailable"}")
+                    }
+                    throw error
                 }
-                val elapsed = SystemClock.elapsedRealtime() - started
-                assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
-                awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
-                Log.i(TAG, "Idle TCP: $elapsed мс, исходящий сокет закрыт")
+                idleSocket.use { socket ->
+                    Log.i(TAG, "Idle TCP: phase=connect outcome=ok session=$session " +
+                        "elapsedRealtimeMs=${SystemClock.elapsedRealtime()}")
+                    idleTcpPhase("echo") {
+                        socket.getOutputStream().write('I'.code)
+                        assertEquals('I'.code, socket.getInputStream().read())
+                    }
+                    idleTcpPhase("counters") { verifyCounters(before, 1, 1) }
+                    val elapsed = idleTcpPhase("idle-read") {
+                        val started = SystemClock.elapsedRealtime()
+                        val outcome = try {
+                            assertEquals(-1, socket.getInputStream().read())
+                            "eof"
+                        } catch (_: SocketException) {
+                            // Android может вернуть RST. Отдельно подтверждаем закрытие исходящего сокета.
+                            "socket-exception"
+                        }
+                        val elapsed = SystemClock.elapsedRealtime() - started
+                        Log.i(TAG, "Idle TCP: phase=idle-read read=$outcome elapsedMs=$elapsed")
+                        assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
+                        elapsed
+                    }
+                    idleTcpPhase("connection-release") {
+                        awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
+                    }
+                    Log.i(TAG, "Idle TCP: $elapsed мс, исходящий сокет закрыт")
+                }
+                session
             }
-            session
         }
-        val timeouts = awaitTransportJournal(session).filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
+        val timeouts = idleTcpPhase("journal") { awaitTransportJournal(session) }
+            .filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
         Log.i(TAG, "Idle TCP: записей о тайм-ауте " + timeouts.size)
     }
 
@@ -173,7 +216,31 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 60_000)
     fun blockedSocketCleanupDoesNotHoldVpnRouteOrAdmitAnotherSession() = withActivity { activity ->
+        val arguments = InstrumentationRegistry.getArguments()
+        val s1 = arguments.getString("s1OwnedEcho") == "true"
+        fun exchange(socket: Socket, nonce: UUID) {
+            val packet = java.nio.ByteBuffer.allocate(16)
+                .putLong(nonce.mostSignificantBits).putLong(nonce.leastSignificantBits).array()
+            socket.getOutputStream().write(byteArrayOf('S'.code.toByte()) + packet)
+            val reply = ByteArray(packet.size)
+            DataInputStream(socket.getInputStream()).readFully(reply)
+            assertTrue(packet.contentEquals(reply))
+        }
+        if (s1) {
+            assertEquals(VpnState.Idle, VpnController.state.value)
+            assertFalse(connectivity.allNetworks.any {
+                connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+            })
+            val nonce = UUID.randomUUID()
+            connect(LONG_TCP).use { client ->
+                exchange(client, nonce)
+                Log.i(TAG, "S1_FLOW role=direct nonce=$nonce clientPort=${client.localPort} sent=16 received=16")
+            }
+        }
         val session = start(activity)
+        val relaySocket = AtomicReference<Socket>()
+        val preparedSocketCount = AtomicInteger()
+        var s1Client: Socket? = null
         val release = CountDownLatch(1)
         val pendingClose = CountDownLatch(1)
         val relayClose = CountDownLatch(1)
@@ -182,31 +249,131 @@ class ExtendedTunTransportInstrumentedTest {
             entered.countDown()
             if (!release.await(25, TimeUnit.SECONDS)) gateExpired.set(true)
         }
-        TransportTestHooks.beforePendingTcpClose = { hold(pendingClose) }
-        TransportTestHooks.beforeWorkerRelayClose = { hold(relayClose) }
-        try {
-            requestStop()
-            assertTrue("Команда Stop не дошла до очистки сокетов", pendingClose.await(4, TimeUnit.SECONDS))
-            assertTrue("HEV должен выйти до освобождения внешних сокетов", relayClose.await(4, TimeUnit.SECONDS))
-            runBlocking {
-                withTimeout(6_000) {
-                    while (connectivity.allNetworks.any {
-                            connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
-                        }) delay(50)
-                }
-                withTimeout(7_000) { VpnController.cleanupDelay.first { it != null } }
+        fun report(sequence: Int, phase: String, routePresent: Boolean, transport: TransportSnapshot?) {
+            Log.i(TAG, "Blocked Stop: session=$session phase=$phase sequence=$sequence elapsedRealtimeMs=${SystemClock.elapsedRealtime()} " +
+                "state=${VpnController.state.value} canStart=${VpnController.state.value.canStart} " +
+                "vpnRoute=$routePresent pendingCloseEntered=${pendingClose.count == 0L} " +
+                "relayCloseEntered=${relayClose.count == 0L} gateReleased=${release.count == 0L} " +
+                "gateExpired=${gateExpired.get()} cleanupDelay=${VpnController.cleanupDelay.value ?: "unknown"} " +
+                "controllerOwner=${VpnController.currentSessionId ?: "none"} " +
+                "snapshotOwner=${transport?.sessionId ?: "unknown"} " +
+                "snapshot=${transport?.takeIf { it.sessionId == session } ?: "unknown"}")
+        }
+        fun vpnRoutePresent() = connectivity.allNetworks.any {
+            connectivity.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true
+        }
+        val baseline = runBlocking {
+            withTimeoutOrNull(3_000) { VpnEventHistory.state.first { it.loaded } }
+        }
+        val baselineIds = baseline?.entries?.mapTo(mutableSetOf()) { it.id }
+        val storageError = AtomicBoolean(baseline?.storageError == true)
+        val historyLoss = AtomicBoolean((baseline?.unreadableRecords ?: 0L) != 0L)
+        val monitor = CoroutineScope(Dispatchers.Unconfined).launch(start = CoroutineStart.UNDISPATCHED) {
+            VpnEventHistory.state.collect { history ->
+                if (history.storageError) storageError.set(true)
+                if (baseline != null && (history.droppedInformational != baseline.droppedInformational ||
+                        history.droppedCritical != baseline.droppedCritical ||
+                        history.unreadableRecords != baseline.unreadableRecords)
+                ) historyLoss.set(true)
             }
-            assertEquals(VpnState.Stopping, VpnController.state.value)
-            assertFalse(VpnController.state.value.canStart)
-            acceptedByFixture()
-            activity.onActivity { assertNull(VpnController.requestStart(it, target)) }
-            assertEquals(session, VpnController.currentSessionId)
-            assertFalse("Очистка должна оставаться заблокированной", gateExpired.get())
+        }
+        fun trustedEventIds(): Set<UUID>? = baselineIds?.takeUnless { storageError.get() || historyLoss.get() }
+        val terminalReceipt = if (s1 && arguments.getString("s1TerminalReceipt") == "true") {
+            TransportTestHooks.armS1TerminalReceipt(session)
+        } else null
+        try {
+            val stopFrom: OffsetDateTime
+            try {
+                TransportTestHooks.beforePendingTcpClose = { hold(pendingClose) }
+                TransportTestHooks.beforeWorkerRelayClose = { hold(relayClose) }
+                if (s1) {
+                    val nonce = UUID.randomUUID()
+                    TransportTestHooks.afterTcpPrepare = { socket ->
+                        preparedSocketCount.incrementAndGet()
+                        relaySocket.compareAndSet(null, socket)
+                    }
+                    try {
+                        val client = connect(LONG_TCP)
+                        s1Client = client
+                        exchange(client, nonce)
+                        assertEquals(1, preparedSocketCount.get())
+                        val relay = checkNotNull(relaySocket.get())
+                        check(relay.isConnected && relay.port == LONG_TCP && relay.inetAddress == ip)
+                        assertEquals(session, VpnController.currentSessionId)
+                        Log.i(TAG, "S1_FLOW role=tun nonce=$nonce session=$session " +
+                            "clientPort=${client.localPort} relayPort=${relay.localPort} sent=16 received=16")
+                    } finally {
+                        TransportTestHooks.afterTcpPrepare = null
+                    }
+                }
+                report(1, "before", vpnRoutePresent(), VpnController.transport.value)
+                stopFrom = OffsetDateTime.now().truncatedTo(ChronoUnit.MILLIS)
+                requestStop()
+                assertTrue("Команда Stop не дошла до очистки сокетов", pendingClose.await(4, TimeUnit.SECONDS))
+                assertTrue("HEV должен выйти до освобождения внешних сокетов", relayClose.await(4, TimeUnit.SECONDS))
+                runBlocking {
+                    withTimeout(6_000) {
+                        while (vpnRoutePresent()) delay(50)
+                    }
+                    withTimeout(7_000) { VpnController.cleanupDelay.first { it != null } }
+                }
+                assertEquals(VpnState.Stopping, VpnController.state.value)
+                assertFalse(VpnController.state.value.canStart)
+                acceptedByFixture()
+                activity.onActivity { assertNull(VpnController.requestStart(it, target)) }
+                assertEquals(session, VpnController.currentSessionId)
+                assertFalse("Очистка должна оставаться заблокированной", gateExpired.get())
+                report(2, "held", vpnRoutePresent(), VpnController.transport.value)
+            } finally {
+                TransportTestHooks.beforePendingTcpClose = null
+                TransportTestHooks.beforeWorkerRelayClose = null
+                release.countDown()
+                stop()
+            }
+            val final = VpnController.transport.value
+            report(3, "after", vpnRoutePresent(), final)
+            if (s1) {
+                val clientEnd = s1Client?.let { client ->
+                    try {
+                        client.soTimeout = 1_000
+                        if (client.getInputStream().read() == -1) "eof" else "extra-data"
+                    } catch (_: SocketTimeoutException) {
+                        "timeout"
+                    } catch (_: SocketException) {
+                        "socket-exception"
+                    } catch (_: IOException) {
+                        "unknown"
+                    }
+                } ?: "unknown"
+                Log.i(TAG, "S1_RELEASE session=$session clientEnd=$clientEnd " +
+                    "relaySocketClosed=${relaySocket.get()?.isClosed} " +
+                    "snapshotOwner=${final?.sessionId} finalized=${final?.finalized} connections=${final?.connections}")
+            }
+            val events = runBlocking {
+                withTimeoutOrNull(3_000) {
+                    VpnEventHistory.state.first { history ->
+                        blockedStopEvents(history.entries, session, trustedEventIds(), stopFrom, OffsetDateTime.now())
+                            .values.all { it != null }
+                    }.entries
+                } ?: VpnEventHistory.state.value.entries
+            }
+            val journalThrough = OffsetDateTime.now()
+            val matched = blockedStopEvents(events, session, trustedEventIds(), stopFrom, journalThrough)
+            val missing = matched.filterValues { it == null }.keys
+            val journalEvidence = if (missing.isEmpty()) "complete" else "incomplete"
+            Log.i(TAG, "Blocked Stop: session=$session phase=journal s1Evidence=incomplete " +
+                "journalEvidence=$journalEvidence baselineLoaded=${baseline?.loaded == true} " +
+                "storageErrorObserved=${storageError.get()} historyLossObserved=${historyLoss.get()} " +
+                "snapshotMatches=${final?.sessionId == session} missingEvents=$missing " +
+                "journalFrom=$stopFrom journalThrough=$journalThrough " +
+                matched.entries.joinToString(" ") { (type, event) ->
+                    "${type.name}=${event?.let { "${it.id}@${it.time}" } ?: "unknown"}"
+                } + " nativeRelease=unknown relayListener=unknown relayRequestPool=unknown " +
+                "relayResponsePool=unknown relaySockets=unknown pendingTcpReleased=unknown tcpIdleTimer=unknown udpIdleTimer=unknown")
         } finally {
-            TransportTestHooks.beforePendingTcpClose = null
-            TransportTestHooks.beforeWorkerRelayClose = null
-            release.countDown()
-            stop()
+            terminalReceipt?.close()
+            monitor.cancel()
+            s1Client?.close()
         }
         assertTrue(session != start(activity))
         stop()
@@ -218,11 +385,13 @@ class ExtendedTunTransportInstrumentedTest {
             val pool = Executors.newFixedThreadPool(4)
             try {
                 stopWhileUdpResponseIsWaiting(activity)
-                repeat(2) { exerciseSession(activity, pool, exchangesPerWorker = 1) }
+                repeat(2) { index ->
+                    exerciseSession(activity, pool, exchangesPerWorker = 1, phase = "warmup-${index + 1}", phaseSlot = index + 1)
+                }
                 val baseline = resources()
                 assertEquals(0, baseline.transportThreads)
-                repeat(10) {
-                    exerciseSession(activity, pool, exchangesPerWorker = 3)
+                repeat(10) { index ->
+                    exerciseSession(activity, pool, exchangesPerWorker = 3, phase = "load-${index + 1}", phaseSlot = index + 3)
                     awaitCondition(5_000) {
                         val now = resources()
                         now.transportThreads == 0 && now.sockets <= baseline.sockets + 1 &&
@@ -273,24 +442,169 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun exerciseSession(
         activity: ActivityScenario<TransportTestActivity>, pool: ExecutorService, exchangesPerWorker: Int,
+        phase: String, phaseSlot: Int,
     ) {
-        start(activity)
+        val session = start(activity)
+        val traceRun = UUID.randomUUID().takeIf {
+            phase == "load-5" && InstrumentationRegistry.getArguments().getString("load5CounterTrace") == "true"
+        }
+        var trace: C1SnapshotTrace? = null
+        var baseline: Result<CounterObservation>? = null
+        var afterFutures: Result<CounterObservation>? = null
+        var completed: List<CounterWorkload>? = null
+        var primary: Throwable? = null
         try {
+            traceRun?.let { run ->
+                reportCounterEvidence {
+                    trace = TransportTestHooks.armC1SnapshotTrace(run, session)
+                    Log.i(TAG, "Load5Counters/v1 run=$run session=$session phaseSlot=$phaseSlot " +
+                        "coverage=${if (trace == null) "UNAVAILABLE" else "SESSION_AGGREGATE"}")
+                }
+            }
             val before = snapshot()
-            val workloads = List(4) {
-                pool.submit<Pair<Int, Int>> {
+            reportCounterEvidence { trace?.baseline(before) }
+            baseline = observeCounters { before }
+            val workloads = List(4) { worker ->
+                pool.submit<CounterWorkload> {
                     var sent = 0
                     var received = 0
-                    repeat(exchangesPerWorker) {
-                        fixture.exchangeAll(ip) { _, up, down -> sent += up; received += down }
+                    val echoes = mutableListOf<String>()
+                    repeat(exchangesPerWorker) { exchange ->
+                        val attemptSlot = ((worker + 1) shl 4) or (exchange + 1)
+                        val tcpPayload = byteArrayOf(0xa7.toByte(), 0x21, 0x01, phaseSlot.toByte(), attemptSlot.toByte())
+                        reportCounterEvidence {
+                            Log.i(TAG, "Repeated fixture TCP begin: phase=$phase session=$session " +
+                                "worker=${worker + 1} exchange=${exchange + 1} phaseSlot=$phaseSlot attemptSlot=$attemptSlot")
+                        }
+                        fixture.exchangeAll(
+                            ip,
+                            observeClientSource = { protocol, source ->
+                                reportCounterEvidence {
+                                    echoes += "exchange=${exchange + 1} protocol=$protocol source=$source " +
+                                        "path=UNKNOWN echo=verified observedAtMs=${SystemClock.elapsedRealtime()}"
+                                }
+                            },
+                            observeTcpFailure = { stage, error ->
+                                val observedAtMs = SystemClock.elapsedRealtime()
+                                reportCounterEvidence(error) {
+                                    Log.i(TAG, "Repeated fixture TCP: phase=$phase session=$session " +
+                                        "worker=${worker + 1} exchange=${exchange + 1} stage=${stage.name} " +
+                                        "phaseSlot=$phaseSlot attemptSlot=$attemptSlot " +
+                                        "error=${error.javaClass.simpleName} observedAtMs=$observedAtMs")
+                                }
+                            },
+                            tcpPayload = tcpPayload,
+                        ) { protocol, up, down ->
+                            sent += up
+                            received += down
+                            if (trace != null) reportCounterEvidence {
+                                Log.i(TAG, "Load5Counters/v1 run=$traceRun session=$session phaseSlot=$phaseSlot " +
+                                    "attemptSlot=$attemptSlot protocol=$protocol verifiedSent=$up verifiedReceived=$down")
+                            }
+                        }
                     }
-                    sent to received
+                    CounterWorkload(sent, received, echoes)
                 }
             }
             val totals = workloads.map { it.get(15, TimeUnit.SECONDS) }
-            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second })
+            completed = totals
+            afterFutures = observeCounters { VpnController.transport.value }
+            val sent = totals.sumOf { it.sent }
+            val received = totals.sumOf { it.received }
+            if (trace != null) reportCounterEvidence {
+                Log.i(TAG, "Load5Counters/v1 run=$traceRun session=$session stage=expectation " +
+                    "operations=${totals.sumOf { it.echoes.size }} sentDelta=$sent receivedDelta=$received")
+            }
+            verifyCounters(before, sent, received, phase, session, trace)
+        } catch (error: Throwable) {
+            primary = error
+            throw error
         } finally {
-            stop()
+            var stopError: Throwable? = null
+            val stopInvokedAtMs = SystemClock.elapsedRealtime()
+            try {
+                stop()
+            } catch (error: Throwable) {
+                stopError = error
+                val first = primary
+                if (first == null) {
+                    primary = error
+                    throw error
+                }
+                if (first !== error) first.addSuppressed(error)
+            } finally {
+                trace?.let { active ->
+                    try {
+                        reportCounterEvidence { active.afterStop(VpnController.transport.value) }
+                    } finally {
+                        reportCounterEvidence {
+                            TransportTestHooks.finishC1SnapshotTrace(active).forEach {
+                                Log.i(TAG, "Load5Counters/v1 session=$session $it")
+                            }
+                        }
+                    }
+                }
+                if (primary != null) {
+                    val final = observeCounters { VpnController.transport.value }
+                    reportCounterObservation(phase, session, "baseline", baseline, primary)
+                    reportCounterObservation(phase, session, "after-futures", afterFutures, primary)
+                    val stopResult = stopError?.let { "stop=failed cleanupError=${it.javaClass.simpleName}" } ?: "stop=ok"
+                    reportCounterObservation(
+                        phase, session, "after-stop", final, primary,
+                        "$stopResult stopInvokedAtMs=$stopInvokedAtMs",
+                    )
+                    reportCounterEvidence(primary) {
+                        completed?.forEachIndexed { index, workload ->
+                            Log.i(TAG, "Repeated counters: phase=$phase session=$session worker=${index + 1} " +
+                                workload.echoes.joinToString(" | "))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private data class CounterWorkload(val sent: Int, val received: Int, val echoes: List<String>)
+
+    private data class CounterObservation(val observedAtMs: Long, val snapshot: TransportSnapshot?)
+
+    private inline fun observeCounters(read: () -> TransportSnapshot?): Result<CounterObservation> = runCatching {
+        val snapshot = read()
+        CounterObservation(SystemClock.elapsedRealtime(), snapshot)
+    }
+
+    private inline fun reportCounterEvidence(primary: Throwable? = null, report: () -> Unit) {
+        try {
+            report()
+        } catch (error: Throwable) {
+            if (primary != null && primary !== error) primary.addSuppressed(error)
+            runCatching { Log.w(TAG, "Repeated counters: diagnosticError=${error.javaClass.simpleName}") }
+        }
+    }
+
+    private fun reportCounterObservation(
+        phase: String, session: UUID, stage: String, observation: Result<CounterObservation>?,
+        primary: Throwable?, extra: String = "",
+    ) = reportCounterEvidence(primary) {
+        val prefix = "Repeated counters: phase=$phase session=$session stage=$stage $extra"
+        observation?.exceptionOrNull()?.let { error ->
+            if (primary != null && primary !== error) primary.addSuppressed(error)
+            Log.w(TAG, "$prefix diagnosticError=${error.javaClass.simpleName}")
+            return@reportCounterEvidence
+        }
+        val sample = observation?.getOrNull()
+        val current = sample?.snapshot
+        if (sample == null) {
+            Log.i(TAG, "$prefix snapshot=not-observed")
+        } else if (current == null) {
+            Log.i(TAG, "$prefix observedAtMs=${sample.observedAtMs} snapshot=unavailable")
+        } else {
+            Log.i(TAG, "$prefix observedAtMs=${sample.observedAtMs} snapshotSession=${current.sessionId} " +
+                "sessionMatches=${session == current.sessionId} sentBytes=${current.sentBytes} " +
+                "receivedBytes=${current.receivedBytes} tunSentPackets=${current.tunSentPackets} " +
+                "tunReceivedPackets=${current.tunReceivedPackets} running=${current.running} finalized=${current.finalized} " +
+                "openedTcp=${current.openedTcp} closedTcp=${current.closedTcp} " +
+                "openedUdp=${current.openedUdp} closedUdp=${current.closedUdp}")
         }
     }
 
@@ -360,6 +674,18 @@ class ExtendedTunTransportInstrumentedTest {
         assertEquals(before.openedTcp, snapshot().openedTcp)
     }
 
+    private inline fun <T> idleTcpPhase(phase: String, block: () -> T): T {
+        Log.i(TAG, "Idle TCP: phase=$phase outcome=started")
+        val result = try {
+            block()
+        } catch (error: Throwable) {
+            Log.i(TAG, "Idle TCP: phase=$phase outcome=failed error=${error.javaClass.simpleName}")
+            throw error
+        }
+        Log.i(TAG, "Idle TCP: phase=$phase outcome=ok")
+        return result
+    }
+
     private fun <T> withSession(block: (UUID) -> T): T = withActivity { activity ->
         val session = start(activity)
         try {
@@ -425,12 +751,64 @@ class ExtendedTunTransportInstrumentedTest {
         }
     }
 
-    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int) {
-        awaitSnapshot {
-            it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
-                it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
-                it.receivedBytes == before.receivedBytes + received
+    private fun verifyCounters(
+        before: TransportSnapshot, sent: Int, received: Int, phase: String? = null, session: UUID? = null,
+        trace: C1SnapshotTrace? = null,
+    ) {
+        var lastObserved: TransportSnapshot? = null
+        var lastEvaluated: Result<CounterObservation>? = null
+        try {
+            awaitSnapshot {
+                if (trace != null) reportCounterEvidence { trace.evaluated(it) }
+                if (phase != null) {
+                    lastObserved = it
+                    lastEvaluated = observeCounters { it }
+                }
+                it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
+                    it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
+                    it.receivedBytes == before.receivedBytes + received
+            }
+        } catch (error: TimeoutCancellationException) {
+            if (phase != null && session != null) {
+                val current = observeCounters { VpnController.transport.value }
+                reportCounterEvidence(error) { logCounterTimeout(phase, before, lastObserved, sent, received) }
+                reportCounterObservation(phase, session, "last-evaluated", lastEvaluated, error)
+                val timeoutSnapshot = current.getOrNull()?.snapshot
+                if (trace != null) reportCounterEvidence(error) { trace.timeout(timeoutSnapshot) }
+                val sameContent = if (timeoutSnapshot == null || lastObserved == null) {
+                    "UNKNOWN"
+                } else {
+                    (timeoutSnapshot == lastObserved).toString()
+                }
+                reportCounterObservation(
+                    phase, session, "timeout-current", current, error, "sameContentAsEvaluated=$sameContent",
+                )
+            }
+            throw error
         }
+    }
+
+    private fun logCounterTimeout(
+        phase: String, before: TransportSnapshot, observed: TransportSnapshot?, sent: Int, received: Int,
+    ) {
+        val expectedSent = before.sentBytes + sent
+        val expectedReceived = before.receivedBytes + received
+        val prefix = "Repeated sessions: phase=$phase wait=counters outcome=timeout"
+        if (observed == null) {
+            Log.i(TAG, "$prefix snapshot=UNKNOWN sentBytesExpected=$expectedSent receivedBytesExpected=$expectedReceived")
+            return
+        }
+        Log.i(TAG, "$prefix snapshot=last-evaluated " +
+            "sessionMatches=${observed.sessionId == before.sessionId} " +
+            "sessionIdsPresent=${before.sessionId != null && observed.sessionId != null} " +
+            "sentPacketsAdvanced=${observed.tunSentPackets > before.tunSentPackets} " +
+            "sentPacketsBaseline=${before.tunSentPackets} sentPacketsObserved=${observed.tunSentPackets} " +
+            "receivedPacketsAdvanced=${observed.tunReceivedPackets > before.tunReceivedPackets} " +
+            "receivedPacketsBaseline=${before.tunReceivedPackets} receivedPacketsObserved=${observed.tunReceivedPackets} " +
+            "sentBytesMatch=${observed.sentBytes == expectedSent} sentBytesExpected=$expectedSent " +
+            "sentBytesObserved=${observed.sentBytes} " +
+            "receivedBytesMatch=${observed.receivedBytes == expectedReceived} receivedBytesExpected=$expectedReceived " +
+            "receivedBytesObserved=${observed.receivedBytes}")
     }
 
     private fun snapshot() = checkNotNull(VpnController.transport.value)
@@ -508,5 +886,27 @@ class ExtendedTunTransportInstrumentedTest {
         val WHITESPACE = Regex("\\s+")
         const val COUNTER = 39_057
         const val SAMPLES = 281
+    }
+}
+
+private fun blockedStopEvents(
+    entries: List<VpnJournalEvent>,
+    session: UUID,
+    priorEventIds: Set<UUID>?,
+    from: OffsetDateTime,
+    through: OffsetDateTime,
+): Map<VpnEventType, VpnJournalEvent?> {
+    val fresh = entries.filter {
+        priorEventIds != null && it.sessionId == session && it.id !in priorEventIds &&
+            !it.time.isBefore(from) && !it.time.isAfter(through)
+    }
+    val stop = fresh.singleOrNull { it.type == VpnEventType.StopFromApp }
+    return listOf(
+        VpnEventType.StopFromApp, VpnEventType.TransportStopped,
+        VpnEventType.TransportTunClosed, VpnEventType.Stopped,
+    ).associateWith { type ->
+        stop?.let { start ->
+            fresh.singleOrNull { it.type == type && !it.time.isBefore(start.time) }
+        }
     }
 }

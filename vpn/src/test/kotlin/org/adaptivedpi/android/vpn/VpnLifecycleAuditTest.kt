@@ -1,5 +1,6 @@
 package org.adaptivedpi.android.vpn
 
+import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
@@ -18,11 +19,11 @@ class VpnLifecycleAuditTest {
         lifecycle.update("previous", VpnEvent.StartRequested)
         assertTrue(lifecycle.attachService("previous") { stops++ })
         lifecycle.stop()
-        lifecycle.cleanupDelayed("previous", "HEV")
+        lifecycle.cleanupDelayed("previous", CleanupStep.NativeStop)
         lifecycle.stop()
         assertEquals(1, stops)
         assertEquals(VpnState.Stopping, lifecycle.state.value)
-        assertEquals("HEV", lifecycle.cleanupDelay.value)
+        assertEquals(CleanupStep.NativeStop, lifecycle.cleanupDelay.value)
         assertFalse(lifecycle.beginConsent("conflicting"))
         lifecycle.serviceEnded("unrelated", VpnEvent.ServiceDestroyed)
         assertEquals(VpnState.Stopping, lifecycle.state.value)
@@ -32,7 +33,7 @@ class VpnLifecycleAuditTest {
         assertEquals(VpnState.Idle, lifecycle.state.value)
         assertEquals(null, lifecycle.cleanupDelay.value)
         assertTrue(lifecycle.beginConsent("new"))
-        lifecycle.cleanupDelayed("previous", "старый callback")
+        lifecycle.cleanupDelayed("previous", CleanupStep.ServiceStop)
         lifecycle.serviceEnded("previous", VpnEvent.CleanupFailed)
         assertEquals(VpnState.AwaitingConsent, lifecycle.state.value)
         assertEquals(null, lifecycle.cleanupDelay.value)

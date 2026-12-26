@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_palette">Paleta</string>
+    <string name="palette_classic">Clásica</string>
+    <string name="palette_ocean">Océano</string>
+    <string name="palette_lavender">Lavanda</string>
+    <string name="palette_graphite">Grafito</string>
+    <string name="palette_amber">Ámbar</string>
+    <string name="appearance_black">Fondo negro AMOLED con el tema oscuro</string>
+    <string name="appearance_read_error">No se pudieron leer los ajustes. Se usa el tema del sistema con la paleta clásica.</string>
+    <string name="appearance_read_summary">Ajustes de apariencia no disponibles</string>
+    <string name="appearance_retry">Volver a intentar la lectura</string>
+    <string name="appearance_write_error">No se pudo guardar la apariencia. Se restauró la última selección guardada.</string>
+    <string name="appearance_saving">Guardando la apariencia…</string>
+    <string name="appearance_summary">%1$s · %2$s</string>
+    <string name="appearance_summary_black">%1$s · AMOLED</string>
+</resources>

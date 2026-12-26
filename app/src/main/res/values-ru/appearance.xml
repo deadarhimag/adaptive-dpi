@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_palette">Палитра</string>
+    <string name="palette_classic">Классическая</string>
+    <string name="palette_ocean">Океан</string>
+    <string name="palette_lavender">Лаванда</string>
+    <string name="palette_graphite">Графит</string>
+    <string name="palette_amber">Янтарь</string>
+    <string name="appearance_black">Чёрный фон AMOLED в тёмной теме</string>
+    <string name="appearance_read_error">Не удалось прочитать настройки. Используется системная тема с классической палитрой.</string>
+    <string name="appearance_read_summary">Настройки оформления недоступны</string>
+    <string name="appearance_retry">Повторить чтение</string>
+    <string name="appearance_write_error">Не удалось сохранить оформление. Восстановлен предыдущий сохранённый выбор.</string>
+    <string name="appearance_saving">Сохранение оформления…</string>
+    <string name="appearance_summary">%1$s · %2$s</string>
+    <string name="appearance_summary_black">%1$s · AMOLED</string>
+</resources>

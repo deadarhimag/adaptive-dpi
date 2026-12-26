@@ -64,7 +64,8 @@ Gradle 8.13 закреплён в [gradle-wrapper.properties](../gradle/wrapper/
 | Координаты / alias | Версия и источник | Модуль | Конфигурация | Назначение | Лицензия | Уведомление |
 | --- | --- | --- | --- | --- | --- | --- |
 | `androidx.activity:activity-compose` / `activity-compose` | 1.10.1 / `activity` | `:app` | `implementation` | Интеграция Activity и Compose | AX | Ссылка AndroidX |
-| `androidx.core:core` / `androidx-core` | 1.15.0 / `androidx-core` | `:app` | `implementation` | Базовые AndroidX API и совместимость | AX | Ссылка AndroidX |
+| `androidx.core:core` / `androidx-core` | 1.15.0 / `androidx-core` | `:app`, `:vpn` | `implementation` | Базовые AndroidX API, локаль ресурсов вне Activity | AX | Ссылка AndroidX |
+| `androidx.appcompat:appcompat` / `androidx-appcompat` | 1.7.1 / `androidx-appcompat` | `:app` | `implementation` | Системный выбор языка приложения и хранение на Android 12 и ранее | AX | [Выпуск 1.7.1](https://developer.android.com/jetpack/androidx/releases/appcompat#1.7.1). Фактическая упаковка уведомлений проверяется на APK |
 | `androidx.compose.foundation:foundation` / `compose-foundation` | Compose BOM | `:app`, `:designsystem` | `implementation` | Базовые компоненты, компоновка и взаимодействие | AX | Ссылка AndroidX |
 | `androidx.compose.material3:material3` / `compose-material3` | Compose BOM | `:app`, `:designsystem` | `implementation` | Компоненты и темы Material 3 | AX | Ссылка AndroidX |
 | `androidx.compose.ui:ui` / `compose-ui` | Compose BOM | `:app`, `:designsystem` | `implementation` | UI API Jetpack Compose | AX | Ссылка AndroidX |

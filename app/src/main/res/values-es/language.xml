@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language">Idioma</string>
+    <string name="language_system">Como en el teléfono</string>
+    <string name="language_system_current">Como en el teléfono · %1$s</string>
+</resources>

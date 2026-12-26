@@ -5,6 +5,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdatomic.h>
+#include <stdint.h>
 #include <stdlib.h>
 #include <time.h>
 
@@ -47,7 +48,9 @@ enum { FAULT_LIMIT = 16, FAULT_FIELDS = 8, FAULT_CATEGORIES = 6 };
 enum { FAULT_HEV_INIT, FAULT_INTERNAL, FAULT_TUN_IO, FAULT_CANCELLED, FAULT_BACKPRESSURE, FAULT_LIMITED };
 static pthread_mutex_t fault_lock = PTHREAD_MUTEX_INITIALIZER;
 static _Atomic int fault_state;
-static _Atomic jlong fault_dropped[FAULT_CATEGORIES];
+/* Старшие 32 бита связывают счётчик пропусков с поколением даже без fault_lock. */
+static _Atomic uint64_t fault_dropped[FAULT_CATEGORIES];
+static _Atomic uint32_t fault_epoch;
 static _Atomic jlong fault_last_drop;
 static jlong faults[FAULT_LIMIT][FAULT_FIELDS];
 static size_t fault_count;
@@ -66,6 +69,7 @@ static int fault_category(int phase, int result, int err)
 
 void adaptive_transport_fault(int phase, int result, int native_errno)
 {
+    uint32_t epoch = atomic_load(&fault_epoch);
     int saved_errno = errno;
     struct timespec now = { 0 };
     clock_gettime(CLOCK_REALTIME, &now);
@@ -73,6 +77,11 @@ void adaptive_transport_fault(int phase, int result, int native_errno)
     int category = fault_category(phase, result, native_errno);
     int state = atomic_load(&fault_state);
     if (pthread_mutex_trylock(&fault_lock) == 0) {
+        if (epoch != atomic_load(&fault_epoch)) {
+            pthread_mutex_unlock(&fault_lock);
+            errno = saved_errno;
+            return;
+        }
         for (size_t i = 0; i < fault_count; i++) {
             jlong *entry = faults[i];
             if (entry[0] == phase && entry[1] == result && entry[2] == native_errno && entry[4] == state) {
@@ -99,8 +108,13 @@ void adaptive_transport_fault(int phase, int result, int native_errno)
         }
         pthread_mutex_unlock(&fault_lock);
     }
-    atomic_store(&fault_last_drop, millis);
-    atomic_fetch_add(&fault_dropped[category], 1);
+    uint64_t count = atomic_load(&fault_dropped[category]);
+    while ((count >> 32) == epoch && (uint32_t)count < UINT32_MAX) {
+        if (atomic_compare_exchange_weak(&fault_dropped[category], &count, count + 1)) {
+            atomic_store(&fault_last_drop, millis);
+            break;
+        }
+    }
     errno = saved_errno;
 }
 
@@ -120,10 +134,13 @@ Java_org_adaptivedpi_android_vpn_HevBridge_reserve(JNIEnv *env, jobject instance
         stopping = false;
         ready = false;
         final_sent = final_received = 0;
+        pthread_mutex_lock(&fault_lock);
         fault_count = 0;
         atomic_store(&fault_state, state);
         atomic_store(&fault_last_drop, 0);
-        for (size_t i = 0; i < FAULT_CATEGORIES; i++) atomic_store(&fault_dropped[i], 0);
+        for (size_t i = 0; i < FAULT_CATEGORIES; i++)
+            atomic_store(&fault_dropped[i], (uint64_t)atomic_load(&fault_epoch) << 32);
+        pthread_mutex_unlock(&fault_lock);
     }
     pthread_mutex_unlock(&lock);
     return accepted;
@@ -153,15 +170,15 @@ Java_org_adaptivedpi_android_vpn_HevBridge_setFaultState(JNIEnv *env, jobject in
 JNIEXPORT jlongArray JNICALL
 Java_org_adaptivedpi_android_vpn_HevBridge_takeFaults(JNIEnv *env, jobject instance, jlong token)
 {
-    jlong values[1 + FAULT_CATEGORIES + FAULT_LIMIT * FAULT_FIELDS];
-    size_t length = 1 + FAULT_CATEGORIES;
+    jlong values[2 + FAULT_CATEGORIES + FAULT_LIMIT * FAULT_FIELDS];
+    size_t length = 2 + FAULT_CATEGORIES;
     pthread_mutex_lock(&lock);
     if (owner != token || pthread_mutex_trylock(&fault_lock) != 0) {
         pthread_mutex_unlock(&lock);
         return NULL;
     }
     bool any = fault_count != 0;
-    for (size_t i = 0; i < FAULT_CATEGORIES; i++) any = any || atomic_load(&fault_dropped[i]) != 0;
+    for (size_t i = 0; i < FAULT_CATEGORIES; i++) any = any || (uint32_t)atomic_load(&fault_dropped[i]) != 0;
     if (!any) {
         pthread_mutex_unlock(&fault_lock);
         pthread_mutex_unlock(&lock);
@@ -178,8 +195,17 @@ Java_org_adaptivedpi_android_vpn_HevBridge_takeFaults(JNIEnv *env, jobject insta
         pthread_mutex_unlock(&lock);
         return NULL;
     }
-    for (size_t i = 0; i < FAULT_CATEGORIES; i++) values[1 + i] = atomic_exchange(&fault_dropped[i], 0);
-    values[0] = atomic_load(&fault_last_drop);
+    uint32_t epoch = atomic_load(&fault_epoch);
+    for (size_t i = 0; i < FAULT_CATEGORIES; i++)
+        values[2 + i] = (uint32_t)atomic_exchange(&fault_dropped[i], (uint64_t)epoch << 32);
+    values[0] = epoch;
+    values[1] = atomic_load(&fault_last_drop);
+    if (epoch != 0) {
+        /* Пропуски после сброса датируем моментом чтения агрегата. */
+        struct timespec now;
+        clock_gettime(CLOCK_REALTIME, &now);
+        values[1] = (jlong)now.tv_sec * 1000 + now.tv_nsec / 1000000;
+    }
     for (size_t i = 0; i < fault_count; i++)
         for (size_t field = 0; field < FAULT_FIELDS; field++) values[length++] = faults[i][field];
     fault_count = 0;
@@ -187,6 +213,19 @@ Java_org_adaptivedpi_android_vpn_HevBridge_takeFaults(JNIEnv *env, jobject insta
     pthread_mutex_unlock(&lock);
     (*env)->SetLongArrayRegion(env, output, 0, (jsize)length, values);
     return output;
+}
+
+JNIEXPORT jlong JNICALL
+Java_org_adaptivedpi_android_vpn_HevBridge_clearFaults(JNIEnv *env, jobject instance)
+{
+    pthread_mutex_lock(&fault_lock);
+    uint32_t epoch = atomic_load(&fault_epoch) + 1;
+    fault_count = 0;
+    for (size_t i = 0; i < FAULT_CATEGORIES; i++)
+        atomic_store(&fault_dropped[i], (uint64_t)epoch << 32);
+    atomic_store(&fault_epoch, epoch);
+    pthread_mutex_unlock(&fault_lock);
+    return epoch;
 }
 
 JNIEXPORT jboolean JNICALL

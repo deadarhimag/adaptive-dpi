@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_channel_name">VPN-Dienst</string>
+    <string name="vpn_notification_title">VPN-Testsitzung</string>
+    <string name="vpn_notification_message">Netzwerk-Engine noch nicht verbunden</string>
+    <string name="vpn_notification_experiment_title">Experimentelle VPN-Sitzung</string>
+    <string name="vpn_notification_experiment">Lokaler Transport für eine IPv4-Adresse</string>
+    <string name="vpn_notification_stop">Stoppen</string>
+    <string name="vpn_revoked_channel">VPN-Trennung durch das System</string>
+    <string name="vpn_revoked_title">VPN vom System getrennt</string>
+    <string name="vpn_revoked_message">Das VPN wurde gestoppt, weil es in den Android-Einstellungen getrennt oder ein anderes VPN aktiviert wurde. Es startet nicht automatisch neu.</string>
+    <string name="vpn_revoked_restart">Erneut aktivieren</string>
+    <string name="vpn_error_channel">Kritische VPN-Fehler</string>
+    <string name="vpn_error_title">VPN wegen eines Fehlers getrennt</string>
+    <string name="vpn_error_stopped">Die VPN-Sitzung wurde gestoppt.</string>
+    <string name="vpn_error_details">Details anzeigen</string>
+    <string name="vpn_error_report_available">Der Bericht ist unter „Diagnose“ verfügbar.</string>
+</resources>
