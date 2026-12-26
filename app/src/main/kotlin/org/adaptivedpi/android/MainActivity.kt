@@ -167,7 +167,7 @@ class MainActivity : AppCompatActivity() {
         val initialAppearance = appearanceSettings.appearance.value.value
         val initialBackground = AdaptiveDpiTheme.windowBackground(initialAppearance, systemDark)
         window.setBackgroundDrawable(ColorDrawable(initialBackground.toArgb()))
-        enableEdgeToEdge()
+        updateSystemBars(initialAppearance.mode.isDark(systemDark), enforceNavigationContrast = true)
         setContent {
             val locales = LocalConfiguration.current.locales
             val phoneLocale by app.phoneLanguage.locale.collectAsStateWithLifecycle()
@@ -680,10 +680,15 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateSystemBars(dark: Boolean) {
+    private fun updateSystemBars(dark: Boolean, enforceNavigationContrast: Boolean = false) {
         val transparent = android.graphics.Color.TRANSPARENT
         val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
-        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        val navigationStyle = if (enforceNavigationContrast) {
+            SystemBarStyle.auto(transparent, transparent) { dark }
+        } else {
+            style
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = navigationStyle)
     }
 
     companion object {
