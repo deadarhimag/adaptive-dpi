@@ -1,0 +1,55 @@
+// Только для изолированной пары APK. Штатные исходники и release не инструментируются.
+// gradlew --offline -I scripts/test-lab/stop-gap-41/gap.gradle :app:assembleDebug :app:assembleDebugAndroidTest
+gradle.beforeProject { p ->
+    if (!(p.path in [':vpn', ':app'])) return
+    def lab = p.rootProject.file('scripts/test-lab/stop-gap-41')
+    p.layout.buildDirectory.set(p.file('build/stop-gap-41'))
+    if (p.path == ':app') {
+        p.tasks.configureEach { t ->
+            if (t.name == 'compileDebugAndroidTestKotlin') t.source(new File(lab, 'StopGapTest.kt'))
+        }
+        return
+    }
+
+    def original = p.file('src/main/kotlin/org/adaptivedpi/android/vpn/AdaptiveVpnService.kt')
+    def copy = p.layout.buildDirectory.file('generated/gap/AdaptiveVpnService.kt')
+    def instrument = p.tasks.register('instrumentStopGap') {
+        inputs.files(original, new File(lab, 'gap.gradle'))
+        outputs.file(copy)
+        doLast {
+            def source = original.getText('UTF-8').replace('\r\n', '\n')
+            def insert = { String anchor, String line, boolean after = false ->
+                if (source.count(anchor) != 1) throw new GradleException("Неоднозначная точка: $anchor")
+                def added = anchor.takeWhile { it == ' ' } + line
+                source = source.replace(anchor, after ? anchor + '\n' + added : added + '\n' + anchor)
+            }
+            insert('        networkCallbacks.register(defaultChanged) { callback ->',
+                'StopGapProbe.active?.first(this, id, vanished, initial, stopHandler)')
+            insert('        if (!isPhysical(initial)) mainExecutor.execute',
+                'StopGapProbe.active?.second(this, id, defaultChanged)')
+            def unregister = '        connectivity.unregisterNetworkCallback(it)'
+            insert(unregister, 'StopGapProbe.active?.removal(this, it, false)')
+            insert(unregister, 'StopGapProbe.active?.removal(this, it, true)', true)
+            insert('            unregisterCallbacks { recordCleanupFailure(CleanupStep.NetworkCallback, it) }',
+                'StopGapProbe.active?.hold(this@AdaptiveVpnService, stopSession)', true)
+            insert('    private fun stopForNetwork(id: String, event: VpnEventType) {',
+                '    StopGapProbe.active?.enter(this, id, event, sessionId, shutdown.started)', true)
+            insert('        val lost = event == VpnEventType.TransportNetworkLost',
+                'StopGapProbe.active?.mark(this, id, "pastGuard")')
+            insert('        if (shutdown.started) return\n        termination = event',
+                'StopGapProbe.active?.mark(this, sessionId, "finish")')
+            insert('            serviceDestroyed.complete(Unit)',
+                'StopGapProbe.active?.mark(this, sessionId, "destroy")')
+            insert('        VpnController.serviceEnded(id, event, code, released = !cleanupFailed)?.let { ticket ->',
+                'StopGapProbe.active?.mark(this, id, "end/$event/$cleanupFailed")')
+            copy.get().asFile.setText(source, 'UTF-8')
+        }
+    }
+    p.tasks.configureEach { t ->
+        if (t.name == 'compileDebugKotlin') {
+            t.dependsOn(instrument)
+            t.exclude { item -> item.file == original }
+            t.source(copy, new File(lab, 'StopGapProbe.kt'))
+        }
+    }
+}

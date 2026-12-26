@@ -150,6 +150,7 @@ def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-recovery", action="store_true")
+    mode.add_argument("--stop-gap", action="store_true", help="Отдельная тестовая сборка stop-gap-41")
     mode.add_argument("--saf-fixture", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
     parser.add_argument("instrumentation", type=Path)
@@ -173,6 +174,10 @@ def main():
         suite = "org.adaptivedpi.android.DiagnosticsInstrumentedTest"
         tests = {"anAbortedVpnProcessIsReportedAfterTheNextLaunch"}
         label = "Восстановление процесса"
+    elif args.stop_gap:
+        suite = "org.adaptivedpi.android.StopGapTest"
+        tests = {"queuedLossEntersAfterBothRemovalsBeforeStopCompletes"}
+        label = "Stop A после снятия обеих регистраций"
     elif args.saf_fixture:
         suite, tests = SAF_SUITE, SAF_TESTS
         label = "Предварительная проверка SAF"
