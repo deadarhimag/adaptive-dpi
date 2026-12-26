@@ -357,8 +357,8 @@ class DiagnosticsInstrumentedTest {
                         try {
                             scenario.onActivity { activity ->
                                 val owner = androidx.lifecycle.ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java]
-                                activity.javaClass.getDeclaredMethod("retrySnapshot", String::class.java)
-                                    .apply { isAccessible = true }.invoke(activity, checkNotNull(owner.retry.value))
+                                val id = checkNotNull(owner.retry.value)
+                                activity.retryPendingExport(id, confirmed = id)
                             }
                             await { saved.readText() == report && (pending.list().orEmpty().toSet() - previous).isEmpty() }
                             assertEquals(1, recovery.hits)
@@ -408,7 +408,7 @@ class DiagnosticsInstrumentedTest {
                 if (interrupted) {
                     scenario.onActivity { activity ->
                         ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java].retry.value = id
-                        activity.retryPendingExport(id)
+                        activity.retryPendingExport(id, confirmed = id)
                     }
                 } else {
                     scenario.onActivity { activity -> preparingReportField().set(activity, id) }
@@ -429,7 +429,7 @@ class DiagnosticsInstrumentedTest {
                     assertTrue(ready.setReadable(true, true))
                 }
                 assertEquals(report, DiagnosticExports.readPending(context, name))
-                scenario.onActivity { it.retryPendingExport(id) }
+                scenario.onActivity { it.retryPendingExport(id, confirmed = id) }
                 await { destination.readText() == report && !ready.exists() && !writing.exists() }
                 assertEquals(1, monitor.hits)
             }
@@ -499,8 +499,9 @@ class DiagnosticsInstrumentedTest {
     private fun preparingReportField() =
         MainActivity::class.java.getDeclaredField("preparingReportId").apply { isAccessible = true }
 
-    private fun MainActivity.retryPendingExport(id: String) {
-        javaClass.getDeclaredMethod("retrySnapshot", String::class.java).apply { isAccessible = true }.invoke(this, id)
+    private fun MainActivity.retryPendingExport(id: String, confirmed: String) {
+        javaClass.getDeclaredMethod("retrySnapshot", String::class.java, String::class.java)
+            .apply { isAccessible = true }.invoke(this, id, confirmed)
     }
 
     @Test
