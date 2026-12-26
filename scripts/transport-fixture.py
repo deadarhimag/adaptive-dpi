@@ -13,17 +13,51 @@ import uuid
 QUERY = bytes.fromhex("123401000001000000000000076578616d706c6504746573740000010001")
 ANSWER = QUERY[:2] + bytes.fromhex("81800001000100000000") + QUERY[12:]
 ANSWER += bytes.fromhex("c00c000100010000003c0004c000022d")
+REPEATED_TCP_PREFIX = bytes.fromhex("a72101")
+REPEATED_TCP_FRAME_SIZE = 5
+
+
+def repeated_tcp_slots(frame):
+    if len(frame) != REPEATED_TCP_FRAME_SIZE or not frame.startswith(REPEATED_TCP_PREFIX):
+        return None
+    phase, attempt = frame[3:]
+    worker, exchange = divmod(attempt, 16)
+    if 1 <= phase <= 12 and 1 <= worker <= 4 and 1 <= exchange <= (1 if phase <= 2 else 3):
+        return phase, attempt
+    return None
 
 
 class TcpEcho(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(10)
+        frame = bytearray() if getattr(self.server, "observe_repeated_tcp", False) else None
+        echoed = 0
+        stage = "recv"
+        result = "eof"
         try:
             while chunk := self.request.recv(4096):
+                if frame is not None:
+                    frame.extend(chunk[:REPEATED_TCP_FRAME_SIZE + 1 - len(frame)])
+                stage = "sendall"
                 self.request.sendall(chunk)
+                echoed = min(REPEATED_TCP_FRAME_SIZE, echoed + len(chunk))
+                stage = "log"
                 print(f"TCP echo: {len(chunk)} bytes", flush=True)
-        except OSError:
-            pass
+                stage = "recv"
+        except OSError as error:
+            result = f"{stage}_{type(error).__name__}"
+        finally:
+            slots = repeated_tcp_slots(frame) if frame is not None else None
+            if slots is not None:
+                # Наблюдение не меняет чтения, эхо или завершение сокета.
+                try:
+                    with self.server.repeated_tcp_lock:
+                        self.server.repeated_tcp_socket += 1
+                        socket_id = self.server.repeated_tcp_socket
+                    print(f"Repeated TCP host: phaseSlot={slots[0]} attemptSlot={slots[1]} "
+                          f"socket={socket_id} echoed={echoed} result={result}", flush=True)
+                except OSError:
+                    pass
 
 
 class UdpEcho(socketserver.BaseRequestHandler):
@@ -141,6 +175,9 @@ def main():
         socketserver.UDPServer((address, 39052), UdpEcho) as udp,
         socketserver.UDPServer((address, 39053), DnsFixture) as dns,
     ):
+        tcp.observe_repeated_tcp = args.extended
+        tcp.repeated_tcp_lock = threading.Lock()
+        tcp.repeated_tcp_socket = 0
         servers = [tcp, udp]
         if args.https_certificate:
             servers.append(start_https(address, args.https_certificate, args.https_key))

@@ -410,9 +410,10 @@ class TunTransportInstrumentedTest {
         tcpObservation: PhysicalTcpObservation? = null,
         observeClientSource: ((String, String) -> Unit)? = null,
         observeTcpFailure: ((FixtureTcpStage, IOException) -> Unit)? = null,
+        tcpPayload: ByteArray? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
-        val tcp = byteArrayOf(1, 2, 3, 4, 97)
+        val tcp = tcpPayload ?: byteArrayOf(1, 2, 3, 4, 97)
         var echoMatched = false
         val echo: () -> Unit = {
             Socket(Proxy.NO_PROXY).use { client ->

@@ -385,12 +385,12 @@ class ExtendedTunTransportInstrumentedTest {
             try {
                 stopWhileUdpResponseIsWaiting(activity)
                 repeat(2) { index ->
-                    exerciseSession(activity, pool, exchangesPerWorker = 1, phase = "warmup-${index + 1}")
+                    exerciseSession(activity, pool, exchangesPerWorker = 1, phase = "warmup-${index + 1}", phaseSlot = index + 1)
                 }
                 val baseline = resources()
                 assertEquals(0, baseline.transportThreads)
                 repeat(10) { index ->
-                    exerciseSession(activity, pool, exchangesPerWorker = 3, phase = "load-${index + 1}")
+                    exerciseSession(activity, pool, exchangesPerWorker = 3, phase = "load-${index + 1}", phaseSlot = index + 3)
                     awaitCondition(5_000) {
                         val now = resources()
                         now.transportThreads == 0 && now.sockets <= baseline.sockets + 1 &&
@@ -441,7 +441,7 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun exerciseSession(
         activity: ActivityScenario<TransportTestActivity>, pool: ExecutorService, exchangesPerWorker: Int,
-        phase: String,
+        phase: String, phaseSlot: Int,
     ) {
         val session = start(activity)
         var baseline: Result<CounterObservation>? = null
@@ -457,6 +457,12 @@ class ExtendedTunTransportInstrumentedTest {
                     var received = 0
                     val echoes = mutableListOf<String>()
                     repeat(exchangesPerWorker) { exchange ->
+                        val attemptSlot = ((worker + 1) shl 4) or (exchange + 1)
+                        val tcpPayload = byteArrayOf(0xa7.toByte(), 0x21, 0x01, phaseSlot.toByte(), attemptSlot.toByte())
+                        reportCounterEvidence {
+                            Log.i(TAG, "Repeated fixture TCP begin: phase=$phase session=$session " +
+                                "worker=${worker + 1} exchange=${exchange + 1} phaseSlot=$phaseSlot attemptSlot=$attemptSlot")
+                        }
                         fixture.exchangeAll(
                             ip,
                             observeClientSource = { protocol, source ->
@@ -470,9 +476,11 @@ class ExtendedTunTransportInstrumentedTest {
                                 reportCounterEvidence(error) {
                                     Log.i(TAG, "Repeated fixture TCP: phase=$phase session=$session " +
                                         "worker=${worker + 1} exchange=${exchange + 1} stage=${stage.name} " +
+                                        "phaseSlot=$phaseSlot attemptSlot=$attemptSlot " +
                                         "error=${error.javaClass.simpleName} observedAtMs=$observedAtMs")
                                 }
                             },
+                            tcpPayload = tcpPayload,
                         ) { _, up, down -> sent += up; received += down }
                     }
                     CounterWorkload(sent, received, echoes)
