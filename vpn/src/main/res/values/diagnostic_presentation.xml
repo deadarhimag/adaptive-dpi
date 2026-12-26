@@ -16,6 +16,7 @@
     <string name="diagnostic_code_process_exit_native">Процесс приложения завершился из-за сбоя в нативном коде.</string>
     <string name="diagnostic_code_process_exit_anr">Процесс приложения завершён из-за отсутствия ответа.</string>
     <string name="diagnostic_code_process_exit_low_memory">Система завершила процесс приложения из-за нехватки памяти.</string>
+    <string name="diagnostic_code_process_exit_memory_limiter">Система завершила процесс приложения из-за превышения установленного для него лимита памяти.</string>
     <string name="diagnostic_code_process_exit_resources">Система завершила процесс приложения из-за чрезмерного расхода ресурсов.</string>
     <string name="diagnostic_code_process_exit_signaled">Процесс приложения завершён сигналом.</string>
     <string name="diagnostic_code_notification_settings_failed">Не удалось открыть системные настройки уведомлений.</string>
@@ -96,7 +97,7 @@
     <string name="diagnostic_detail_vpn_cleanup_failed">Проверьте итог остановки и состояние отдельных этапов очистки.</string>
     <string name="diagnostic_detail_vpn_cleanup_delayed">В отчёте указан этап, на котором остановка заняла больше времени.</string>
     <string name="diagnostic_detail_vpn_unexpected_stop">Служба уничтожена без команды штатной остановки.</string>
-    <string name="diagnostic_detail_vpn_interrupted">Незавершённый сеанс обнаружен при запуске. Время события — время обнаружения.</string>
+    <string name="diagnostic_detail_vpn_interrupted">Незавершённый сеанс обнаружен при запуске. Причина прерывания не установлена. Время события — время обнаружения.</string>
     <string name="diagnostic_detail_engine_failed">Сеанс закрывается после явного сигнала отказа.</string>
     <string name="diagnostic_detail_engine_hung">Истёк срок сигнала рабочего цикла, независимого от доступности сети.</string>
     <string name="diagnostic_detail_app_crash">Зафиксировано необработанное исключение процесса.</string>

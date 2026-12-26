@@ -16,6 +16,7 @@
     <string name="diagnostic_code_process_exit_native">El proceso de la aplicación terminó por un fallo en el código nativo.</string>
     <string name="diagnostic_code_process_exit_anr">El proceso de la aplicación terminó porque dejó de responder.</string>
     <string name="diagnostic_code_process_exit_low_memory">El sistema terminó el proceso de la aplicación por falta de memoria.</string>
+    <string name="diagnostic_code_process_exit_memory_limiter">El sistema terminó el proceso de la aplicación porque superó su límite de memoria.</string>
     <string name="diagnostic_code_process_exit_resources">El sistema terminó el proceso de la aplicación por un uso excesivo de recursos.</string>
     <string name="diagnostic_code_process_exit_signaled">El proceso de la aplicación terminó por una señal.</string>
     <string name="diagnostic_code_notification_settings_failed">No se pudieron abrir los ajustes de notificaciones del sistema.</string>
@@ -96,7 +97,7 @@
     <string name="diagnostic_detail_vpn_cleanup_failed">Comprueba el resultado de la detención y el estado de cada paso de liberación de recursos.</string>
     <string name="diagnostic_detail_vpn_cleanup_delayed">El informe indica el paso que tardó más en completarse.</string>
     <string name="diagnostic_detail_vpn_unexpected_stop">El servicio se destruyó sin una solicitud de detención normal.</string>
-    <string name="diagnostic_detail_vpn_interrupted">Al iniciar se detectó una sesión sin finalizar. La hora del evento corresponde a la detección.</string>
+    <string name="diagnostic_detail_vpn_interrupted">Al iniciar se detectó una sesión sin finalizar. Se desconoce la causa de la interrupción. La hora del evento corresponde a la detección.</string>
     <string name="diagnostic_detail_engine_failed">La sesión termina tras una señal explícita de fallo.</string>
     <string name="diagnostic_detail_engine_hung">El ciclo de ejecución no emitió la señal a tiempo. La señal es independiente de la disponibilidad de la red.</string>
     <string name="diagnostic_detail_app_crash">Se registró una excepción no controlada del proceso.</string>

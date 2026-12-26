@@ -22,6 +22,7 @@ import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.connectionNoticeRes
+import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
 
 /** События, о которых говорит плашка на главном экране, а не окно при запуске. */
 internal val DiagnosticEvent.isCrashNotice: Boolean
@@ -56,7 +57,13 @@ internal fun CrashBanner(
     }
     AdaptivePanel {
         Text(
-            stringResource(if (event.vpnStopped) R.string.crash_banner_vpn_stopped else R.string.crash_banner_title),
+            stringResource(
+                when {
+                    event.code == DiagnosticCode.VpnInterrupted -> event.code.descriptionRes
+                    event.vpnStopped -> R.string.crash_banner_vpn_stopped
+                    else -> R.string.crash_banner_title
+                },
+            ),
             style = MaterialTheme.typography.titleMedium,
         )
         if (event.vpnStopped) Text(stringResource(event.connectionNoticeRes), style = MaterialTheme.typography.bodyMedium)

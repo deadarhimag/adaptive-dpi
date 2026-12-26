@@ -16,6 +16,7 @@
     <string name="diagnostic_code_process_exit_native">The app process ended due to a crash in native code.</string>
     <string name="diagnostic_code_process_exit_anr">The app process ended because it stopped responding.</string>
     <string name="diagnostic_code_process_exit_low_memory">The system ended the app process due to low memory.</string>
+    <string name="diagnostic_code_process_exit_memory_limiter">The system ended the app process because it exceeded its memory limit.</string>
     <string name="diagnostic_code_process_exit_resources">The system ended the app process due to excessive resource use.</string>
     <string name="diagnostic_code_process_exit_signaled">The app process was terminated by a signal.</string>
     <string name="diagnostic_code_notification_settings_failed">Could not open system notification settings.</string>
@@ -96,7 +97,7 @@
     <string name="diagnostic_detail_vpn_cleanup_failed">Check the result of stopping the VPN and the status of each cleanup step.</string>
     <string name="diagnostic_detail_vpn_cleanup_delayed">The report identifies the step that took longer to finish.</string>
     <string name="diagnostic_detail_vpn_unexpected_stop">The service was destroyed without a normal stop request.</string>
-    <string name="diagnostic_detail_vpn_interrupted">An unfinished session was detected at startup. The timestamp is the time of detection.</string>
+    <string name="diagnostic_detail_vpn_interrupted">An unfinished session was detected at startup. The reason for the interruption is unknown. The timestamp is the time of detection.</string>
     <string name="diagnostic_detail_engine_failed">The session ends after an explicit failure signal.</string>
     <string name="diagnostic_detail_engine_hung">The processing loop failed to signal in time. The signal is independent of network availability.</string>
     <string name="diagnostic_detail_app_crash">An unhandled process exception was recorded.</string>

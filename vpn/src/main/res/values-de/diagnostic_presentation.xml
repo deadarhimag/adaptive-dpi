@@ -16,6 +16,7 @@
     <string name="diagnostic_code_process_exit_native">Der App-Prozess wurde durch einen Absturz im nativen Code beendet.</string>
     <string name="diagnostic_code_process_exit_anr">Der App-Prozess wurde beendet, weil er nicht mehr reagierte.</string>
     <string name="diagnostic_code_process_exit_low_memory">Das System hat den App-Prozess wegen Speichermangels beendet.</string>
+    <string name="diagnostic_code_process_exit_memory_limiter">Das System hat den App-Prozess beendet, weil er sein Speicherlimit überschritten hat.</string>
     <string name="diagnostic_code_process_exit_resources">Das System hat den App-Prozess wegen übermäßiger Ressourcennutzung beendet.</string>
     <string name="diagnostic_code_process_exit_signaled">Der App-Prozess wurde durch ein Signal beendet.</string>
     <string name="diagnostic_code_notification_settings_failed">Die Benachrichtigungseinstellungen des Systems konnten nicht geöffnet werden.</string>
@@ -96,7 +97,7 @@
     <string name="diagnostic_detail_vpn_cleanup_failed">Prüfen Sie das Ergebnis des Beendens und den Status der einzelnen Schritte zur Ressourcenfreigabe.</string>
     <string name="diagnostic_detail_vpn_cleanup_delayed">Im Bericht steht, welcher Schritt beim Beenden länger gedauert hat.</string>
     <string name="diagnostic_detail_vpn_unexpected_stop">Der Dienst wurde ohne reguläre Aufforderung zum Beenden entfernt.</string>
-    <string name="diagnostic_detail_vpn_interrupted">Beim Start wurde eine nicht beendete Sitzung erkannt. Der Zeitstempel gibt den Erkennungszeitpunkt an.</string>
+    <string name="diagnostic_detail_vpn_interrupted">Beim Start wurde eine nicht beendete Sitzung erkannt. Die Ursache der Unterbrechung ist unbekannt. Der Zeitstempel gibt den Erkennungszeitpunkt an.</string>
     <string name="diagnostic_detail_engine_failed">Die Sitzung wird nach einem ausdrücklichen Fehlersignal beendet.</string>
     <string name="diagnostic_detail_engine_hung">Die Verarbeitungsschleife hat nicht rechtzeitig ein Signal gesendet. Das Signal ist unabhängig von der Netzwerkverfügbarkeit.</string>
     <string name="diagnostic_detail_app_crash">Eine unbehandelte Ausnahme im Prozess wurde erfasst.</string>

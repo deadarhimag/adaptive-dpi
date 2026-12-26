@@ -23,6 +23,7 @@ val DiagnosticCode.descriptionRes: Int
         DiagnosticCode.ProcessExitNative -> R.string.diagnostic_code_process_exit_native
         DiagnosticCode.ProcessExitAnr -> R.string.diagnostic_code_process_exit_anr
         DiagnosticCode.ProcessExitLowMemory -> R.string.diagnostic_code_process_exit_low_memory
+        DiagnosticCode.ProcessExitMemoryLimiter -> R.string.diagnostic_code_process_exit_memory_limiter
         DiagnosticCode.ProcessExitResources -> R.string.diagnostic_code_process_exit_resources
         DiagnosticCode.ProcessExitSignaled -> R.string.diagnostic_code_process_exit_signaled
         DiagnosticCode.NotificationSettingsFailed -> R.string.diagnostic_code_notification_settings_failed
@@ -90,6 +91,7 @@ private val DiagnosticCode.detailRes: Int
         DiagnosticCode.ProcessExitNative,
         DiagnosticCode.ProcessExitAnr,
         DiagnosticCode.ProcessExitLowMemory,
+        DiagnosticCode.ProcessExitMemoryLimiter,
         DiagnosticCode.ProcessExitResources,
         DiagnosticCode.ProcessExitSignaled,
         -> R.string.diagnostic_detail_process_exit
