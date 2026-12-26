@@ -3,6 +3,7 @@ package org.adaptivedpi.android.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
@@ -117,7 +118,7 @@ object VpnController {
     }
     internal fun engineConfirmed(id: String) = lifecycle.update(id, VpnEvent.EngineConfirmed)
     internal fun serviceStopping(id: String) = lifecycle.update(id, VpnEvent.StopRequested)
-    internal fun cleanupDelayed(id: String, step: String) = lifecycle.cleanupDelayed(id, step)
+    internal fun cleanupDelayed(id: String, step: CleanupStep) = lifecycle.cleanupDelayed(id, step)
     internal fun serviceEnded(id: String, event: VpnEvent, code: DiagnosticCode?, released: Boolean = true) =
         lifecycle.serviceEnded(id, event, code, released)
 

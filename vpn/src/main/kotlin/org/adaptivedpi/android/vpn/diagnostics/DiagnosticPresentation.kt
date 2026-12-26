@@ -66,6 +66,26 @@ val VpnEventType.descriptionRes: Int
         VpnEventType.TransportPollDelayed -> R.string.diagnostic_event_transport_poll_delayed
     }
 
+val CleanupStep.labelRes: Int
+    get() = when (this) {
+        CleanupStep.NativeStop -> R.string.diagnostic_cleanup_step_native_stop
+        CleanupStep.NativeRelease -> R.string.diagnostic_cleanup_step_native_release
+        CleanupStep.RelayClose -> R.string.diagnostic_cleanup_step_relay_close
+        CleanupStep.RelayWait -> R.string.diagnostic_cleanup_step_relay_wait
+        CleanupStep.TunClose -> R.string.diagnostic_cleanup_step_tun_close
+        CleanupStep.NetworkCallback -> R.string.diagnostic_cleanup_step_network_callback
+        CleanupStep.TransportSnapshot -> R.string.diagnostic_cleanup_step_transport_snapshot
+        CleanupStep.EngineMonitor -> R.string.diagnostic_cleanup_step_engine_monitor
+        CleanupStep.EngineTunnel -> R.string.diagnostic_cleanup_step_engine_tunnel
+        CleanupStep.EngineStop -> R.string.diagnostic_cleanup_step_engine_stop
+        CleanupStep.ForegroundNotification -> R.string.diagnostic_cleanup_step_foreground_notification
+        CleanupStep.ActiveMarker -> R.string.diagnostic_cleanup_step_active_marker
+        CleanupStep.ServiceStop -> R.string.diagnostic_cleanup_step_service_stop
+        CleanupStep.StartupDrain -> R.string.diagnostic_cleanup_step_startup_drain
+        CleanupStep.NativeExit -> R.string.diagnostic_cleanup_step_native_exit
+        CleanupStep.PendingTcpClose -> R.string.diagnostic_cleanup_step_pending_tcp_close
+    }
+
 val DiagnosticEvent.connectionNoticeRes: Int
     get() = if (vpn.alwaysOn == KnownFlag.Yes && vpn.lockdown == KnownFlag.Yes) {
         R.string.diagnostic_connection_lockdown

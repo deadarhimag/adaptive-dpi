@@ -4,15 +4,23 @@ import org.adaptivedpi.android.engine.RelayShutdownStatus
 import org.adaptivedpi.android.engine.SocketCloseSummary
 import java.util.UUID
 
-internal enum class CleanupStep(val title: String) {
-    NativeStop("сигнал остановки HEV"), NativeRelease("освобождение сеанса HEV"),
-    RelayClose("закрытие релея"), RelayWait("завершение задач релея"), TunClose("закрытие TUN"),
-    NetworkCallback("отключение наблюдения за сетью"), TransportSnapshot("получение счётчиков транспорта"),
-    EngineMonitor("завершение наблюдения за движком"), EngineTunnel("закрытие интерфейса движка"),
-    EngineStop("остановка движка"), ForegroundNotification("закрытие уведомления VPN"),
-    ActiveMarker("запись состояния сеанса"), ServiceStop("завершение службы Android"),
-    StartupDrain("завершение операции запуска"), NativeExit("выход рабочего цикла HEV"),
-    PendingTcpClose("закрытие ожидающих TCP-подключений"),
+enum class CleanupStep {
+    NativeStop,
+    NativeRelease,
+    RelayClose,
+    RelayWait,
+    TunClose,
+    NetworkCallback,
+    TransportSnapshot,
+    EngineMonitor,
+    EngineTunnel,
+    EngineStop,
+    ForegroundNotification,
+    ActiveMarker,
+    ServiceStop,
+    StartupDrain,
+    NativeExit,
+    PendingTcpClose,
 }
 
 internal data class CleanupIssue(val step: CleanupStep, val exception: ExceptionKind)

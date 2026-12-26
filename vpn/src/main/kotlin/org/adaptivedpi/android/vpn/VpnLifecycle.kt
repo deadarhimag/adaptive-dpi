@@ -2,6 +2,7 @@ package org.adaptivedpi.android.vpn
 
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
@@ -11,7 +12,7 @@ import java.util.UUID
 internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) {
     private val currentState = MutableStateFlow(VpnState.Idle)
     private val blocked = MutableStateFlow(false)
-    private val delayedStep = MutableStateFlow<String?>(null)
+    private val delayedStep = MutableStateFlow<CleanupStep?>(null)
     private var operationId: String? = null
     private var stopService: (() -> Unit)? = null
     private var stopIssued = false
@@ -90,7 +91,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
         stopService?.invoke()
     }
 
-    fun cleanupDelayed(id: String, step: String) {
+    fun cleanupDelayed(id: String, step: CleanupStep) {
         if (id == operationId && stopService != null && state.value.canStop) delayedStep.value = step
     }
 

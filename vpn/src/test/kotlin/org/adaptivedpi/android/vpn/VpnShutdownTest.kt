@@ -84,7 +84,7 @@ class VpnShutdownTest {
                 serviceDestroyed.await()
             }, {
                 warnings++
-                lifecycle.cleanupDelayed(id, "Android")
+                lifecycle.cleanupDelayed(id, CleanupStep.ServiceStop)
                 assertEquals(VpnState.Stopping, lifecycle.state.value)
                 assertFalse(lifecycle.beginConsent("overlap"))
             }, {
@@ -182,7 +182,7 @@ class VpnShutdownTest {
                 }
             },
             onDelay = {
-                lifecycle.cleanupDelayed(id, CleanupStep.NativeStop.title)
+                lifecycle.cleanupDelayed(id, CleanupStep.NativeStop)
                 warned.complete(Unit)
             },
             onComplete = {
@@ -204,7 +204,7 @@ class VpnShutdownTest {
                 assertTrue(stopFoundBusyLock.await())
                 warned.await()
             }
-            assertEquals(CleanupStep.NativeStop.title, lifecycle.cleanupDelay.value)
+            assertEquals(CleanupStep.NativeStop, lifecycle.cleanupDelay.value)
             assertEquals(VpnState.Stopping, lifecycle.state.value)
             assertEquals(sessionId, lifecycle.currentSessionId)
             assertFalse(stopSent.isCompleted)

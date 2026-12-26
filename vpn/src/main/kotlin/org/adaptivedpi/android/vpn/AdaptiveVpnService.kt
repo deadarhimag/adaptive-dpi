@@ -471,7 +471,7 @@ class AdaptiveVpnService : VpnService() {
         val id = sessionId ?: return
         val details = released?.details?.takeIf { serviceDestroyed.isCompleted }
             ?.copy(elapsedMillis = SystemClock.elapsedRealtime() - stopStartedAt) ?: pendingCleanup()
-        details.waitingFor?.let { VpnController.cleanupDelayed(id, it.title) }
+        details.waitingFor?.let { VpnController.cleanupDelayed(id, it) }
         reportCleanup(DiagnosticCode.VpnCleanupDelayed, id, diagnosticSnapshot(), details, recordHistory = false)
         val relayTransport = closingTransport
         val step = details.waitingFor

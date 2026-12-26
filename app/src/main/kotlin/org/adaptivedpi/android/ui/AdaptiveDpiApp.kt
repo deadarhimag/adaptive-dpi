@@ -42,9 +42,11 @@ import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnState
+import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
+import org.adaptivedpi.android.vpn.diagnostics.labelRes
 
 internal enum class Screen { Home, Diagnostics, Settings, Appearance, Notifications, Developer, About }
 
@@ -71,7 +73,7 @@ internal fun Screen.tab(): Screen = when (this) {
 internal fun AdaptiveDpiApp(
     vpnState: VpnState,
     resourcesBlocked: Boolean,
-    cleanupDelay: String?,
+    cleanupDelay: CleanupStep?,
     vpnAvailability: VpnAvailability,
     themeMode: ThemeMode,
     diagnosticEvents: List<DiagnosticEvent>,
@@ -249,7 +251,7 @@ internal fun AdaptiveDpiApp(
                             } else transport
                             DiagnosticsScreen(vpnState, journalTransport, resourcesBlocked)
                             if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
-                            cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
+                            cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, stringResource(it.labelRes))) }
                             VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
                             TransportJournalPanel(
                                 journal = transportJournal,
@@ -361,7 +363,7 @@ private fun SectionHeading(
 private fun HomeScreen(
     vpnState: VpnState,
     resourcesBlocked: Boolean,
-    cleanupDelay: String?,
+    cleanupDelay: CleanupStep?,
     vpnAvailability: VpnAvailability,
     onStartVpn: () -> Unit,
     transport: TransportSnapshot?,
@@ -397,7 +399,7 @@ private fun HomeScreen(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
-        cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
+        cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, stringResource(it.labelRes))) }
     }
 
     VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)

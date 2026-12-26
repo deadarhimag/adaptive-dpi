@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_cleanup_step_native_stop">envío de la señal de detención a HEV</string>
+    <string name="diagnostic_cleanup_step_native_release">liberación de la sesión de HEV</string>
+    <string name="diagnostic_cleanup_step_relay_close">cierre del relé</string>
+    <string name="diagnostic_cleanup_step_relay_wait">finalización de las tareas del relé</string>
+    <string name="diagnostic_cleanup_step_tun_close">cierre de TUN</string>
+    <string name="diagnostic_cleanup_step_network_callback">detención de la supervisión de red</string>
+    <string name="diagnostic_cleanup_step_transport_snapshot">lectura de los contadores de transporte</string>
+    <string name="diagnostic_cleanup_step_engine_monitor">detención de la supervisión del motor</string>
+    <string name="diagnostic_cleanup_step_engine_tunnel">cierre de la interfaz del motor</string>
+    <string name="diagnostic_cleanup_step_engine_stop">detención del motor</string>
+    <string name="diagnostic_cleanup_step_foreground_notification">cierre de la notificación de VPN</string>
+    <string name="diagnostic_cleanup_step_active_marker">registro del estado de la sesión</string>
+    <string name="diagnostic_cleanup_step_service_stop">detención del servicio de Android</string>
+    <string name="diagnostic_cleanup_step_startup_drain">finalización del inicio</string>
+    <string name="diagnostic_cleanup_step_native_exit">salida del bucle de trabajo de HEV</string>
+    <string name="diagnostic_cleanup_step_pending_tcp_close">cierre de las conexiones TCP pendientes</string>
+</resources>
