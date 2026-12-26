@@ -79,16 +79,26 @@ enum class UdpEnd { FINISHED, IDLE, ERROR, CANCELLED }
 
 /** Не блокирует: вызывается из потоков соединений релея. */
 interface FlowObserver {
+    val generation: FlowObservationGeneration? get() = null
+    val epoch: Long get() = generation?.current ?: 0
     fun onOutcome(outcome: FlowRecord)
     fun onUdp(association: UdpRecord) = Unit
+    // У итоговой записи есть данные за всё соединение. Поколение снимается до подключения.
+    fun onOutcome(outcome: FlowRecord, epoch: Long) = onOutcome(outcome)
     /** Отказ самого релея (лимиты, перегрузка): не отказ ключа. */
     fun onInternalRefusal(code: TransportCode) = Unit
     /** Число одновременных TCP-соединений после открытия нового. */
     fun onActive(active: Int) = Unit
+    fun onActive(active: Int, epoch: Long) = onActive(active)
 
     companion object {
         val None: FlowObserver = object : FlowObserver {
             override fun onOutcome(outcome: FlowRecord) = Unit
         }
     }
+}
+
+/** Получает исходную эпоху UDP-ассоциации, снятую до подключения. */
+interface EpochUdpObserver : FlowObserver {
+    fun onUdp(association: UdpRecord, epoch: Long)
 }

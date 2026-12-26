@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_appearance">Внешний вид</string>
+    <string name="settings_current_theme">Текущая тема: %1$s</string>
+    <string name="settings_notifications">Уведомления</string>
+    <string name="settings_notifications_summary">Уведомления службы и сообщения об ошибках</string>
+    <string name="settings_about_summary">Версия, сборка и лицензии</string>
+</resources>

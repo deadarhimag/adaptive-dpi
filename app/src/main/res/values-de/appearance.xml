@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="appearance_palette">Farbpalette</string>
+    <string name="palette_classic">Klassisch</string>
+    <string name="palette_ocean">Ozean</string>
+    <string name="palette_lavender">Lavendel</string>
+    <string name="palette_graphite">Graphit</string>
+    <string name="palette_amber">Bernstein</string>
+    <string name="appearance_black">Schwarzer AMOLED-Hintergrund im dunklen Design</string>
+    <string name="appearance_read_error">Die Einstellungen konnten nicht gelesen werden. Das Systemdesign mit der klassischen Farbpalette wird verwendet.</string>
+    <string name="appearance_read_summary">Einstellungen für das Erscheinungsbild nicht verfügbar</string>
+    <string name="appearance_retry">Lesen wiederholen</string>
+    <string name="appearance_write_error">Das Erscheinungsbild konnte nicht gespeichert werden. Die zuletzt gespeicherte Auswahl wurde wiederhergestellt.</string>
+    <string name="appearance_saving">Erscheinungsbild wird gespeichert…</string>
+    <string name="appearance_summary">%1$s · %2$s</string>
+    <string name="appearance_summary_black">%1$s · AMOLED</string>
+</resources>

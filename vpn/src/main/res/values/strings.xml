@@ -1,19 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vpn_service_name">adaptive-dpi-android</string>
-    <string name="vpn_channel_name">Служба VPN</string>
-    <string name="vpn_notification_title">Проверочный сеанс VPN</string>
-    <string name="vpn_notification_message">Сетевой движок пока не подключён</string>
-    <string name="vpn_notification_experiment_title">Экспериментальный сеанс VPN</string>
-    <string name="vpn_notification_experiment">Локальный транспорт для одного IPv4-адреса</string>
-    <string name="vpn_notification_stop">Остановить</string>
-    <string name="vpn_revoked_channel">Отключение VPN системой</string>
-    <string name="vpn_revoked_title">VPN отключён системой</string>
-    <string name="vpn_revoked_message">VPN остановлен: его отключили в настройках Android или включили другой VPN. Автоматически он не включается.</string>
-    <string name="vpn_revoked_restart">Включить снова</string>
-    <string name="vpn_error_channel">Критические ошибки VPN</string>
-    <string name="vpn_error_title">VPN отключён из-за ошибки</string>
-    <string name="vpn_error_stopped">Сеанс VPN остановлен.</string>
-    <string name="vpn_error_details">Подробнее</string>
-    <string name="vpn_error_report_available">Отчёт доступен в разделе диагностики.</string>
+    <string name="vpn_service_name" translatable="false">adaptive-dpi-android</string>
+    <string name="vpn_channel_name">VPN service</string>
+    <string name="vpn_notification_title">VPN test session</string>
+    <string name="vpn_notification_message">The network engine is not connected yet</string>
+    <string name="vpn_notification_experiment_title">Experimental VPN session</string>
+    <string name="vpn_notification_experiment">Experimental local transport</string>
+    <string name="vpn_notification_stop">Stop</string>
+    <string name="vpn_revoked_channel">VPN disconnections by the system</string>
+    <string name="vpn_revoked_title">VPN permission revoked</string>
+    <string name="vpn_revoked_message">Android revoked VPN permission. Possible reasons include disconnection in Android settings or activation of another VPN. It will not restart automatically.</string>
+    <string name="vpn_revoked_restart">Turn on again</string>
+    <string name="vpn_error_channel">Critical VPN errors</string>
+    <string name="vpn_error_title">VPN operation error</string>
+    <string name="vpn_error_stopped">The VPN operation was interrupted.</string>
+    <string name="vpn_error_details">Details</string>
+    <string name="vpn_error_report_available">The report is available in Diagnostics.</string>
 </resources>

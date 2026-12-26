@@ -18,7 +18,7 @@ class NativeTransportObserverTest {
     fun nativeAggregatesAndDiscardedRecordsKeepExactTotals() {
         val session = TransportSessionDiagnostics(UUID.randomUUID(), null)
         NativeTransportObserver(session).accept(longArrayOf(
-            42, 0, 0, 3, 0, 2, 0,
+            0, 42, 0, 0, 3, 0, 2, 0,
             6, -2, 0, 3, VpnState.Stopping.ordinal.toLong(), 10_000, 10, 41,
             7, -1, 11, 4, VpnState.EngineRunning.ordinal.toLong(), 50, 10, 41,
         ))

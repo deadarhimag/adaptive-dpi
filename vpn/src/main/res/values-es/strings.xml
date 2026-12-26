@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_channel_name">Servicio de VPN</string>
+    <string name="vpn_notification_title">Sesión de prueba de VPN</string>
+    <string name="vpn_notification_message">El motor de red aún no está conectado</string>
+    <string name="vpn_notification_experiment_title">Sesión experimental de VPN</string>
+    <string name="vpn_notification_experiment">Transporte local para una dirección IPv4</string>
+    <string name="vpn_notification_stop">Detener</string>
+    <string name="vpn_revoked_channel">Desconexiones de VPN por el sistema</string>
+    <string name="vpn_revoked_title">El sistema desconectó la VPN</string>
+    <string name="vpn_revoked_message">La VPN se detuvo porque se desconectó en los ajustes de Android o se activó otra VPN. No se volverá a activar automáticamente.</string>
+    <string name="vpn_revoked_restart">Volver a activar</string>
+    <string name="vpn_error_channel">Errores críticos de VPN</string>
+    <string name="vpn_error_title">La VPN se desconectó debido a un error</string>
+    <string name="vpn_error_stopped">La sesión de VPN se detuvo.</string>
+    <string name="vpn_error_details">Ver detalles</string>
+    <string name="vpn_error_report_available">El informe está disponible en Diagnóstico.</string>
+</resources>

@@ -1,3 +1,8 @@
+import java.io.StringReader
+import javax.xml.parsers.DocumentBuilderFactory
+import org.w3c.dom.Element
+import org.xml.sax.InputSource
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -50,6 +55,19 @@ val buildNumber = if (ciRun != null) {
     "$ciRun.$attempt"
 } else "local"
 
+val packagedLocales = providers.fileContents(layout.projectDirectory.file("src/main/res/xml/app_locales.xml")).asText.map { xml ->
+    val builder = DocumentBuilderFactory.newInstance().apply {
+        isNamespaceAware = true
+        setFeature("http://apache.org/xml/features/disallow-doctype-decl", true)
+    }.newDocumentBuilder()
+    val locales = builder.parse(InputSource(StringReader(xml))).getElementsByTagName("locale")
+    (0 until locales.length).map { index ->
+        val tag = (locales.item(index) as Element).getAttributeNS("http://schemas.android.com/apk/res/android", "name")
+        require(tag.isNotEmpty()) { "В app_locales.xml указан пустой языковой тег" }
+        if ('-' in tag) "b+${tag.replace('-', '+')}" else tag
+    }.also { require(it.isNotEmpty()) { "Список языков приложения пуст" } }
+}
+
 android {
     namespace = "org.adaptivedpi.android"
     compileSdk = libs.versions.android.compile.get().toInt()
@@ -69,6 +87,8 @@ android {
     buildFeatures {
         compose = true
     }
+
+    androidResources.localeFilters.addAll(packagedLocales.get())
 
     if (githubActions) {
         val ciDebug = signingConfigs.create("ciDebug") {
@@ -105,13 +125,18 @@ dependencies {
     implementation(platform(libs.compose.bom))
     implementation(libs.activity.compose)
     implementation(libs.androidx.core)
+    implementation(libs.androidx.appcompat)
     implementation(libs.compose.foundation)
     implementation(libs.compose.material3)
     implementation(libs.compose.ui)
     implementation(libs.lifecycle.runtime.compose)
+    androidTestImplementation(project(":engine"))
     androidTestImplementation(libs.androidx.test.core)
     androidTestImplementation(libs.androidx.test.runner)
     androidTestImplementation(platform(libs.compose.bom))
     androidTestImplementation(libs.compose.ui.test.junit4)
+    // Compose UI Test транзитивно запрашивает Espresso с недоступным на API 37 InputManager.getInstance().
+    androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.junit)
+    testImplementation(libs.junit)
 }

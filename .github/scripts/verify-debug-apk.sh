@@ -52,24 +52,32 @@ if ! grep -q '^application-debuggable[[:space:]]*$' <<< "$package_info"; then
 fi
 
 verify_string() {
-  if ! awk -v key="string/$1" -v expected="$2" '
-    $1 == "resource" && $3 == key {
-      if (getline > 0 && index($0, "\"" expected "\"")) found = 1
+  if ! awk -v key="string/$1" -v config="($2)" -v expected="$3" '
+    $1 == "resource" { selected = ($3 == key); next }
+    selected && $1 == config {
+      sub(/^[[:space:]]*[^[:space:]]+[[:space:]]+/, "")
+      sub(/[[:space:]]+$/, "")
+      if ($0 == "\"" expected "\"") found = 1
     }
     END { exit !found }
   ' <<< "$resources"; then
-    echo "В APK нет ожидаемого значения ресурса $1." >&2
+    echo "В APK нет ожидаемого значения ресурса $1 (конфигурация: ${2:-default})." >&2
     exit 1
   fi
 }
 
-verify_string diagnostic_export_all "Экспортировать диагностику"
-verify_string diagnostic_export_error "Экспорт отчёта об ошибке"
-verify_string transport_export "Экспорт журнала транспорта"
-verify_string vpn_switch_title "Обнаружен другой VPN"
-verify_string vpn_journal_title "Журнал событий VPN"
-verify_string build_git_revision "$revision"
-verify_string build_number "$build_number"
+verify_string diagnostic_export_all "" "Export diagnostics"
+verify_string diagnostic_export_all ru "Экспортировать диагностику"
+verify_string diagnostic_export_error "" "Export error report"
+verify_string diagnostic_export_error ru "Экспорт отчёта об ошибке"
+verify_string transport_export "" "Export transport log"
+verify_string transport_export ru "Экспорт журнала транспорта"
+verify_string vpn_switch_title "" "VPN detected. Owner unknown"
+verify_string vpn_switch_title ru "Обнаружен другой VPN"
+verify_string vpn_journal_title "" "VPN event log"
+verify_string vpn_journal_title ru "Журнал событий VPN"
+verify_string build_git_revision "" "$revision"
+verify_string build_number "" "$build_number"
 
 entries=$(unzip -Z1 "$apk")
 for abi in arm64-v8a x86_64; do

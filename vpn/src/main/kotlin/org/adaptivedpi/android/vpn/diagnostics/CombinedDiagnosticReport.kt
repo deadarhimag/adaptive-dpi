@@ -16,6 +16,30 @@ private val buildTokenPattern = Regex("[A-Za-z0-9._-]{1,40}")
 
 private fun safeBuildToken(value: String?) = value?.takeIf(buildTokenPattern::matches) ?: "неизвестен"
 
+internal fun TransportJournalView.storageText(
+    readError: Boolean = false,
+): String {
+    val source = "Хранилище журнала транспорта. "
+    if (!ready) return source + "Журнал загружается."
+    val size = bytes
+    val records = storedRecords
+    val incomplete = storageError || readError
+    return source + when {
+        size != null && records != null && !incomplete ->
+            "Указаны сумма полученных длин файлов и число записей в индексе журнала транспорта. " +
+                "На диске $size байт, сохранено записей $records."
+        size != null && records != null ->
+            "Сумма полученных длин файлов в байтах — $size. " +
+                "В индексе журнала транспорта учтено записей — $records."
+        size != null ->
+            "Сумма полученных длин файлов в байтах — $size. Число записей в индексе неизвестно."
+        records != null ->
+            "Объём на диске неизвестен. В индексе журнала транспорта учтено записей — $records."
+        else ->
+            "Объём на диске и число записей в индексе неизвестны."
+    }
+}
+
 fun combinedDiagnosticReport(
     appVersion: String?,
     androidVersion: String?,
@@ -59,18 +83,23 @@ fun combinedDiagnosticReport(
         appendLine("Передача данных в обе стороны: ${if (transport.transferred) "зафиксирована" else "ожидается"}")
         appendLine("Пакеты TUN: отправлено ${transport.tunSentPackets}, получено ${transport.tunReceivedPackets}")
         appendLine("Байты прямого тракта: отправлено ${transport.sentBytes}, получено ${transport.receivedBytes}")
-        appendLine("Соединения: ${transport.connections}. Операции с ошибками: ${transport.errors}.")
         val journalSession = transportJournal?.session
-        if (journalSession?.sessionId == transport.sessionId && journalSession != null && journalSession.total != transport.errors) {
+        val errors = if (transportJournal?.cleared == true) {
+            journalSession?.takeIf { it.sessionId == transport.sessionId }?.total ?: 0
+        } else transport.errors
+        appendLine("Соединения: ${transport.connections}. Операции с ошибками: $errors.")
+        if (journalSession?.sessionId == transport.sessionId && journalSession != null && journalSession.total != errors) {
             appendLine("Счётчик транспорта и сводка отказов сняты в разные моменты одного сеанса.")
         }
     }
 
-    transportJournal?.session?.let {
+    if (transportJournal != null && (transportJournal.session != null || transportJournal.storageError)) {
         appendLine()
-        appendLine("Сводка транспорта")
-        appendLine(it.text())
-        appendLine("Журнал транспорта на диске: ${transportJournal.bytes} байт, ${transportJournal.storedRecords} записей.")
+        if (transportJournal.session != null) {
+            transportJournal.reportSummary()?.let { appendLine(it) }
+            appendLine(transportJournal.storageText())
+        }
+        if (transportJournal.storageError) appendLine(TRANSPORT_STORAGE_WARNING)
     }
 
     appendLine()

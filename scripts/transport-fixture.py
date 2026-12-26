@@ -7,22 +7,57 @@ import ssl
 import struct
 import threading
 import time
+import uuid
 
 
 QUERY = bytes.fromhex("123401000001000000000000076578616d706c6504746573740000010001")
 ANSWER = QUERY[:2] + bytes.fromhex("81800001000100000000") + QUERY[12:]
 ANSWER += bytes.fromhex("c00c000100010000003c0004c000022d")
+REPEATED_TCP_PREFIX = bytes.fromhex("a72101")
+REPEATED_TCP_FRAME_SIZE = 5
+
+
+def repeated_tcp_slots(frame):
+    if len(frame) != REPEATED_TCP_FRAME_SIZE or not frame.startswith(REPEATED_TCP_PREFIX):
+        return None
+    phase, attempt = frame[3:]
+    worker, exchange = divmod(attempt, 16)
+    if 1 <= phase <= 12 and 1 <= worker <= 4 and 1 <= exchange <= (1 if phase <= 2 else 3):
+        return phase, attempt
+    return None
 
 
 class TcpEcho(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(10)
+        frame = bytearray() if getattr(self.server, "observe_repeated_tcp", False) else None
+        echoed = 0
+        stage = "recv"
+        result = "eof"
         try:
             while chunk := self.request.recv(4096):
+                if frame is not None:
+                    frame.extend(chunk[:REPEATED_TCP_FRAME_SIZE + 1 - len(frame)])
+                stage = "sendall"
                 self.request.sendall(chunk)
+                echoed = min(REPEATED_TCP_FRAME_SIZE, echoed + len(chunk))
+                stage = "log"
                 print(f"TCP echo: {len(chunk)} bytes", flush=True)
-        except OSError:
-            pass
+                stage = "recv"
+        except OSError as error:
+            result = f"{stage}_{type(error).__name__}"
+        finally:
+            slots = repeated_tcp_slots(frame) if frame is not None else None
+            if slots is not None:
+                # Наблюдение не меняет чтения, эхо или завершение сокета.
+                try:
+                    with self.server.repeated_tcp_lock:
+                        self.server.repeated_tcp_socket += 1
+                        socket_id = self.server.repeated_tcp_socket
+                    print(f"Repeated TCP host: phaseSlot={slots[0]} attemptSlot={slots[1]} "
+                          f"socket={socket_id} echoed={echoed} result={result}", flush=True)
+                except OSError:
+                    pass
 
 
 class UdpEcho(socketserver.BaseRequestHandler):
@@ -64,12 +99,27 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
     def __init__(self, address):
         self.accepted = 0
         self.counter_lock = threading.Lock()
+        self.download = threading.local()
         super().__init__(address, LongTcpFixture)
 
     def verify_request(self, request, client_address):
         with self.counter_lock:
             self.accepted += 1
         return True
+
+    def process_request_thread(self, request, client_address):
+        super().process_request_thread(request, client_address)
+        facts = getattr(self.download, "facts", None)
+        if facts is not None:
+            # The base method shuts down and closes the socket before returning.
+            stage, result, last_written, error_type, error_number, started, ended = facts
+            try:
+                print(f"Long TCP download fixture: command=D stage={stage} result={result} "
+                      f"lastWritten={last_written} error={error_type} errno={error_number} "
+                      f"startedMonotonicMs={int(started * 1000)} "
+                      f"endedMonotonicMs={int(ended * 1000)}", flush=True)
+            except (OSError, ValueError):
+                pass
 
 
 class LongTcpFixture(socketserver.StreamRequestHandler):
@@ -79,14 +129,50 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
             mode = self.rfile.read(1)
             if mode == b"D":
                 tick = time.monotonic()
-                for sample in range(281):
-                    time.sleep(max(0, tick - time.monotonic()))
-                    self.wfile.write(struct.pack("!I", sample))
-                    tick += .25
+                started = tick
+                last_written = -1
+                stage = "pace"
+                result = "interrupted"
+                error_type = "none"
+                error_number = None
+                try:
+                    for sample in range(281):
+                        stage = "pace"
+                        time.sleep(max(0, tick - time.monotonic()))
+                        stage = "write"
+                        self.wfile.write(struct.pack("!I", sample))
+                        last_written = sample
+                        tick += .25
+                    stage = "complete"
+                    result = "ok"
+                except OSError as error:
+                    result = "error"
+                    error_type = type(error).__name__
+                    error_number = error.errno
+                    raise
+                finally:
+                    self.server.download.facts = (
+                        stage, result, last_written, error_type, error_number, started, time.monotonic(),
+                    )
             elif mode == b"U":
                 expected = b"".join(struct.pack("!I", sample) for sample in range(281))
                 data = self.rfile.read(len(expected))
                 self.wfile.write(b"OK" if data == expected else b"NO")
+            elif mode == b"S":
+                nonce = self.rfile.read(16)
+                if len(nonce) != 16:
+                    return
+                key = str(uuid.UUID(bytes=nonce))
+                peer_port = self.client_address[1]
+                sent = self.wfile.write(nonce)
+                print(f"S1_PEER nonce={key} peerPort={peer_port} received=16 sent={sent}", flush=True)
+                try:
+                    end = "eof" if not self.rfile.read(1) else "extra-data"
+                except ConnectionResetError:
+                    end = "reset"
+                except OSError:
+                    end = "unknown"
+                print(f"S1_PEER_END nonce={key} peerPort={peer_port} result={end}", flush=True)
             elif mode == b"I":
                 self.wfile.write(b"I")
                 self.rfile.read(1)
@@ -125,6 +211,9 @@ def main():
         socketserver.UDPServer((address, 39052), UdpEcho) as udp,
         socketserver.UDPServer((address, 39053), DnsFixture) as dns,
     ):
+        tcp.observe_repeated_tcp = args.extended
+        tcp.repeated_tcp_lock = threading.Lock()
+        tcp.repeated_tcp_socket = 0
         servers = [tcp, udp]
         if args.https_certificate:
             servers.append(start_https(address, args.https_certificate, args.https_key))

@@ -78,7 +78,7 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
     fun offersRetryWithoutResult() = withSnapshot { snapshot ->
         withRestoredOwner(snapshot.name) { restored ->
             completeRecovery("В", restored)
-            assertRetry("В", restored.owner, snapshot.name)
+            assertRetry("В", restored.owner, confirmedId(snapshot.name))
             assertEquals("В: готовый снимок сохранён", snapshot.report, DiagnosticExports.readPending(context, snapshot.name))
             assertFalse("В: запись ещё не начиналась", DiagnosticExports.hasInterruptedWrite(context, snapshot.name))
             assertEquals("В: документ остался пуст", "", snapshot.good.readText())
@@ -89,14 +89,14 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
         assertEquals(DiagnosticExports.WriteClaim.Claimed, DiagnosticExports.claimWrite(context, snapshot.name))
         withRestoredOwner(snapshot.name) { restored ->
             completeRecovery("Г", restored)
-            assertRetry("Г: до старого callback", restored.owner, snapshot.name)
+            assertRetry("Г: до старого callback", restored.owner, confirmedId(snapshot.name))
             onMain {
                 restored.dispatchOld("Г: отмена после перехода в retry", null)
                 assertNull("Г: отмена не должна запустить очистку", restored.lastWrite)
                 assertNull("Г: URI старого запроса не должен открыть документ",
                     restored.deliver(restored.request.key, snapshot.staleUri))
             }
-            assertRetry("Г: после старого callback", restored.owner, snapshot.name)
+            assertRetry("Г: после старого callback", restored.owner, confirmedId(snapshot.name))
             assertInterrupted("Г", snapshot)
             assertEquals("Г: старый URI пуст", "", snapshot.stale.readText())
         }
@@ -106,7 +106,7 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
         assertEquals(DiagnosticExports.WriteClaim.Claimed, DiagnosticExports.claimWrite(context, snapshot.name))
         withRestoredOwner(snapshot.name) { restored ->
             completeRecovery("Д", restored)
-            assertRetry("Д: до подтверждения повтора", restored.owner, snapshot.name)
+            assertRetry("Д: до подтверждения повтора", restored.owner, confirmedId(snapshot.name))
             DiagnosticExports.armRetry(context, snapshot.name)
             onMain {
                 restored.owner.retry.value = null // Пользователь явно подтвердил повтор.
@@ -139,7 +139,7 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
                 assertNull("Е: принятая отмена передала владение обработчику", restored.recover())
             }
             awaitJob("Е: проверка .writing в обработчике отмены", restored.lastWrite)
-            assertRetry("Е", restored.owner, snapshot.name)
+            assertRetry("Е", restored.owner, confirmedId(snapshot.name))
             assertInterrupted("Е", snapshot)
             assertEquals("Е: документ остался пуст", "", snapshot.good.readText())
         }
@@ -166,7 +166,7 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
 
     fun activityRecreatedTwiceKeepsOneRecovery() = withSnapshot { snapshot ->
         val gate = RecoveryGate()
-        val id = "snapshot:${DiagnosticExports.COMBINED_FILE_NAME}:${snapshot.name}"
+        val id = confirmedId(snapshot.name)
         val request = DiagnosticSnapshotPreparation.Picker(id, "diagnostic-document:${UUID.randomUUID()}")
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val monitor = instrumentation.addMonitor(
@@ -235,15 +235,20 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
         }
         withRestoredOwner(snapshot.name) { next ->
             completeRecovery("Новый владелец", next)
-            assertRetry("Новый владелец", next.owner, snapshot.name)
+            assertRetry("Новый владелец", next.owner, confirmedId(snapshot.name))
         }
     }
 
     private data class Snapshot(val name: String, val report: String, val good: File, val stale: File,
                                 val goodUri: Uri, val staleUri: Uri)
 
+    private val recoveryReport = "Снимок после остановки процесса ✓"
+
+    private fun confirmedId(name: String) =
+        "snapshot:${DiagnosticExports.COMBINED_FILE_NAME}:${DiagnosticExports.fingerprint(recoveryReport)}:$name"
+
     private fun withSnapshot(action: (Snapshot) -> Unit) {
-        val report = "Снимок после остановки процесса ✓"
+        val report = recoveryReport
         val name = DiagnosticExports.storePending(context, report)
         val directory = File(context.cacheDir, "diagnostic-reports").apply { mkdirs() }
         val good = File.createTempFile("restored-result-", ".txt", directory)
@@ -266,7 +271,7 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
             owner.restore(null, null, null)
             val registry = DocumentRegistry()
             val launcher = DiagnosticDocumentPicker(registry) { _, _ -> error("Неожиданный ранний результат") }
-            val key = owner.startPicker(name)
+            val key = owner.startPicker(confirmedId(name))
             launcher.register(key).launch("snapshot.txt")
             val state = Bundle().also(registry::onSaveInstanceState)
             saved = Triple(state, registry.requestCode, checkNotNull(owner.picker))
@@ -387,11 +392,11 @@ internal class DiagnosticDocumentRecoveryChecks(private val context: Context) {
 
         fun register() = picker.register(checkNotNull(request.key))
         fun close() = picker.close()
-        fun recover() = owner.recoverIfNeeded(context) { it }
-        fun deliver(key: String?, uri: Uri?) = owner.finishPicker(context, uri, key, { it }, "transport")
+        fun recover() = owner.recoverIfNeeded(context) { it.substringAfterLast(':') }
+        fun deliver(key: String?, uri: Uri?) = owner.finishPicker(context, uri, key, { it.substringAfterLast(':') }, "transport")
 
         fun launch(name: String): String {
-            val key = owner.startPicker(name)
+            val key = owner.startPicker(confirmedId(name))
             picker.register(key).launch("retry.txt")
             return key
         }

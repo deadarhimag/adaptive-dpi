@@ -35,6 +35,7 @@ kotlin {
 
 dependencies {
     implementation(project(":engine"))
+    implementation(libs.androidx.core)
     api(libs.coroutines.core)
     testImplementation(libs.junit)
 }
