@@ -33,7 +33,7 @@
     <string name="vpn_transport_running">Motor en ejecución. Esperando tráfico en ambos sentidos</string>
     <string name="vpn_transport_transferred">Se registró tráfico en ambos sentidos a través de TUN</string>
     <string name="vpn_transport_stopped">Transporte experimental detenido</string>
-    <string name="vpn_transport_counters">Paquetes de TUN: %1$d / %2$d. Bytes por la ruta directa: %3$d / %4$d. Conexiones: %5$d. Errores: %6$d.</string>
+    <string name="vpn_transport_counters">Paquetes de TUN enviados/recibidos: %1$d/%2$d. Bytes enviados/recibidos por la ruta directa: %3$d/%4$d. Conexiones: %5$d. Errores: %6$d.</string>
     <string name="vpn_stopping">Deteniendo el servicio</string>
     <string name="vpn_cleanup_pending">No se ha confirmado la liberación de los recursos de la sesión anterior. No se puede iniciar otra sesión. Consulte el informe en Diagnóstico. Si el estado persiste, desactive la VPN en los ajustes de Android, fuerce la detención de la aplicación desde los ajustes y vuelva a abrirla.</string>
     <string name="vpn_cleanup_delayed">La detención sigue en curso. Se detectó un retraso en la fase «%1$s». Si la desconexión desde los ajustes de VPN no resolvió el problema, fuerce la detención de la aplicación en los ajustes de Android y vuelva a abrirla.</string>

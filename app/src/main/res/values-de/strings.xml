@@ -33,7 +33,7 @@
     <string name="vpn_transport_running">Netzwerk-Engine läuft. Warten auf Datenübertragung in beide Richtungen</string>
     <string name="vpn_transport_transferred">Datenübertragung über TUN in beide Richtungen erfasst</string>
     <string name="vpn_transport_stopped">Transport nicht aktiv</string>
-    <string name="vpn_transport_counters">TUN-Pakete: %1$d / %2$d. Byte auf dem direkten Pfad: %3$d / %4$d. Verbindungen: %5$d. Fehler: %6$d.</string>
+    <string name="vpn_transport_counters">TUN-Pakete gesendet/empfangen: %1$d/%2$d. Byte auf dem direkten Pfad gesendet/empfangen: %3$d/%4$d. Verbindungen: %5$d. Fehler: %6$d.</string>
     <string name="vpn_stopping">VPN-Dienst wird gestoppt</string>
     <string name="vpn_cleanup_pending">Die Freigabe der Ressourcen der vorherigen Sitzung ist noch nicht bestätigt. Eine neue Sitzung kann derzeit nicht gestartet werden. Prüfen Sie den Bericht unter „Diagnose“. Falls das Problem bestehen bleibt, trennen Sie das VPN in den Android-Einstellungen. Erzwingen Sie anschließend den Stopp der App in den Einstellungen und öffnen Sie sie erneut.</string>
     <string name="vpn_cleanup_delayed">Der VPN-Dienst wird noch beendet. Bei „%1$s“ wurde eine Verzögerung festgestellt. Falls das Trennen in den VPN-Einstellungen nicht geholfen hat, erzwingen Sie den Stopp der App in den Android-Einstellungen und öffnen Sie sie erneut.</string>
@@ -102,7 +102,7 @@
     <string name="vpn_journal_empty">Das Protokoll enthält noch keine VPN-Ereignisse.</string>
     <string name="vpn_journal_loading">VPN-Ereignisprotokoll wird geladen</string>
     <string name="vpn_journal_unreadable">Beschädigte Einträge auf dem Datenträger: %1$d. Der Verlauf ist unvollständig.</string>
-    <string name="vpn_journal_drops">Verworfene Ereignisse: %1$d reguläre, %2$d kritische.</string>
+    <string name="vpn_journal_drops">Verworfene reguläre Ereignisse: %1$d. Verworfene kritische Ereignisse: %2$d.</string>
     <string name="vpn_journal_storage_error">Das Protokoll konnte nicht gelesen oder geschrieben werden. Nach einem Neustart sind einige Ereignisse möglicherweise nicht verfügbar.</string>
     <string name="logs_clear">Alle Protokolle leeren</string>
     <string name="vpn_journal_clear">Protokoll leeren</string>
