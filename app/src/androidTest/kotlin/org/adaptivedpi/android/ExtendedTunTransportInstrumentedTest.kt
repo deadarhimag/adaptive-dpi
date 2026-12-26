@@ -67,18 +67,50 @@ class ExtendedTunTransportInstrumentedTest {
     private val fixture = TunTransportInstrumentedTest()
 
     @Test(timeout = 120_000)
-    fun tcpDownloadSurvivesSeventySecondsThroughTun() = withSession {
-        val before = snapshot()
-        connect(LONG_TCP).use { socket ->
-            socket.getOutputStream().write('D'.code)
-            val started = SystemClock.elapsedRealtime()
-            val input = DataInputStream(socket.getInputStream())
-            repeat(SAMPLES) { assertEquals("Порядок данных загрузки", it, input.readInt()) }
-            val elapsed = SystemClock.elapsedRealtime() - started
-            assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
-            Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
+    fun tcpDownloadSurvivesSeventySecondsThroughTun() {
+        var report: (() -> Unit)? = null
+        try {
+            withSession(preservePrimary = true) { session ->
+                var stage = "snapshot"
+                var next = 0
+                try {
+                    val before = snapshot()
+                    stage = "connect"
+                    connect(LONG_TCP, preservePrimary = true).use { socket ->
+                        stage = "write-command"
+                        socket.getOutputStream().write('D'.code)
+                        val started = SystemClock.elapsedRealtime()
+                        val input = DataInputStream(socket.getInputStream())
+                        repeat(SAMPLES) { sample ->
+                            stage = "read-frame"
+                            val value = input.readInt()
+                            stage = "check-frame"
+                            assertEquals("Порядок данных загрузки", sample, value)
+                            next = sample + 1
+                        }
+                        stage = "duration"
+                        val elapsed = SystemClock.elapsedRealtime() - started
+                        assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
+                        Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
+                        stage = "close"
+                    }
+                    stage = "counters"
+                    verifyCounters(before, 1, SAMPLES * 4)
+                } catch (error: Throwable) {
+                    val observedAtMs = SystemClock.elapsedRealtime()
+                    report = {
+                        val errno = ((error as? ErrnoException) ?: (error.cause as? ErrnoException))?.errno
+                        val expected = if (stage == "read-frame" || stage == "check-frame") next.toString() else "none"
+                        Log.i(TAG, "Long TCP download client: session=$session stage=$stage " +
+                            "lastVerified=${next - 1} expected=$expected error=${error.javaClass.simpleName} " +
+                            "errno=${errno ?: "unavailable"} elapsedRealtimeMs=$observedAtMs")
+                    }
+                    throw error
+                }
+            }
+        } finally {
+            runCatching { report?.invoke() }
         }
-        verifyCounters(before, 1, SAMPLES * 4)
     }
 
     @Test(timeout = 120_000)
@@ -649,26 +681,45 @@ class ExtendedTunTransportInstrumentedTest {
         return result
     }
 
-    private fun <T> withSession(block: (UUID) -> T): T = withActivity { activity ->
-        val session = start(activity)
-        try {
-            block(session)
-        } finally {
-            stop()
+    private fun <T> withSession(preservePrimary: Boolean = false, block: (UUID) -> T): T =
+        withActivity(preservePrimary) { activity ->
+            val session = start(activity)
+            withCleanup(preservePrimary, cleanup = ::stop) { block(session) }
         }
-    }
 
-    private fun <T> withActivity(block: (ActivityScenario<TransportTestActivity>) -> T): T {
+    private fun <T> withActivity(
+        preservePrimary: Boolean = false,
+        block: (ActivityScenario<TransportTestActivity>) -> T,
+    ): T {
         assertNull("CI должен пройти системное согласие в этом AVD", VpnService.prepare(instrumentation.targetContext))
         return ActivityScenario.launch(TransportTestActivity::class.java).use { activity ->
-            try {
-                block(activity)
-            } finally {
+            withCleanup(preservePrimary, cleanup = {
                 if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
                     requestStop()
                     awaitState(VpnState.Idle)
                 }
-            }
+            }) { block(activity) }
+        }
+    }
+
+    private inline fun <T> withCleanup(preservePrimary: Boolean, cleanup: () -> Unit, block: () -> T): T {
+        var primary: Throwable? = null
+        try {
+            return block()
+        } catch (error: Throwable) {
+            if (preservePrimary) primary = error
+            throw error
+        } finally {
+            finishCleanup(primary, cleanup)
+        }
+    }
+
+    private inline fun finishCleanup(primary: Throwable?, cleanup: () -> Unit) {
+        try {
+            cleanup()
+        } catch (error: Throwable) {
+            if (primary == null) throw error
+            if (primary !== error) primary.addSuppressed(error)
         }
     }
 
@@ -775,15 +826,16 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun acceptedByFixture() = connect(COUNTER).use { DataInputStream(it.getInputStream()).readInt() }
 
-    private fun connect(port: Int, readTimeout: Int = 8_000) = Socket(Proxy.NO_PROXY).apply {
-        try {
-            soTimeout = readTimeout
-            connect(InetSocketAddress(ip, port), 5_000)
-        } catch (error: IOException) {
-            close()
-            throw error
+    private fun connect(port: Int, readTimeout: Int = 8_000, preservePrimary: Boolean = false) =
+        Socket(Proxy.NO_PROXY).apply {
+            try {
+                soTimeout = readTimeout
+                connect(InetSocketAddress(ip, port), 5_000)
+            } catch (error: IOException) {
+                finishCleanup(error.takeIf { preservePrimary }) { close() }
+                throw error
+            }
         }
-    }
 
     /** Номер inode сокета: по нему строка /proc/net/tcp относится именно к этому сокету, а не к любому с тем же портом. */
     private fun socketInode(socket: Socket): String =

@@ -99,12 +99,27 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
     def __init__(self, address):
         self.accepted = 0
         self.counter_lock = threading.Lock()
+        self.download = threading.local()
         super().__init__(address, LongTcpFixture)
 
     def verify_request(self, request, client_address):
         with self.counter_lock:
             self.accepted += 1
         return True
+
+    def process_request_thread(self, request, client_address):
+        super().process_request_thread(request, client_address)
+        facts = getattr(self.download, "facts", None)
+        if facts is not None:
+            # The base method shuts down and closes the socket before returning.
+            stage, result, last_written, error_type, error_number, started, ended = facts
+            try:
+                print(f"Long TCP download fixture: command=D stage={stage} result={result} "
+                      f"lastWritten={last_written} error={error_type} errno={error_number} "
+                      f"startedMonotonicMs={int(started * 1000)} "
+                      f"endedMonotonicMs={int(ended * 1000)}", flush=True)
+            except (OSError, ValueError):
+                pass
 
 
 class LongTcpFixture(socketserver.StreamRequestHandler):
@@ -114,10 +129,31 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
             mode = self.rfile.read(1)
             if mode == b"D":
                 tick = time.monotonic()
-                for sample in range(281):
-                    time.sleep(max(0, tick - time.monotonic()))
-                    self.wfile.write(struct.pack("!I", sample))
-                    tick += .25
+                started = tick
+                last_written = -1
+                stage = "pace"
+                result = "interrupted"
+                error_type = "none"
+                error_number = None
+                try:
+                    for sample in range(281):
+                        stage = "pace"
+                        time.sleep(max(0, tick - time.monotonic()))
+                        stage = "write"
+                        self.wfile.write(struct.pack("!I", sample))
+                        last_written = sample
+                        tick += .25
+                    stage = "complete"
+                    result = "ok"
+                except OSError as error:
+                    result = "error"
+                    error_type = type(error).__name__
+                    error_number = error.errno
+                    raise
+                finally:
+                    self.server.download.facts = (
+                        stage, result, last_written, error_type, error_number, started, time.monotonic(),
+                    )
             elif mode == b"U":
                 expected = b"".join(struct.pack("!I", sample) for sample in range(281))
                 data = self.rfile.read(len(expected))
