@@ -181,9 +181,11 @@ La aparición de avisos depende del permiso de Android, de los ajustes y de las 
 
 ### Si Android retira el permiso de VPN
 
-La aplicación inicia la detención. La causa exacta de la retirada puede ser desconocida. La notificación puede aparecer mientras la sesión anterior sigue cerrándose.
+La aplicación inicia la detención. La causa exacta de la retirada puede ser desconocida.
 
-Al pulsar la notificación o **Volver a activar**, usted solicita otro intento de conexión. Si la sesión anterior sigue deteniéndose, el intento puede no continuar. Espere a que termine y, si necesita conectarse, inicie una sesión de prueba desde **Inicio**. La activación es manual y el intento puede usar un modo distinto del modo experimental anterior.
+En la compilación de `main`, la notificación puede aparecer mientras la sesión anterior sigue cerrándose. Al pulsar la notificación o su botón de reactivación, usted solicita otro intento de conexión. Si la sesión anterior sigue deteniéndose, el intento puede no continuar. Espere a que termine y, si necesita conectarse, inicie una sesión de prueba desde **Inicio**. La activación es manual y el intento puede usar un modo distinto del modo experimental anterior.
+
+En el candidato local integrado, la notificación solo puede aparecer cuando la VPN se ha detenido por completo. Al pulsar la notificación se abre la aplicación para consultar el estado. Para solicitar una nueva sesión, pulse **Volver a activar** si la acción está disponible o inicie una sesión de prueba desde **Inicio**. Android puede volver a solicitar el permiso.
 
 ### Qué ocurre al volver a abrir la aplicación
 
@@ -332,6 +334,8 @@ El informe general incluye el resumen del transporte cuando está disponible. La
 En el informe de un error concreto, lea el contenido en **Detalles técnicos**. En `main`, la exportación desde la tarjeta de **Inicio** se abre sin una vista previa completa. Guarde el archivo y revíselo si quiere comprobar el contenido antes de compartirlo. En el candidato 2.4g, la tarjeta abre una vista previa completa y **Guardar** y **Compartir** usan el mismo texto que se muestra en ella.
 
 En `main`, **Exportar el registro del transporte** ofrece las acciones de salida sin una vista previa completa. El informe se genera al exportar y puede variar entre exportaciones. En el candidato 2.4g, la opción prepara una vista previa y **Guardar** y **Compartir** usan el texto preparado que se muestra. Si vuelve a abrir la exportación, revise el nuevo contenido.
+
+En el candidato local integrado, el idioma elegido se aplica a las etiquetas de las acciones en la interfaz. El texto técnico del informe general y de los informes de errores individuales sigue en ruso. La vista previa técnica muestra el mismo texto que el archivo TXT guardado o compartido.
 
 ### Qué información puede contener un informe
 

@@ -222,11 +222,13 @@ Errors may have occurred even if you received no notification. When the same err
 
 When Android revokes VPN permission, the app begins stopping the VPN. The exact reason for the revocation may be unknown.
 
-The disconnection notification may appear before the VPN has finished stopping. Tapping the notification itself or **Turn on again** requests another connection attempt. If the previous session is still stopping, the attempt may not go ahead.
+In the `main` build, the disconnection notification may appear before the VPN has finished stopping. Tapping the notification itself or its restart button requests another connection attempt. If the previous session is still stopping, the attempt may not go ahead.
 
 Wait for the previous session to end. If necessary, start a test session from the Home screen.
 
 The app does not automatically turn the VPN back on after permission is revoked. Starting again does not guarantee that your previous experimental mode will be restored.
+
+In the integrated local candidate, the notification can only appear after the VPN has finished stopping. Tapping the notification opens the app so you can check the status. To request a new session, tap **Turn on again** if that action is available, or start a test session from Home. Android may ask for permission again.
 
 ### What happens when you reopen the app
 
@@ -397,6 +399,8 @@ When you select **Export diagnostics**, the app displays the text of the general
 You can read an individual error report under **Technical details** for that error.
 
 In the `main` build, exports from the failure message on Home and from the transport log open without a full preview. To review the contents before sharing, save and open the report first. The local 2.4g candidate offers full previews in both cases.
+
+In the integrated local candidate, the chosen language applies to the labels for interface actions. The technical text of the general report and individual error reports remains in Russian. The technical preview shows the same text as the saved or shared TXT file.
 
 ### What information a report may contain
 

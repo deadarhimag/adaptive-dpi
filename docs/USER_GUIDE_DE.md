@@ -177,9 +177,13 @@ Ob eine Meldung erscheint, hängt von Android-Berechtigungen, den App-Einstellun
 
 ### Wenn Android die VPN-Berechtigung entzieht
 
-Die App beginnt, das VPN zu stoppen. Die genaue Ursache des Entzugs kann unbekannt bleiben. Die Benachrichtigung kann vor dem Ende des Stopps erscheinen. Wenn Sie die Benachrichtigung oder **Erneut aktivieren** antippen, fordern Sie einen neuen Startversuch an. Solange die alte Sitzung noch endet, kann dieser Versuch ausbleiben.
+Die App beginnt, das VPN zu stoppen. Die genaue Ursache des Entzugs kann unbekannt bleiben.
+
+Im Build aus `main` kann die Benachrichtigung vor dem Ende des Stopps erscheinen. Wenn Sie die Benachrichtigung oder die Schaltfläche zum erneuten Start antippen, fordern Sie einen neuen Startversuch an. Solange die alte Sitzung noch endet, kann dieser Versuch ausbleiben.
 
 Warten Sie das Ende ab und starten Sie bei Bedarf eine Testsitzung auf der Startseite. Der Entzug löst keinen automatischen Neustart aus. Ein neuer Start stellt den vorherigen experimentellen Modus nicht zuverlässig wieder her.
+
+Im integrierten lokalen Kandidaten kann die Benachrichtigung erst erscheinen, nachdem das VPN vollständig gestoppt wurde. Wenn Sie auf die Benachrichtigung tippen, öffnet sich die App, damit Sie den Status prüfen können. Tippen Sie für eine neue Sitzung auf **Erneut aktivieren**, wenn die Aktion verfügbar ist, oder starten Sie auf der Startseite eine Testsitzung. Android kann erneut nach der Berechtigung fragen.
 
 ### Was beim erneuten Öffnen passiert
 
@@ -318,6 +322,8 @@ Der Hinweis auf der Startseite kann **Bericht zu einem Ereignis exportieren** an
 Über **Diagnosedaten exportieren** erscheint der Text des allgemeinen Berichts. Sie können ihn vor **Speichern** oder **Teilen** durchlesen. Einen einzelnen Fehlerbericht können Sie bereits unter **Technische Details** lesen.
 
 Auf `main` ist beim Export vom Hinweis auf der Startseite und aus dem Transportprotokoll keine vollständige Vorschau verfügbar. Speichern und prüfen Sie den Bericht bei Bedarf zuerst. Im lokalen Sprachkandidaten zeigen beide Exportwege eine Vorschau. Dort wird auch der Transportbericht vor der Auswahl der Aktion vorbereitet. Wenn Sie den Export von Neuem aufrufen, kann der Bericht einen anderen Stand enthalten.
+
+Im integrierten lokalen Kandidaten gilt die gewählte Sprache für die Beschriftungen der Bedienelemente. Der technische Text des allgemeinen Berichts und einzelner Fehlerberichte bleibt auf Russisch. Die technische Vorschau zeigt denselben Text wie die gespeicherte oder geteilte TXT-Datei.
 
 ### Welche Angaben in einem Bericht stehen können
 
