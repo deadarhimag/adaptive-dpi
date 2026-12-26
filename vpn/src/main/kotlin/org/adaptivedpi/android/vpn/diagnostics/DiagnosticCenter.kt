@@ -11,6 +11,7 @@ internal class DiagnosticCenter(
     private val api: Int,
     private val androidVersion: String?,
     private val current: MutableStateFlow<List<DiagnosticEvent>> = MutableStateFlow(emptyList()),
+    private val completedStop: (DiagnosticEvent) -> Boolean = { false },
     private val notify: (DiagnosticEvent) -> Boolean,
 ) {
     val events = current.asStateFlow()
@@ -143,7 +144,13 @@ internal class DiagnosticCenter(
 
     private fun recover(): List<Pair<DiagnosticEvent, UUID?>> {
         val crash = runCatching(journal::readCrash).getOrNull()
-        val interrupted = runCatching(journal::readActive).getOrNull()
+        val active = runCatching(journal::readActive).getOrNull()
+        val interrupted = active?.takeUnless { marker ->
+            val stopped = marker.code == DiagnosticCode.VpnInterrupted && historyRead &&
+                runCatching { completedStop(marker) }.getOrDefault(false)
+            if (stopped) runCatching(journal::clearActive)
+            stopped
+        }
         if (crash == null && interrupted == null) return emptyList()
         val recovered = buildList {
             if (crash != null) add(crash)
@@ -166,7 +173,7 @@ internal class DiagnosticCenter(
             }
         }
         return newEvents.map { event ->
-            val sessionId = interrupted?.id?.takeIf { it == event.id }
+            val sessionId = active?.id?.takeIf { it == event.id }
             event to sessionId
         }
     }

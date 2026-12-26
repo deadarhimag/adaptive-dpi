@@ -18,6 +18,27 @@ internal class VpnEventStore(
 
     fun read(): List<VpnJournalEvent> = readStored().entries
 
+    /** Подтверждаем штатный Stop только по сохранённой цепочке того же сеанса. */
+    fun hasCompletedStop(marker: DiagnosticEvent): Boolean {
+        val stored = readStored()
+        if (stored.unreadable != 0) return false
+        val events = stored.entries.filter { it.sessionId == marker.id }
+        if (events.any {
+                it.type.level == VpnEventLevel.ERROR || it.type == VpnEventType.SystemRevoked ||
+                    it.type == VpnEventType.InterruptedSession || it.type == VpnEventType.TransportNetworkLost ||
+                    it.type == VpnEventType.TransportNetworkChanged
+            }) return false
+        val terminal = events.singleOrNull { it.type == VpnEventType.Stopped } ?: return false
+        val request = events.singleOrNull {
+            it.type == VpnEventType.StopFromApp || it.type == VpnEventType.StopFromNotification
+        } ?: return false
+        // Порядок сохраняет журнал. Метки времени служат дополнительным отказом при неоднозначности.
+        return terminal.state == VpnState.Idle && terminal.code == null &&
+            request.state == VpnState.Stopping && request.code == null &&
+            events.indexOf(terminal) < events.indexOf(request) &&
+            terminal.time.toInstant() >= request.time.toInstant() && request.time.toInstant() >= marker.time
+    }
+
     /** Пригодные записи и число строк, которые не удалось разобрать: частичная потеря не должна выглядеть полной историей. */
     fun readStored(): StoredVpnEvents {
         if (!file.exists()) return StoredVpnEvents(emptyList(), 0)
@@ -67,5 +88,9 @@ internal class VpnEventStore(
             parts[5].takeUnless { it == "-" }?.let(DiagnosticCode::valueOf),
             parts[6].takeUnless { it == "-" }?.let(VpnState::valueOf),
         )
+    }
+
+    companion object {
+        fun inAppDirectory(directory: File) = VpnEventStore(File(directory, "vpn-events/journal"))
     }
 }
