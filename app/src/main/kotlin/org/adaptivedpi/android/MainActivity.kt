@@ -183,9 +183,7 @@ class MainActivity : AppCompatActivity() {
                         transportJournal = TransportDiagnostics.state.collectAsStateWithLifecycle().value,
                         onBuildTransportJournal = ::buildTransportReport,
                         onSaveTransportJournal = ::requestSaveTransportJournal,
-                        onShareTransportJournal = { report ->
-                            shareReport { epoch -> DiagnosticExports.prepareTransportShare(applicationContext, report, epoch) }
-                        },
+                        onShareTransportJournal = ::requestShareTransportJournal,
                         onStopVpn = VpnController::stop,
                         onVpnSettings = ::openVpnSettings,
                         onThemeChange = ::saveTheme,
@@ -378,7 +376,7 @@ class MainActivity : AppCompatActivity() {
     private fun saveCombinedReport(report: String) = saveSnapshot(report, DiagnosticExports.COMBINED_FILE_NAME)
 
     private fun saveSnapshot(report: String, fileName: String) {
-        if (snapshotPreparation.busy || preparingReportId != null) return
+        if (!snapshotPreparation.exportOutput.isAvailable(safBusy())) return
         val name = "${UUID.randomUUID()}.txt"
         val id = "$SNAPSHOT_PREFIX$fileName:${DiagnosticExports.fingerprint(report)}:$name"
         preparingReportId = id
@@ -452,17 +450,17 @@ class MainActivity : AppCompatActivity() {
         if (snapshotPreparation.retry.value != id) return
         val name = snapshotName(id) ?: return
         val confirmed = "$SNAPSHOT_PREFIX${snapshotFileName(id)}:${DiagnosticExports.fingerprint(report)}:$name"
-        snapshotPreparation.retry.value = confirmed
-        retrySnapshot(confirmed)
+        retrySnapshot(id, confirmed)
     }
 
-    private fun retrySnapshot(id: String) {
-        if (snapshotPreparation.retry.value != id || DiagnosticExports.expectedFingerprint(id) == null) return
+    private fun retrySnapshot(id: String, confirmed: String = id) {
+        if (snapshotPreparation.retry.value != id || DiagnosticExports.expectedFingerprint(confirmed) == null) return
+        if (!snapshotPreparation.exportOutput.isAvailable(safBusy(retrying = true))) return
         val name = snapshotName(id) ?: return
         snapshotPreparation.retry.value = null
-        preparingReportId = id
+        preparingReportId = confirmed
         snapshotPreparation.prepare(applicationContext, name, report = null)
-        openPreparedReport(id, name)
+        openPreparedReport(confirmed, name)
     }
 
     private fun discardRetry(id: String) {
@@ -489,14 +487,19 @@ class MainActivity : AppCompatActivity() {
         null
     }
 
-    private fun requestSaveTransportJournal(report: List<String>) {
+    private fun requestSaveTransportJournal(report: List<String>): Boolean =
         requestSave(TRANSPORT_REPORT_ID, DiagnosticExports.TRANSPORT_FILE_NAME, report)
-    }
+
+    private fun requestShareTransportJournal(report: List<String>): Boolean =
+        shareReport { epoch -> DiagnosticExports.prepareTransportShare(applicationContext, report, epoch) }
+
+    private fun safBusy(retrying: Boolean = false): Boolean =
+        preparingReportId != null || if (retrying) snapshotPreparation.saving else snapshotPreparation.busy
 
     private fun requestSave(id: String, fileName: String): Boolean = requestSave(id, fileName, null)
 
     private fun requestSave(id: String, fileName: String, transport: List<String>?): Boolean {
-        if (snapshotPreparation.busy || preparingReportId != null) return false
+        if (!snapshotPreparation.exportOutput.isAvailable(safBusy())) return false
         val key = snapshotPreparation.startPicker(id, transport)
         return try {
             documentPicker.register(key).launch(fileName)
@@ -511,21 +514,25 @@ class MainActivity : AppCompatActivity() {
 
     private fun shareDiagnostic(event: DiagnosticEvent, report: String) = shareReport(DiagnosticExports.fileName(event), report)
 
-    private fun shareReport(fileName: String, report: String, retryId: String? = null) =
+    private fun shareReport(fileName: String, report: String, retryId: String? = null) {
         shareReport(retryId) { epoch -> DiagnosticExports.prepareShare(applicationContext, fileName, report, epoch) }
+    }
 
-    private fun shareReport(retryId: String? = null, prepare: (Long) -> DiagnosticExports.ShareDraft) {
-        if (snapshotPreparation.clearingLogs.value) return
+    private fun shareReport(retryId: String? = null, prepare: (Long) -> DiagnosticExports.ShareDraft): Boolean {
+        val name = retryId?.let {
+            if (snapshotPreparation.retry.value != it) return false
+            snapshotName(it) ?: return false
+        }
         val epoch = DiagnosticExports.epoch
-        lifecycleScope.launch {
-            val name = retryId?.let { snapshotName(it) ?: return@launch }
+        return snapshotPreparation.exportOutput.launchChooser(lifecycleScope, safBusy(retrying = retryId != null)) {
+            if (DiagnosticExports.epoch != epoch) return@launchChooser
             var draft: DiagnosticExports.ShareDraft? = null
             var attachment: File? = null
-            if (retryId != null && !snapshotPreparation.beginShare(retryId)) return@launch
+            if (retryId != null && !snapshotPreparation.beginShare(retryId)) return@launchChooser
             var launched = false
             try {
                 withContext(Dispatchers.IO) { draft = prepare(epoch) }
-                if (DiagnosticExports.epoch != epoch) return@launch
+                if (DiagnosticExports.epoch != epoch) return@launchChooser
                 val send = DiagnosticExports.shareIntent(applicationContext, checkNotNull(draft)) { attachment = it }
                 startActivity(DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share)))
                 launched = true

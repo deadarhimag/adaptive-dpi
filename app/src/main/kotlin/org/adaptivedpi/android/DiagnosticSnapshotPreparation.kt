@@ -69,7 +69,9 @@ internal class DiagnosticSnapshotPreparation(
     val clearFeedback = mutableStateOf<List<Int>?>(null)
     private var sharing: String? = null
     val retryOnSave get() = retry.value ?: sharing ?: recovering?.takeIf { it.picker == null }?.id
-    val busy get() = clearingLogs.value || picker != null || writing != null || retryOnSave != null
+    val saving get() = clearingLogs.value || picker != null || writing != null
+    val busy get() = saving || retryOnSave != null
+    val exportOutput = DiagnosticExportOutput()
 
     @MainThread
     fun clearLogs(context: Context) {

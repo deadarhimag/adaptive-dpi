@@ -466,6 +466,7 @@ class BuildAndDiagnosticsUiTest {
         val reportB = listOf("Snapshot B\n", "Последняя строка B\r\n")
         var liveReport = reportA
         val reviewedReports = mutableListOf<Pair<String, List<String>>>()
+        var acceptTransportOutput = true
         var transportReads = 0
         var transportResults = 0
         var delayNextTransport = false
@@ -495,8 +496,14 @@ class BuildAndDiagnosticsUiTest {
                                 transportResults++
                                 liveReport
                             },
-                            onSaveTransportReport = { reviewedReports += "save" to it },
-                            onShareTransportReport = { reviewedReports += "share" to it },
+                            onSaveTransportReport = {
+                                if (acceptTransportOutput) reviewedReports += "save" to it
+                                acceptTransportOutput
+                            },
+                            onShareTransportReport = {
+                                if (acceptTransportOutput) reviewedReports += "share" to it
+                                acceptTransportOutput
+                            },
                         )
                         if (topWindow.value) {
                             VpnSwitchDialog(
@@ -598,7 +605,19 @@ class BuildAndDiagnosticsUiTest {
         resize(320, 2f)
         compose.onNode(previewA).assertExists()
         compose.onNode(previewB).assertDoesNotExist()
+        compose.runOnIdle { acceptTransportOutput = false }
+        compose.onNode(saveTransport).performScrollTo().performClick()
+        compose.onNode(previewA).assertExists()
+        compose.onNode(shareTransport).performScrollTo().performClick()
+        compose.onNode(previewA).assertExists()
+        compose.onNode(previewB).assertDoesNotExist()
+        compose.runOnIdle {
+            assertTrue(reviewedReports.isEmpty())
+            assertEquals(2, transportReads)
+            acceptTransportOutput = true
+        }
         compose.onNode(saveTransport).performScrollTo().assertIsDisplayed().performClick()
+        compose.onNode(saveTransport).assertDoesNotExist()
         compose.runOnIdle { assertEquals(listOf("save" to reportA), reviewedReports) }
 
         // Незавершённый экранный снимок не попадает в сохранённое состояние.
@@ -765,8 +784,8 @@ class BuildAndDiagnosticsUiTest {
         journal: VpnEventHistoryState = VpnEventHistoryState(),
         buildReport: () -> String = { error("Экспорт в этом сценарии не открывается") },
         buildTransportReport: (suspend () -> List<String>?)? = null,
-        onSaveTransportReport: (List<String>) -> Unit = { error("Нет команды сохранения журнала") },
-        onShareTransportReport: (List<String>) -> Unit = { error("Нет команды передачи журнала") },
+        onSaveTransportReport: (List<String>) -> Boolean = { error("Нет команды сохранения журнала") },
+        onShareTransportReport: (List<String>) -> Boolean = { error("Нет команды передачи журнала") },
     ) {
         val journalReady = buildTransportReport != null
         val emptyJournal = remember(journalReady) { VpnJournalFixture.emptyTransportJournal(journalReady) }

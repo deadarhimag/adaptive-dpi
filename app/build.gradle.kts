@@ -137,4 +137,5 @@ dependencies {
     // Compose UI Test транзитивно запрашивает Espresso с недоступным на API 37 InputManager.getInstance().
     androidTestImplementation(libs.androidx.test.espresso.core)
     androidTestImplementation(libs.junit)
+    testImplementation(libs.junit)
 }

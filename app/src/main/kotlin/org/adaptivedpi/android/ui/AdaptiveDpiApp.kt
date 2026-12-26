@@ -94,8 +94,8 @@ internal fun AdaptiveDpiApp(
     transport: TransportSnapshot?,
     transportJournal: TransportJournalView,
     onBuildTransportJournal: suspend () -> List<String>?,
-    onSaveTransportJournal: (List<String>) -> Unit,
-    onShareTransportJournal: (List<String>) -> Unit,
+    onSaveTransportJournal: (List<String>) -> Boolean,
+    onShareTransportJournal: (List<String>) -> Boolean,
     onStopVpn: () -> Unit,
     onVpnSettings: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
@@ -266,13 +266,21 @@ internal fun AdaptiveDpiApp(
                             onCancel = { preview = null },
                             preview = listOf(snapshot.text),
                         )
-                        is JournalExportPreview.Transport -> DiagnosticExportDialog(
-                            R.string.transport_export,
-                            onSave = { onSaveTransportJournal(snapshot.lines) },
-                            onShare = { onShareTransportJournal(snapshot.lines) },
-                            onCancel = { preview = null },
-                            preview = snapshot.lines,
-                        )
+                        is JournalExportPreview.Transport -> key(snapshot) {
+                            fun dismiss() {
+                                if (preview === snapshot) preview = null
+                            }
+                            fun confirm(send: (List<String>) -> Boolean) {
+                                if (preview === snapshot && send(snapshot.lines)) dismiss()
+                            }
+                            DiagnosticExportDialog(
+                                R.string.transport_export,
+                                onSave = { confirm(onSaveTransportJournal) },
+                                onShare = { confirm(onShareTransportJournal) },
+                                onCancel = ::dismiss,
+                                previewContent = { DiagnosticExportPreview(snapshot.lines) },
+                            )
+                        }
                         null -> Unit
                     }
                 }

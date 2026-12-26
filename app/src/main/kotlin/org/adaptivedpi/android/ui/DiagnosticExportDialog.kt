@@ -35,36 +35,58 @@ internal fun DiagnosticExportDialog(
         action?.invoke()
     }
 
-    val previewScroll = rememberScrollState()
-    val linesScroll = rememberLazyListState()
-    if (preview.size == 1) PreserveScrollEnd(previewScroll)
+    DiagnosticExportDialog(
+        title,
+        onSave = { close(onSave) },
+        onShare = { close(onShare) },
+        onCancel = { close() },
+        previewContent = { DiagnosticExportPreview(preview) },
+    )
+}
+
+@Composable
+internal fun DiagnosticExportDialog(
+    title: Int,
+    onSave: () -> Unit,
+    onShare: () -> Unit,
+    onCancel: () -> Unit,
+    previewContent: @Composable () -> Unit,
+) {
     ScrollableWindow(
-        dismiss = { close() },
+        dismiss = onCancel,
         title = stringResource(title),
         scroll = rememberScrollState(),
         body = {
-            SelectionContainer {
-                if (preview.size == 1) {
-                    Text(
-                        preview.single(),
-                        Modifier.heightIn(max = Spacing.exportPreviewMaxHeight).verticalScroll(previewScroll),
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = Spacing.exportPreviewMaxHeight), state = linesScroll) {
-                        items(preview.size) { index ->
-                            Text(preview[index], style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                }
-            }
-            OutlinedButton(onClick = { close(onSave) }, modifier = Modifier.fillMaxWidth()) {
+            previewContent()
+            OutlinedButton(onClick = onSave, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.diagnostic_save))
             }
-            OutlinedButton(onClick = { close(onShare) }, modifier = Modifier.fillMaxWidth()) {
+            OutlinedButton(onClick = onShare, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.diagnostic_share))
             }
         },
-        actions = { TextButton(onClick = { close() }) { Text(stringResource(R.string.cancel)) } },
+        actions = { TextButton(onClick = onCancel) { Text(stringResource(R.string.cancel)) } },
     )
+}
+
+@Composable
+internal fun DiagnosticExportPreview(lines: List<String>) {
+    val previewScroll = rememberScrollState()
+    val linesScroll = rememberLazyListState()
+    if (lines.size == 1) PreserveScrollEnd(previewScroll)
+    SelectionContainer {
+        if (lines.size == 1) {
+            Text(
+                lines.single(),
+                Modifier.heightIn(max = Spacing.exportPreviewMaxHeight).verticalScroll(previewScroll),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        } else {
+            LazyColumn(Modifier.fillMaxWidth().heightIn(max = Spacing.exportPreviewMaxHeight), state = linesScroll) {
+                items(lines.size) { index ->
+                    Text(lines[index], style = MaterialTheme.typography.bodySmall)
+                }
+            }
+        }
+    }
 }
