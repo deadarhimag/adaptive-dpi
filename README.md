@@ -80,6 +80,17 @@ keytool -list -v -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-deb
 - `engine` — платформенно-независимый тракт: локальный релей SOCKS5 и исходящий TCP/UDP-транспорт. [Транспорт](docs/TRANSPORT.md)
 - `analysis` — движок анализа (планируется). [Движок](docs/ENGINE.md)
 
+## Сопровождение локализации
+
+Новая функциональность получает пользовательские строки на всех поставляемых языках. За основу берите русские ресурсы в `values` владельца строки. Для первого комплекта 2.4g.6 каталоги переводов — `values-en`, `values-es` и `values-de` в `app/src/main/res`, `app/src/debug/res` и `vpn/src/main/res`. Добавляйте ресурс и его переводы в тот набор исходников, который использует строку.
+
+- Для обычной строки добавьте одинаковый ключ `<string name="…">` в XML-файл владельца строки для каждой локали. Например, в Android-кандидате ключи `settings_language` («Язык»), `language_system` («Как на телефоне») и `language_system_current` находятся в `app/src/main/res/values*/language.xml`. Для подстановок сохраняйте индексы, типы и смысл аргументов. `language_system_current` использует `%1$s` для фактического языка. Формулировка «Объём в байтах — %1$d» сохраняет точное число без склонения единицы.
+- Для фразы, которая меняется в зависимости от количества, используйте `<plurals name="…">` с формами конкретного языка и обязательным `other`. Например, для числа записей русскому тексту нужны `one`, `few`, `many` и `other`. В Compose используйте `pluralStringResource(R.plurals.…, count, count)`, когда количество также подставляется в текст.
+- Добавляя локаль, заполните каталоги затронутых наборов ресурсов и сверьте список в `app/src/main/res/xml/app_locales.xml` и каталог выбора в `app/src/main/kotlin/org/adaptivedpi/android/ui/LanguageControls.kt`. В Android-кандидате этот XML указан в манифесте, а выбор применяет `AppCompatDelegate.setApplicationLocales`. «Как на телефоне» очищает список языков приложения. Укажите самоназвание и локальное оформление. Миниатюра флага декоративна. Регион и форматирование определяются локалью. Для системного выбора оставьте системный значок. Проверьте, что выбранный пункт виден и озвучивается независимо от цвета в светлой и тёмной темах.
+- Сверьте наличие ключей, смысл подстановок, формы количества и резерв базовых ресурсов. Штатная команда проверки ресурсов и Android-кода — `./gradlew lintDebug lintRelease`. Проверка выбора языка и обеих тем предусмотрена в [2.4g.6](docs/ROADMAP.md#24g-интерфейс-и-единая-тема).
+
+[Языки приложения в Android](https://developer.android.com/guide/topics/resources/app-languages) · [Строки и множественное число](https://developer.android.com/guide/topics/resources/string-resource) · [Семантика Compose](https://developer.android.com/develop/ui/compose/accessibility/semantics)
+
 ## Документация
 
 - [Архитектура](docs/ARCHITECTURE.md) — цель, модули, поток трафика, граница Kotlin и C, инварианты.
