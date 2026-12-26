@@ -88,6 +88,7 @@ keytool -list -v -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-deb
 - [Операции](docs/OPERATIONS.md) — каталог операций обхода и их возможность без root.
 - [Доменная фильтрация](docs/DOMAIN_FILTERING.md) — план правил, мирового каталога, локального хранения и обновлений.
 - [Тестирование](docs/TESTING.md) — уровни проверки, DPI-стенд, критерии приёмки.
+- Справка пользователя · [Русский](docs/USER_GUIDE_RU.md) · [English](docs/USER_GUIDE_EN.md) · [Español](docs/USER_GUIDE_ES.md) · [Deutsch](docs/USER_GUIDE_DE.md)
 - [Дорожная карта](docs/ROADMAP.md) — этапы, задачи, что удаляется из кода.
 - [Лицензии](docs/DEPENDENCIES_AND_LICENSES.md) — сторонние компоненты.
 - [Проверка на DEVICE-ANDROID-A](docs/ANDROID_PHYSICAL_TESTING_RU.md) — пошаговая инструкция.
