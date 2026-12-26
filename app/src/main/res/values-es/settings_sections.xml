@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_appearance">Apariencia</string>
+    <string name="settings_current_theme">Tema actual: %1$s</string>
+    <string name="settings_notifications">Notificaciones</string>
+    <string name="settings_notifications_summary">Notificaciones del servicio y mensajes de error</string>
+    <string name="settings_about_summary">Versión, compilación y licencias</string>
+</resources>

@@ -12,6 +12,7 @@ import androidx.compose.ui.res.stringResource
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
+import org.adaptivedpi.android.vpn.diagnostics.displayText
 
 @Composable
 internal fun TransportJournalPanel(
@@ -20,11 +21,12 @@ internal fun TransportJournalPanel(
     exportEnabled: Boolean = true,
     onExport: () -> Unit,
 ) {
+    val resources = diagnosticResources()
     var visible by rememberSaveable { mutableIntStateOf(15) }
     AdaptivePanel {
         Text(stringResource(R.string.transport_summary), style = MaterialTheme.typography.titleMedium)
         val session = journal.session
-        if (session != null) Text(session.text(), style = MaterialTheme.typography.bodyMedium)
+        if (session != null) Text(session.displayText(resources), style = MaterialTheme.typography.bodyMedium)
         if (journal.ready) {
             val bytes = journal.bytes
             val records = journal.storedRecords
@@ -54,7 +56,7 @@ internal fun TransportJournalPanel(
         if (journal.entries.isEmpty()) {
             Text(stringResource(if (journal.ready) R.string.transport_empty else R.string.transport_loading))
         }
-        for (entry in journal.entries.take(visible)) Text(entry.text(), style = MaterialTheme.typography.bodySmall)
+        for (entry in journal.entries.take(visible)) Text(entry.displayText(resources), style = MaterialTheme.typography.bodySmall)
         if (visible < journal.entries.size) {
             OutlinedButton(onClick = { visible += 15 }) { Text(stringResource(R.string.transport_show_more)) }
         }

@@ -1,5 +1,6 @@
 package org.adaptivedpi.android.ui
 
+import android.content.res.Resources
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,11 +19,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.connectionNoticeRes
+import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
+
+@Composable
+internal fun diagnosticResources(): Resources {
+    // Подписка на конфигурацию обновляет строки при смене языка без смены Context.
+    LocalConfiguration.current
+    return LocalContext.current.resources
+}
 
 @Composable
 internal fun DiagnosticHistory(events: List<DiagnosticEvent>, open: (DiagnosticEvent) -> Unit) {
@@ -34,7 +46,7 @@ internal fun DiagnosticHistory(events: List<DiagnosticEvent>, open: (DiagnosticE
         for (event in events) {
             OutlinedButton(onClick = { open(event) }, modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text(event.code.description)
+                    Text(stringResource(event.code.descriptionRes))
                     Text(event.time.toString(), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -80,9 +92,9 @@ internal fun DiagnosticErrorDialog(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(bodyScroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(event.code.description)
+                Text(stringResource(event.code.descriptionRes))
                 if (event.vpnStopped) {
-                    Text(event.connectionNotice())
+                    Text(stringResource(event.connectionNoticeRes))
                     Text(stringResource(R.string.vpn_stop_help))
                     TextButton(onClick = onVpnSettings) { Text(stringResource(R.string.vpn_open_settings)) }
                 }

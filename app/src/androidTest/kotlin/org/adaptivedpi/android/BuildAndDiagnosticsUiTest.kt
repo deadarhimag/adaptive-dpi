@@ -60,6 +60,7 @@ import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
+import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
@@ -533,13 +534,13 @@ class BuildAndDiagnosticsUiTest {
 
         compose.onNodeWithText(string(R.string.diagnostics)).performClick()
         compose.onNode(hasScrollToIndexAction()).performScrollToIndex(21)
-        val row = hasText(target.description) and hasClickAction()
+        val row = hasText(string(target.descriptionRes)) and hasClickAction()
         compose.onNode(row).performScrollTo().assertIsDisplayed().performClick()
         compose.onNode(isDialog()).assertExists()
         resize(1280, 1f)
         compose.onNode(isDialog()).assertDoesNotExist()
         compose.onNode(row).assertIsDisplayed()
-        compose.onNode(hasText(target.description, substring = true) and !hasClickAction()).assertExists()
+        compose.onNode(hasText(string(target.descriptionRes), substring = true) and !hasClickAction()).assertExists()
         compose.onNodeWithText(string(R.string.diagnostic_export_all)).performScrollTo().performClick()
         resize(320, 2f)
         compose.onNode(isDialog()).assertExists()
@@ -711,16 +712,16 @@ class BuildAndDiagnosticsUiTest {
         // Оба события просмотрены. Автоматический выбор непросмотренного не может открыть этот диалог.
         compose.runOnIdle { request.value = requested.id }
         val inDialog = hasAnyAncestor(isDialog())
-        compose.onNode(inDialog and hasText(requested.code.description)).assertIsDisplayed()
-        compose.onNode(inDialog and hasText(other.code.description)).assertDoesNotExist()
+        compose.onNode(inDialog and hasText(string(requested.code.descriptionRes))).assertIsDisplayed()
+        compose.onNode(inDialog and hasText(string(other.code.descriptionRes))).assertDoesNotExist()
         compose.runOnIdle {
             assertNull(request.value)
             assertEquals(1, handledCount)
             assertTrue(acknowledged.isEmpty())
         }
         restoration.emulateSavedInstanceStateRestore()
-        compose.onNode(inDialog and hasText(requested.code.description)).assertIsDisplayed()
-        compose.onNode(inDialog and hasText(other.code.description)).assertDoesNotExist()
+        compose.onNode(inDialog and hasText(string(requested.code.descriptionRes))).assertIsDisplayed()
+        compose.onNode(inDialog and hasText(string(other.code.descriptionRes))).assertDoesNotExist()
         compose.onNode(inDialog and hasText(string(R.string.diagnostic_technical))).performScrollTo().performClick()
         compose.onNode(inDialog and hasText(string(R.string.diagnostic_export_error))).performScrollTo().performClick()
         val save = inDialog and hasText(string(R.string.diagnostic_save))

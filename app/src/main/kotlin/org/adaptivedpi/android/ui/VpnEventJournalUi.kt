@@ -41,7 +41,11 @@ import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
+import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
+import org.adaptivedpi.android.vpn.diagnostics.displayDetails
 import java.time.format.DateTimeFormatter
+import java.time.format.DateTimeFormatterBuilder
+import java.time.format.FormatStyle
 import java.util.Locale
 
 /** Обе панели различают отсутствие записей и неполное чтение. */
@@ -149,7 +153,10 @@ internal fun JournalPanes(
 @Composable
 private fun JournalEventDetails(event: VpnJournalEvent) {
     SelectionContainer {
-        Text("${event.heading()}\n${event.type.description}\n\n${event.details()}")
+        Text(
+            "${event.heading(detailsTimeFormat)}\n${stringResource(event.type.descriptionRes)}\n\n" +
+                event.displayDetails(diagnosticResources()),
+        )
     }
 }
 
@@ -209,6 +216,7 @@ private fun JournalRows(
     val reveal = remember { BringIntoViewRequester() }
     val resize = remember { JournalResize(viewport) }
     val currentRows by rememberUpdatedState(rows)
+    val timeFormat = eventTimeFormat()
     // Размер окна и масштаб текста меняются независимо от состава журнала.
     LaunchedEffect(viewport, selectedId) {
         val changed = resize.previous != viewport
@@ -239,14 +247,26 @@ private fun JournalRows(
             val rowModifier = if (id == selectedId) Modifier.bringIntoViewRequester(reveal) else Modifier
             OutlinedButton(onClick = { onSelect(id) }, modifier = rowModifier.fillMaxWidth()) {
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    Text(event.type.description)
-                    Text(event.heading(), style = MaterialTheme.typography.bodySmall)
+                    Text(stringResource(event.type.descriptionRes))
+                    Text(event.heading(timeFormat), style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
     }
 }
 
-private val eventTimeFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss xxx", Locale.ROOT)
+@Composable
+private fun eventTimeFormat(): DateTimeFormatter {
+    val locale = languageFormatLocale()
+    return remember(locale) {
+        DateTimeFormatterBuilder()
+            .appendLocalized(FormatStyle.MEDIUM, FormatStyle.MEDIUM)
+            .appendLiteral(' ')
+            .appendOffset("+HH:MM", "+00:00")
+            .toFormatter(locale)
+    }
+}
 
-private fun VpnJournalEvent.heading() = "${time.format(eventTimeFormat)} · ${type.level.name}"
+private val detailsTimeFormat = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss xxx", Locale.ROOT)
+
+private fun VpnJournalEvent.heading(format: DateTimeFormatter) = "${time.format(format)} · ${type.level.name}"

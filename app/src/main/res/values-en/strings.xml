@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">adaptive-dpi-android</string>
     <string name="vpn_status">VPN status</string>
     <string name="vpn_idle">No active VPN session for this app</string>
     <string name="vpn_awaiting_consent">Awaiting consent</string>
@@ -128,9 +127,6 @@
     <string name="about_github">Project on GitHub</string>
     <string name="about_licenses">Licenses</string>
     <string name="about_mit">Project — MIT</string>
-    <string name="about_androidx">AndroidX — Apache 2.0</string>
-    <string name="about_kotlin">Kotlin — Apache 2.0</string>
-    <string name="about_coroutines">kotlinx.coroutines — Apache 2.0</string>
     <string name="nav_home">Home</string>
     <string name="developer_title">Developer tools</string>
     <string name="developer_description">Test transport and test connections</string>

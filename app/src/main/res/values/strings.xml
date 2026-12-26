@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">adaptive-dpi-android</string>
+    <string name="app_name" translatable="false">adaptive-dpi-android</string>
     <string name="vpn_status">Состояние VPN</string>
     <string name="vpn_idle">VPN выключен</string>
     <string name="vpn_awaiting_consent">Ожидается разрешение</string>
@@ -19,7 +19,7 @@
     <string name="transport_summary">Сводка транспорта</string>
     <string name="transport_journal">Журнал транспорта</string>
     <string name="transport_export">Экспорт журнала транспорта</string>
-    <string name="transport_storage">На диске %1$d байт, сохранено записей %2$d.</string>
+    <string name="transport_storage">Объём на диске в байтах — %1$d. Сохранено записей — %2$d.</string>
     <string name="transport_storage_scope">Указаны сумма полученных длин файлов и число записей в индексе журнала транспорта.</string>
     <string name="transport_storage_indexed">Сумма полученных длин файлов в байтах — %1$d. В индексе журнала транспорта учтено записей — %2$d.</string>
     <string name="transport_storage_bytes_only">Сумма полученных длин файлов в байтах — %1$d. Число записей в индексе неизвестно.</string>
@@ -131,9 +131,9 @@
     <string name="about_github">Проект на GitHub</string>
     <string name="about_licenses">Лицензии</string>
     <string name="about_mit">Проект — MIT</string>
-    <string name="about_androidx">AndroidX — Apache 2.0</string>
-    <string name="about_kotlin">Kotlin — Apache 2.0</string>
-    <string name="about_coroutines">kotlinx.coroutines — Apache 2.0</string>
+    <string name="about_androidx" translatable="false">AndroidX — Apache 2.0</string>
+    <string name="about_kotlin" translatable="false">Kotlin — Apache 2.0</string>
+    <string name="about_coroutines" translatable="false">kotlinx.coroutines — Apache 2.0</string>
     <string name="nav_home">Главная</string>
     <string name="developer_title">Для разработчика</string>
     <string name="developer_description">Проверочный транспорт и тестовые подключения</string>

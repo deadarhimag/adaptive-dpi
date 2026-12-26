@@ -462,6 +462,7 @@ private fun SettingsScreen(
             subtitle = stringResource(R.string.settings_current_theme, appearanceSummary(themeMode)),
             onClick = onAppearance,
         )
+        LanguageSetting(blocked = LocalDialogBlocked.current)
         ListRowItem(
             title = stringResource(R.string.settings_notifications),
             subtitle = stringResource(R.string.settings_notifications_summary),

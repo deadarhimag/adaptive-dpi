@@ -21,6 +21,7 @@ import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.connectionNoticeRes
 
 /** События, о которых говорит плашка на главном экране, а не окно при запуске. */
 internal val DiagnosticEvent.isCrashNotice: Boolean
@@ -58,7 +59,7 @@ internal fun CrashBanner(
             stringResource(if (event.vpnStopped) R.string.crash_banner_vpn_stopped else R.string.crash_banner_title),
             style = MaterialTheme.typography.titleMedium,
         )
-        if (event.vpnStopped) Text(event.connectionNotice(), style = MaterialTheme.typography.bodyMedium)
+        if (event.vpnStopped) Text(stringResource(event.connectionNoticeRes), style = MaterialTheme.typography.bodyMedium)
         if (event.vpnStopped && canStartVpn) {
             Button(onClick = onStartVpn, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.crash_banner_enable))

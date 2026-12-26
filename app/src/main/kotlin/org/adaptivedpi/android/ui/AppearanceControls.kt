@@ -3,6 +3,7 @@ package org.adaptivedpi.android.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -104,6 +105,16 @@ internal fun appearanceSummary(mode: ThemeMode): String {
 
 @Composable
 private fun AppearanceOption(selected: Boolean, label: String, onClick: () -> Unit) {
+    SettingsRadioRow(selected, onClick) { Text(label) }
+}
+
+@Composable
+internal fun SettingsRadioRow(
+    selected: Boolean,
+    onClick: () -> Unit,
+    leading: (@Composable () -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -112,8 +123,9 @@ private fun AppearanceOption(selected: Boolean, label: String, onClick: () -> Un
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(Spacing.md),
     ) {
+        leading?.invoke()
         RadioButton(selected = selected, onClick = null)
-        Text(label, Modifier.weight(1f))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs), content = content)
     }
 }
 

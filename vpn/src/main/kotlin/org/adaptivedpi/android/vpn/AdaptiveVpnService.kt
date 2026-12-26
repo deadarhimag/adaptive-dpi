@@ -4,8 +4,10 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.content.res.Configuration
 import android.net.Uri
 import android.net.ConnectivityManager
 import android.net.Network
@@ -14,10 +16,12 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
+import android.os.LocaleList
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.util.Log
+import androidx.core.content.ContextCompat
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -58,6 +62,8 @@ class AdaptiveVpnService : VpnService() {
     private var sessionId: String? = null
     private var tunnel: ParcelFileDescriptor? = null
     private var foregroundRequested = false
+    private data class ForegroundNotice(val sessionId: String?, val experiment: Boolean, val locales: LocaleList)
+    @Volatile private var foregroundNotice: ForegroundNotice? = null
     private var termination = VpnEvent.ServiceDestroyed
     private var terminationCode: DiagnosticCode? = null
     private var stopStartedAt = 0L
@@ -92,6 +98,18 @@ class AdaptiveVpnService : VpnService() {
     private var transportErrorReported = false
     private val refreshTransport = Runnable {
         if (!shutdown.started) transportPoll = serviceScope.launch { inspectTransport() }
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        serviceScope.launch {
+            VpnNotificationLanguage.changes.collect { refreshForegroundLanguage() }
+        }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        VpnNotificationLanguage.update(ContextCompat.getContextForLanguage(this).resources.configuration.locales)
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -670,34 +688,9 @@ class AdaptiveVpnService : VpnService() {
     private fun showForegroundNotification(id: String?, experiment: Boolean) {
         val manager = checkNotNull(getSystemService(NotificationManager::class.java))
         VpnRevokedNotice.cancel(this)
-        manager.createNotificationChannel(
-            NotificationChannel(CHANNEL_ID, getString(R.string.vpn_channel_name), NotificationManager.IMPORTANCE_LOW),
-        )
-        val builder = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(R.drawable.ic_vpn_notification)
-            .setContentTitle(getString(if (experiment) R.string.vpn_notification_experiment_title else R.string.vpn_notification_title))
-            .setContentText(getString(if (experiment) R.string.vpn_notification_experiment else R.string.vpn_notification_message))
-            .setOngoing(true)
-            .setShowWhen(false)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
-        }
-
-        if (id != null) {
-            // Extras не участвуют в идентичности PendingIntent. URI разделяет уведомления сеансов.
-            val intent = Intent(this, AdaptiveVpnService::class.java)
-                .setAction(ACTION_STOP)
-                .setData(Uri.fromParts("adaptive-dpi", id, null))
-                .putExtra(EXTRA_SESSION_ID, id)
-            val stopIntent = PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
-            builder.addAction(Notification.Action.Builder(null, getString(R.string.vpn_notification_stop), stopIntent).build())
-        }
-
-        packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
-            builder.setContentIntent(PendingIntent.getActivity(this, 0, launchIntent, PendingIntent.FLAG_IMMUTABLE))
-        }
-
-        val notification = builder.build()
+        val localized = VpnNotificationLanguage.context(this)
+        val notice = ForegroundNotice(id, experiment, localized.resources.configuration.locales)
+        val notification = buildForegroundNotification(manager, notice, localized)
         foregroundRequested = true
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SYSTEM_EXEMPTED
@@ -705,6 +698,66 @@ class AdaptiveVpnService : VpnService() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE
         }
         startForeground(NOTIFICATION_ID, notification, type)
+        foregroundNotice = notice
+        // Язык мог смениться, пока служба впервые публиковала уведомление.
+        serviceScope.launch { refreshForegroundLanguage() }
+    }
+
+    private fun refreshForegroundLanguage() {
+        val notice = foregroundNotice ?: return
+        if (shutdown.started || destroyed || notice.sessionId != sessionId) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        runCatching {
+            val localized = VpnNotificationLanguage.context(this)
+            val locales = localized.resources.configuration.locales
+            if (notice.locales == locales) return
+            val visible = manager.activeNotifications.any {
+                it.id == NOTIFICATION_ID && it.tag == null && it.notification.channelId == CHANNEL_ID
+            }
+            if (visible) {
+                val updated = notice.copy(locales = locales)
+                manager.notify(NOTIFICATION_ID, buildForegroundNotification(manager, updated, localized))
+                foregroundNotice = updated
+            }
+        }
+    }
+
+    private fun buildForegroundNotification(
+        manager: NotificationManager,
+        notice: ForegroundNotice,
+        localized: Context,
+    ): Notification {
+        val experiment = notice.experiment
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, localized.getString(R.string.vpn_channel_name), NotificationManager.IMPORTANCE_LOW),
+        )
+        val builder = Notification.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_vpn_notification)
+            .setContentTitle(localized.getString(if (experiment) R.string.vpn_notification_experiment_title else R.string.vpn_notification_title))
+            .setContentText(localized.getString(if (experiment) R.string.vpn_notification_experiment else R.string.vpn_notification_message))
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setShowWhen(false)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
+        }
+
+        val id = notice.sessionId
+        if (id != null) {
+            // Extras не участвуют в идентичности PendingIntent. URI разделяет уведомления сеансов.
+            val intent = Intent(this, AdaptiveVpnService::class.java)
+                .setAction(ACTION_STOP)
+                .setData(Uri.fromParts("adaptive-dpi", id, null))
+                .putExtra(EXTRA_SESSION_ID, id)
+            val stopIntent = PendingIntent.getService(this, 0, intent, PendingIntent.FLAG_IMMUTABLE)
+            builder.addAction(Notification.Action.Builder(null, localized.getString(R.string.vpn_notification_stop), stopIntent).build())
+        }
+
+        packageManager.getLaunchIntentForPackage(packageName)?.let { launchIntent ->
+            builder.setContentIntent(PendingIntent.getActivity(this, 0, launchIntent, PendingIntent.FLAG_IMMUTABLE))
+        }
+
+        return builder.build()
     }
 
     companion object {

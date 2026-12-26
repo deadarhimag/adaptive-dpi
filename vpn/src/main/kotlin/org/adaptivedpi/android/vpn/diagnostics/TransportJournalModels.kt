@@ -7,6 +7,9 @@ import org.adaptivedpi.android.vpn.VpnState
 import java.time.Instant
 import java.util.UUID
 
+internal val TransportFailure.journalCodeLabel: String
+    get() = if (errno == null && codeLabel != "unknown") "$codeLabel, errno=unknown" else codeLabel
+
 internal enum class TransportDropSource(val label: String) {
     NATIVE("буфер HEV"), BUSY("занята очередь Kotlin"), LIMIT("лимит ключей Kotlin"), STORAGE("хранилище"),
 }
@@ -21,8 +24,7 @@ data class TransportLogEntry internal constructor(
     val repeats: Long,
 ) {
     fun text(): String = with(failure) {
-        val label = if (errno == null && codeLabel != "unknown") "$codeLabel, errno=unknown" else codeLabel
-        "$firstTime — $lastTime · ${category.level} · ${site.subsystem} / ${site.operation} / $label · " +
+        "$firstTime — $lastTime · ${category.level} · ${site.subsystem} / ${site.operation} / $journalCodeLabel · " +
             "${category.title} (${category.name}, ${category.disposition}) · Повторений $repeats · " +
             "${site.protocol}/${site.direction} · VPN ${vpnState.name} · Сеанс $sessionId"
     }

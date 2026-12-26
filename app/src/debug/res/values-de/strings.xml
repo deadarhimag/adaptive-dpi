@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transport_test_instruction">Das VPN wird getestet. Die Sitzungen starten automatisch. Wenn Android nach der VPN-Berechtigung fragt, tippen Sie auf „OK“.</string>
+</resources>

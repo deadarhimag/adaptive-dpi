@@ -113,6 +113,7 @@ fun ListRowItem(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     @DrawableRes icon: Int? = null,
+    leading: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,
 ) {
     val clickable = if (onClick != null) Modifier.clickable(role = Role.Button, onClick = onClick) else Modifier
@@ -128,7 +129,9 @@ fun ListRowItem(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(Spacing.lg),
         ) {
-            if (icon != null) {
+            if (leading != null) {
+                leading()
+            } else if (icon != null) {
                 Icon(
                     painter = painterResource(icon),
                     contentDescription = null,

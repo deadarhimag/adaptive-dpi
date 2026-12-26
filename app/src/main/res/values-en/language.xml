@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_language">Language</string>
+    <string name="language_system">Follow phone</string>
+    <string name="language_system_current">Follow phone · %1$s</string>
+</resources>

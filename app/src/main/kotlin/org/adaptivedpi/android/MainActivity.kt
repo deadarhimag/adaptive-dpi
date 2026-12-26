@@ -9,11 +9,11 @@ import android.os.Bundle
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
@@ -24,6 +24,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -45,6 +46,7 @@ import org.adaptivedpi.android.ui.ScrollableWindow
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnController
+import org.adaptivedpi.android.vpn.VpnNotificationLanguage
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.BuildIdentity
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
@@ -53,10 +55,11 @@ import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import org.adaptivedpi.android.vpn.diagnostics.combinedDiagnosticReport
+import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
 import java.io.File
 import java.util.UUID
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
     private val appearanceSettings get() = (application as AdaptiveDpiApplication).settings
     private val vpnAvailability = mutableStateOf(VpnAvailability.Unknown)
@@ -125,6 +128,8 @@ class MainActivity : ComponentActivity() {
 
         enableEdgeToEdge()
         setContent {
+            val locales = LocalConfiguration.current.locales
+            LaunchedEffect(locales) { VpnNotificationLanguage.update(locales) }
             val appearance by appearanceSettings.appearance.collectAsStateWithLifecycle()
             val mode = appearance.value.mode
             val useDarkTheme = mode.isDark(isSystemInDarkTheme())
@@ -529,7 +534,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun reportExportError(code: DiagnosticCode, error: Exception) {
-        Toast.makeText(this, code.description, Toast.LENGTH_LONG).show()
+        Toast.makeText(this, getString(code.descriptionRes), Toast.LENGTH_LONG).show()
         VpnDiagnostics.recordAsync(code, error)
     }
 

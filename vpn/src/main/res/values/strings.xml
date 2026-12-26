@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="vpn_service_name">adaptive-dpi-android</string>
+    <string name="vpn_service_name" translatable="false">adaptive-dpi-android</string>
     <string name="vpn_channel_name">Служба VPN</string>
     <string name="vpn_notification_title">Проверочный сеанс VPN</string>
     <string name="vpn_notification_message">Сетевой движок пока не подключён</string>

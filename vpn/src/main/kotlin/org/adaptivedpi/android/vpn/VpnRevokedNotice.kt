@@ -20,13 +20,14 @@ internal object VpnRevokedNotice {
 
     fun show(context: Context) {
         runCatching {
+            val localized = VpnNotificationLanguage.context(context)
             val manager = context.getSystemService(NotificationManager::class.java) ?: return
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                 context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
             ) return
             if (!manager.areNotificationsEnabled()) return
             manager.createNotificationChannel(
-                NotificationChannel(CHANNEL_ID, context.getString(R.string.vpn_revoked_channel), NotificationManager.IMPORTANCE_DEFAULT),
+                NotificationChannel(CHANNEL_ID, localized.getString(R.string.vpn_revoked_channel), NotificationManager.IMPORTANCE_DEFAULT),
             )
             val launch = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return
             val restart = PendingIntent.getActivity(
@@ -35,16 +36,16 @@ internal object VpnRevokedNotice {
                     .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
                 PendingIntent.FLAG_IMMUTABLE,
             )
-            val message = context.getString(R.string.vpn_revoked_message)
+            val message = localized.getString(R.string.vpn_revoked_message)
             manager.notify(
                 NOTIFICATION_ID,
                 Notification.Builder(context, CHANNEL_ID)
                     .setSmallIcon(R.drawable.ic_vpn_notification)
-                    .setContentTitle(context.getString(R.string.vpn_revoked_title))
+                    .setContentTitle(localized.getString(R.string.vpn_revoked_title))
                     .setContentText(message)
                     .setStyle(Notification.BigTextStyle().bigText(message))
                     .setContentIntent(restart)
-                    .addAction(Notification.Action.Builder(null, context.getString(R.string.vpn_revoked_restart), restart).build())
+                    .addAction(Notification.Action.Builder(null, localized.getString(R.string.vpn_revoked_restart), restart).build())
                     .setAutoCancel(true)
                     .setCategory(Notification.CATEGORY_STATUS)
                     .setVisibility(Notification.VISIBILITY_PRIVATE)
