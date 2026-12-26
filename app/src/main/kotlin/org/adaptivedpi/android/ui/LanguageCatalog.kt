@@ -21,7 +21,7 @@ private val languageFlags = mapOf(
     "es" to R.drawable.ic_language_flag_es,
     "de" to R.drawable.ic_language_flag_de,
 )
-internal const val FALLBACK_LANGUAGE = "ru"
+internal const val FALLBACK_LANGUAGE = "en"
 
 internal fun languageOptions(context: Context): List<LanguageOption> =
     context.resources.getXml(R.xml.app_locales).use { parser ->

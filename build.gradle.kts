@@ -15,9 +15,9 @@ plugins {
     alias(libs.plugins.kotlin.serialization) apply false
 }
 
-// Русский остаётся полным fallback в values. Явное values-ru нужно, чтобы
-// Android сопоставлял русский первым даже в предпочтениях вида ru, en.
-abstract class GenerateRussianResources : DefaultTask() {
+// Английский служит резервом в values. Явное values-en позволяет Android
+// выбрать английский перед другим поддерживаемым языком в списке предпочтений.
+abstract class GenerateEnglishResources : DefaultTask() {
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val sourceDirectories: ListProperty<Directory>
@@ -49,18 +49,18 @@ abstract class GenerateRussianResources : DefaultTask() {
             }
         }
         for (entry in translated.values) resources.appendChild(document.importNode(entry, true))
-        val output = destination.file("values-ru/generated_strings.xml").get().asFile
+        val output = destination.file("values-en/generated_strings.xml").get().asFile
         output.parentFile.mkdirs()
         TransformerFactory.newInstance().newTransformer().transform(DOMSource(document), StreamResult(output))
     }
 }
 
-fun Project.russianResources(variantName: String, buildType: String?) =
-    tasks.register<GenerateRussianResources>("generate${variantName.replaceFirstChar { it.uppercaseChar() }}RussianResources") {
+fun Project.englishResources(variantName: String, buildType: String?) =
+    tasks.register<GenerateEnglishResources>("generate${variantName.replaceFirstChar { it.uppercaseChar() }}EnglishResources") {
         sourceDirectories.set(
             listOfNotNull("main", buildType).distinct().map { layout.projectDirectory.dir("src/$it/res/values") },
         )
-        destination.set(layout.buildDirectory.dir("generated/russianResources/$variantName"))
+        destination.set(layout.buildDirectory.dir("generated/englishResources/$variantName"))
     }
 
 project(":app") {
@@ -68,8 +68,8 @@ project(":app") {
         extensions.configure<ApplicationAndroidComponentsExtension> {
             onVariants { variant ->
                 variant.sources.res?.addGeneratedSourceDirectory(
-                    russianResources(variant.name, variant.buildType),
-                    GenerateRussianResources::destination,
+                    englishResources(variant.name, variant.buildType),
+                    GenerateEnglishResources::destination,
                 )
             }
         }
@@ -81,8 +81,8 @@ project(":vpn") {
         extensions.configure<LibraryAndroidComponentsExtension> {
             onVariants { variant ->
                 variant.sources.res?.addGeneratedSourceDirectory(
-                    russianResources(variant.name, variant.buildType),
-                    GenerateRussianResources::destination,
+                    englishResources(variant.name, variant.buildType),
+                    GenerateEnglishResources::destination,
                 )
             }
         }
