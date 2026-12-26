@@ -10,6 +10,9 @@ internal class DnsProbe(
     val responseWindowMillis: LongRange,
 )
 
+/** Доверенное свидетельство об обмене, обозначенном [probe]. */
+internal data class DnsResolverWitness(val probe: DnsProbe, val resolverId: String)
+
 internal sealed interface DnsAnswer {
     sealed interface Content : DnsAnswer
 
@@ -28,13 +31,13 @@ internal sealed interface DnsAnswer {
 /**
  * Только полный корректный ответ на запрос этой пробы. При тайм-ауте, усечении или потере
  * корреляции ответ не передаётся. При SERVFAIL доказуемое содержание отсутствует.
- * ID резолвера заполняется после аутентификации именно этого обмена. Адрес, DNS-флаги
+ * Свидетельство создаётся после аутентификации обмена. Адрес, DNS-флаги
  * и ошибка проверки сертификата такого подтверждения не дают.
  */
 internal data class DnsProbeReply(
     val probe: DnsProbe,
     val receivedAtMillis: Long,
-    val authenticatedResolverId: String? = null,
+    val resolverWitness: DnsResolverWitness? = null,
     val answer: DnsAnswer? = null,
 )
 
@@ -98,7 +101,10 @@ internal fun assessDnsCrossCheck(
     }
 
     val expectedId = probe.expectedResolverId
-    val actualId = reply.authenticatedResolverId?.takeUnless(String::isBlank)
+    val actualId = reply.resolverWitness
+        ?.takeIf { it.probe === probe }
+        ?.resolverId
+        ?.takeUnless(String::isBlank)
     val resolver = when {
         actualId == null -> DnsResolverIdentity.InsufficientEvidence
         expectedId.isNullOrBlank() -> DnsResolverIdentity.AuthenticatedWithoutExpectation(actualId)
