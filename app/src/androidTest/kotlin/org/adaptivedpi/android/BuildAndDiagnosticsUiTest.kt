@@ -5,6 +5,7 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.setContent
+import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -42,6 +43,7 @@ import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.core.os.LocaleListCompat
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import java.util.UUID
@@ -66,6 +68,7 @@ import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
 import org.adaptivedpi.android.vpn.diagnostics.VpnSnapshot
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -773,58 +776,154 @@ class BuildAndDiagnosticsUiTest {
         }
     }
 
-    @Composable
-    private fun SettingsTestContent(
-        request: UUID?,
-        onRequestHandled: () -> Unit,
-        events: List<DiagnosticEvent> = emptyList(),
-        onAcknowledge: (UUID) -> Unit = {},
-        onNotificationSettings: () -> Unit = {},
-        activityDialogOpen: Boolean = false,
-        journal: VpnEventHistoryState = VpnEventHistoryState(),
-        buildReport: () -> String = { error("Экспорт в этом сценарии не открывается") },
-        buildTransportReport: (suspend () -> List<String>?)? = null,
-        onSaveTransportReport: (List<String>) -> Boolean = { error("Нет команды сохранения журнала") },
-        onShareTransportReport: (List<String>) -> Boolean = { error("Нет команды передачи журнала") },
-    ) {
-        val journalReady = buildTransportReport != null
-        val emptyJournal = remember(journalReady) { VpnJournalFixture.emptyTransportJournal(journalReady) }
-        AdaptiveDpiTheme(ThemeMode.System) {
-            AdaptiveDpiApp(
-                vpnState = VpnState.Idle,
-                resourcesBlocked = false,
-                cleanupDelay = null,
-                vpnAvailability = VpnAvailability.NoVisibleVpn,
-                themeMode = ThemeMode.System,
-                diagnosticEvents = events,
-                diagnosticRequest = request,
-                onDiagnosticRequestHandled = onRequestHandled,
-                onDiagnosticAcknowledge = onAcknowledge,
-                onSaveDiagnostic = { _, _ -> error("Нет команды сохранения") },
-                onShareDiagnostic = { _, _ -> error("Нет команды передачи") },
-                vpnEventHistory = journal,
-                clearingLogs = false,
-                onClearLogs = {},
-                onClearVpnEventHistory = {},
-                onBuildCombinedReport = buildReport,
-                onSaveCombinedReport = {},
-                onShareCombinedReport = {},
-                onStartVpn = { error("Запуск VPN в этом сценарии не предусмотрен") },
-                onStartTransport = { error("Запуск транспорта в этом сценарии не предусмотрен") },
-                onStartApplicationTransport = { error("Запуск транспорта в этом сценарии не предусмотрен") },
-                transport = null,
-                transportJournal = emptyJournal,
-                onBuildTransportJournal = buildTransportReport ?: { error("Экспорт транспорта в этом сценарии не открывается") },
-                onSaveTransportJournal = onSaveTransportReport,
-                onShareTransportJournal = onShareTransportReport,
-                onStopVpn = {},
-                onVpnSettings = {},
-                onThemeChange = {},
-                onNotificationSettings = onNotificationSettings,
-                activityDialogOpen = activityDialogOpen,
-            )
+    private fun string(id: Int): String = compose.activity.getString(id)
+}
+
+class TransportExportLocaleInstrumentedTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun changingLocaleRequiresFreshTransportPreviewBeforeShare() {
+        val originalLocales = compose.runOnIdle { AppCompatDelegate.getApplicationLocales() }
+        val reviewed = listOf("Синтетический снимок A ✓\r\n", "Код: VpnInterrupted\n")
+        val updated = listOf("Синтетический снимок B\n")
+        var current = reviewed
+        val shared = mutableListOf<List<String>>()
+        fun selectLocales(locales: LocaleListCompat) {
+            compose.activityRule.scenario.onActivity {
+                AppCompatDelegate.setApplicationLocales(locales)
+            }
+            compose.waitForIdle()
+        }
+        fun openFixture() {
+            val activity = compose.activity
+            compose.runOnUiThread {
+                activity.setContent {
+                    SettingsTestContent(
+                        request = null,
+                        onRequestHandled = {},
+                        buildTransportReport = { current },
+                        onShareTransportReport = {
+                            shared += it
+                            true
+                        },
+                    )
+                }
+            }
+            compose.onNode(hasText(string(R.string.diagnostics)) and hasClickAction()).performClick()
+        }
+        val inDialog = hasAnyAncestor(isDialog())
+        val firstPreview = inDialog and hasText("Синтетический снимок A ✓", substring = true)
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val unexpectedOutputs = ConcurrentLinkedQueue<Intent>()
+        val outputMonitor = object : Instrumentation.ActivityMonitor() {
+            override fun onStartActivity(intent: Intent): Instrumentation.ActivityResult? {
+                if (intent.action != Intent.ACTION_CREATE_DOCUMENT && intent.action != Intent.ACTION_CHOOSER) return null
+                unexpectedOutputs.add(Intent(intent))
+                return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
+            }
+        }
+        instrumentation.addMonitor(outputMonitor)
+        try {
+            selectLocales(LocaleListCompat.forLanguageTags("en"))
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.activity.resources.configuration.locales[0].language == "en"
+            }
+            val before = compose.activity
+            val shareInEnglish = string(R.string.diagnostic_share)
+            openFixture()
+            compose.onNode(hasText(string(R.string.transport_export)) and hasClickAction())
+                .performScrollTo().performClick()
+            compose.onNode(firstPreview).assertExists()
+            compose.onNode(inDialog and hasText(shareInEnglish)).assertExists()
+            compose.runOnIdle { current = updated }
+
+            selectLocales(LocaleListCompat.forLanguageTags("de"))
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.activity !== before && compose.activity.resources.configuration.locales[0].language == "de"
+            }
+            val shareInGerman = string(R.string.diagnostic_share)
+            assertTrue(shareInEnglish != shareInGerman)
+            compose.onNode(firstPreview).assertDoesNotExist()
+            compose.onNode(inDialog and hasText(shareInGerman)).assertDoesNotExist()
+            compose.runOnIdle { assertTrue(shared.isEmpty()) }
+            assertTrue("Смена языка не должна запускать экспорт", unexpectedOutputs.isEmpty())
+
+            openFixture()
+            compose.onNode(hasText(string(R.string.transport_export)) and hasClickAction())
+                .performScrollTo().performClick()
+            compose.onNode(inDialog and hasText("Синтетический снимок B", substring = true)).assertExists()
+            compose.onNode(inDialog and hasText(shareInGerman)).performScrollTo().performClick()
+            compose.runOnIdle {
+                assertEquals(1, shared.size)
+                assertArrayEquals(
+                    updated.joinToString("").toByteArray(Charsets.UTF_8),
+                    shared.single().joinToString("").toByteArray(Charsets.UTF_8),
+                )
+            }
+            assertTrue("Тест должен использовать только синтетический Share", unexpectedOutputs.isEmpty())
+        } finally {
+            try {
+                selectLocales(originalLocales)
+                assertEquals(originalLocales, compose.runOnIdle { AppCompatDelegate.getApplicationLocales() })
+            } finally {
+                instrumentation.removeMonitor(outputMonitor)
+            }
         }
     }
 
     private fun string(id: Int): String = compose.activity.getString(id)
+}
+
+@Composable
+private fun SettingsTestContent(
+    request: UUID?,
+    onRequestHandled: () -> Unit,
+    events: List<DiagnosticEvent> = emptyList(),
+    onAcknowledge: (UUID) -> Unit = {},
+    onNotificationSettings: () -> Unit = {},
+    activityDialogOpen: Boolean = false,
+    journal: VpnEventHistoryState = VpnEventHistoryState(),
+    buildReport: () -> String = { error("Экспорт в этом сценарии не открывается") },
+    buildTransportReport: (suspend () -> List<String>?)? = null,
+    onSaveTransportReport: (List<String>) -> Boolean = { error("Нет команды сохранения журнала") },
+    onShareTransportReport: (List<String>) -> Boolean = { error("Нет команды передачи журнала") },
+) {
+    val journalReady = buildTransportReport != null
+    val emptyJournal = remember(journalReady) { VpnJournalFixture.emptyTransportJournal(journalReady) }
+    AdaptiveDpiTheme(ThemeMode.System) {
+        AdaptiveDpiApp(
+            vpnState = VpnState.Idle,
+            resourcesBlocked = false,
+            cleanupDelay = null,
+            vpnAvailability = VpnAvailability.NoVisibleVpn,
+            themeMode = ThemeMode.System,
+            diagnosticEvents = events,
+            diagnosticRequest = request,
+            onDiagnosticRequestHandled = onRequestHandled,
+            onDiagnosticAcknowledge = onAcknowledge,
+            onSaveDiagnostic = { _, _ -> error("Нет команды сохранения") },
+            onShareDiagnostic = { _, _ -> error("Нет команды передачи") },
+            vpnEventHistory = journal,
+            clearingLogs = false,
+            onClearLogs = {},
+            onClearVpnEventHistory = {},
+            onBuildCombinedReport = buildReport,
+            onSaveCombinedReport = {},
+            onShareCombinedReport = {},
+            onStartVpn = { error("Запуск VPN в этом сценарии не предусмотрен") },
+            onStartTransport = { error("Запуск транспорта в этом сценарии не предусмотрен") },
+            onStartApplicationTransport = { error("Запуск транспорта в этом сценарии не предусмотрен") },
+            transport = null,
+            transportJournal = emptyJournal,
+            onBuildTransportJournal = buildTransportReport ?: { error("Экспорт транспорта в этом сценарии не открывается") },
+            onSaveTransportJournal = onSaveTransportReport,
+            onShareTransportJournal = onShareTransportReport,
+            onStopVpn = {},
+            onVpnSettings = {},
+            onThemeChange = {},
+            onNotificationSettings = onNotificationSettings,
+            activityDialogOpen = activityDialogOpen,
+        )
+    }
 }

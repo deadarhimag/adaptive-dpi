@@ -42,7 +42,6 @@ import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnState
-import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
@@ -115,17 +114,22 @@ internal fun AdaptiveDpiApp(
             onDiagnosticRequestHandled()
         }
     }
+    val navigate: (Screen) -> Unit = { destination ->
+        if (screen == Screen.Diagnostics && destination != Screen.Diagnostics && selectedEventId != null &&
+            diagnosticDialogEvent(diagnosticEvents, selectedEventId) == null
+        ) selectedEventId = null
+        screen = destination
+    }
     val goBack: () -> Unit = {
-        screen = if (screen != Screen.Settings && screen.tab() == Screen.Settings) Screen.Settings else Screen.Home
+        navigate(if (screen != Screen.Settings && screen.tab() == Screen.Settings) Screen.Settings else Screen.Home)
     }
     BackHandler(enabled = screen != Screen.Home, onBack = goBack)
 
-    val event = (diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
-        ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
-        ).takeUnless { clearingLogs }
+    val event = diagnosticDialogEvent(diagnosticEvents, diagnosticRequest?.toString() ?: selectedEventId)
+        .takeUnless { clearingLogs }
     val blocked = event != null || activityDialogOpen
     CompositionLocalProvider(LocalDialogBlocked provides blocked) {
-        WindowFrame(screen, navigate = { screen = it }) { pair ->
+        WindowFrame(screen, navigate = navigate) { pair ->
             val links: @Composable () -> Unit = {
                 SettingsScreen(
                     themeMode = themeMode,
@@ -137,11 +141,12 @@ internal fun AdaptiveDpiApp(
             }
             when (screen) {
                 Screen.Home -> {
-                    val notice = if (clearingLogs) null else crashBannerEvent(diagnosticEvents)
+                    val notice = if (clearingLogs) null else
+                        crashBannerNotice(diagnosticEvents, vpnEventHistory, vpnState.canStart)
                     HomePanes(pair, notice != null, stringResource(R.string.app_name), notice = {
                         if (notice != null) {
                             CrashBanner(
-                                event = notice,
+                                notice = notice,
                                 canStartVpn = vpnState.canStart && !resourcesBlocked,
                                 onStartVpn = onStartVpn,
                                 onSave = onSaveDiagnostic,

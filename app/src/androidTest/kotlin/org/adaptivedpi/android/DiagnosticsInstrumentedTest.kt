@@ -13,6 +13,7 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.provider.OpenableColumns
@@ -43,6 +44,7 @@ import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -164,6 +166,71 @@ class DiagnosticsInstrumentedTest {
                     fixture.healthyState().getString("digest") ==
                         digest(second.toByteArray()) && (pending.list().orEmpty().toSet() - previous).isEmpty()
                 }
+            }
+        } finally {
+            fixture.release()
+            instrumentation.removeMonitor(monitor)
+        }
+    }
+
+    @Test
+    fun firstTransportSafResultAfterRecreateWritesTheReviewedSnapshotOnce() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val fixture = SafFixture(context)
+        val report = listOf("Синтетический снимок транспорта ✓\r\n", "Код: VpnInterrupted\n")
+        val bytes = report.joinToString("").toByteArray(Charsets.UTF_8)
+        val monitor = instrumentation.addMonitor(
+            IntentFilter(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addDataType("text/plain")
+                addCategory(Intent.CATEGORY_OPENABLE)
+            },
+            null,
+            true,
+        )
+        try {
+            SafFixture.assertHealthy(checkNotNull(fixture.reset("success", bytes.size).getBundle("previous")))
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                lateinit var before: MainActivity
+                lateinit var owner: DiagnosticSnapshotPreparation
+                lateinit var picker: DiagnosticSnapshotPreparation.Picker
+                var requestCode = -1
+                scenario.onActivity { activity ->
+                    before = activity
+                    owner = ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java]
+                    val accepted = MainActivity::class.java
+                        .getDeclaredMethod("requestSaveTransportJournal", List::class.java)
+                        .apply { isAccessible = true }
+                        .invoke(activity, report)
+                    assertEquals(true, accepted)
+                    picker = checkNotNull(owner.picker)
+                    // AndroidX 1.10.1 сохраняет ключи и коды запусков в параллельных списках.
+                    val state = Bundle().also(activity.activityResultRegistry::onSaveInstanceState)
+                    val key = checkNotNull(picker.key)
+                    val launched = checkNotNull(state.getStringArrayList("KEY_COMPONENT_ACTIVITY_LAUNCHED_KEYS"))
+                    val keys = checkNotNull(state.getStringArrayList("KEY_COMPONENT_ACTIVITY_REGISTERED_KEYS"))
+                    val codes = checkNotNull(state.getIntegerArrayList("KEY_COMPONENT_ACTIVITY_REGISTERED_RCS"))
+                    assertTrue(key in launched)
+                    requestCode = keys.zip(codes).single { it.first == key }.second
+                }
+                assertEquals(1, monitor.hits)
+                assertEquals(0, fixture.healthyState().getInt("opened"))
+                scenario.recreate()
+                fixture.release()
+                scenario.onActivity { recreated ->
+                    assertTrue(recreated !== before)
+                    assertSame(owner, ViewModelProvider(recreated)[DiagnosticSnapshotPreparation::class.java])
+                    assertSame(picker, owner.picker)
+                    assertTrue(recreated.activityResultRegistry.dispatchResult(
+                        requestCode, Activity.RESULT_OK, Intent().setData(fixture.uri),
+                    ))
+                }
+                await {
+                    val result = fixture.healthyState()
+                    result.getBoolean("finished") && result.getInt("bytes") == bytes.size &&
+                        result.getString("digest") == digest(bytes)
+                }
+                assertEquals(1, fixture.healthyState().getInt("opened"))
+                assertEquals(1, monitor.hits)
             }
         } finally {
             fixture.release()

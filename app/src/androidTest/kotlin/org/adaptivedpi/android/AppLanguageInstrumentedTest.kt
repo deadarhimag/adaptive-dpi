@@ -18,11 +18,15 @@ import androidx.core.os.LocaleListCompat
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import org.adaptivedpi.android.designsystem.Appearance
+import org.adaptivedpi.android.designsystem.Palette
 import org.adaptivedpi.android.designsystem.ThemeMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.UUID
 
 class AppLanguageInstrumentedTest {
     @get:Rule val compose = createAndroidComposeRule<MainActivity>()
@@ -118,6 +122,50 @@ class AppLanguageInstrumentedTest {
                 }
                 assertEquals(originalAppearance, app.settings.appearance.value.value)
                 assertEquals(originalKeys, stored.all.filterKeys { it in expectedKeys })
+            }
+        }
+    }
+
+    @Test
+    fun localeRecreationAndDarkThemePreserveUnknownPaletteInIsolatedSettings() {
+        val app = compose.activity.application
+        val name = "appearance-language-test-${UUID.randomUUID()}"
+        val stored = app.getSharedPreferences(name, Context.MODE_PRIVATE)
+        val paletteKey = "appearance_palette"
+        val originalLocales = compose.runOnIdle { AppCompatDelegate.getApplicationLocales() }
+        try {
+            assertTrue(stored.edit().putString(THEME_KEY, "Light").putString(paletteKey, "future").commit())
+            // Отдельный владелец оформления, который переживает пересоздание Activity в том же процессе.
+            val owner = compose.runOnIdle { AppSettings(stored) {} }
+            assertEquals(Appearance(ThemeMode.Light, Palette.Classic), owner.appearance.value.value)
+
+            setAppLocales(LocaleListCompat.forLanguageTags("en"))
+            awaitStoredAppLocales(app, "en")
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.activity.resources.configuration.locales[0].language == "en"
+            }
+            val before = compose.activity
+            setAppLocales(LocaleListCompat.forLanguageTags("de"))
+            awaitStoredAppLocales(app, "de")
+            compose.waitUntil(timeoutMillis = 10_000) {
+                compose.activity !== before && compose.activity.resources.configuration.locales[0].language == "de"
+            }
+            assertEquals("Light", stored.getString(THEME_KEY, null))
+            assertEquals("future", stored.getString(paletteKey, null))
+
+            awaitAppearanceWrite { owner.saveTheme(ThemeMode.Dark) }
+            assertFalse(owner.appearance.value.writeFailed)
+            assertEquals("Dark", stored.getString(THEME_KEY, null))
+            assertEquals("future", stored.getString(paletteKey, null))
+            assertAppLocales("de")
+            val reopened = compose.runOnIdle { AppSettings(stored) {} }
+            assertEquals(Appearance(ThemeMode.Dark, Palette.Classic), reopened.appearance.value.value)
+        } finally {
+            try {
+                setAppLocales(originalLocales)
+                awaitStoredAppLocales(app, originalLocales.toLanguageTags())
+            } finally {
+                app.deleteSharedPreferences(name)
             }
         }
     }

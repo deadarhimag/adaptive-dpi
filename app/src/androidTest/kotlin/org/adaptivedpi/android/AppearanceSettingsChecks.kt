@@ -38,6 +38,7 @@ private class AppearanceSettingsCases(private val stored: SharedPreferences) {
     fun verify() {
         val cases = listOf(
             ::oldThemeAndMalformedAppearanceFieldsAreReadIndependently,
+            ::themeChangePreservesUnknownPaletteUntilExplicitChoice,
             ::rapidChoicesPreviewImmediatelyAndRestoreTogether,
             ::newestFailureRestoresAllThemeFieldsAndPreservesUnrelatedSettings,
             ::intermediateFailureKeepsNewestPreviewAndConfirmation,
@@ -63,6 +64,24 @@ private class AppearanceSettingsCases(private val stored: SharedPreferences) {
         assertTrue(stored.edit().putString("theme", "Dark").putString(PALETTE, "future").putBoolean(BLACK, true).commit())
         assertEquals(Appearance(ThemeMode.Dark, Palette.Classic, true), open().appearance.value.value)
         assertEquals("future", stored.all[PALETTE])
+    }
+
+    private fun themeChangePreservesUnknownPaletteUntilExplicitChoice() {
+        assertTrue(stored.edit().putString("theme", "Light").putString(PALETTE, "future").commit())
+        val owner = open()
+        assertEquals(Appearance(ThemeMode.Light, Palette.Classic), owner.appearance.value.value)
+
+        complete { owner.saveTheme(ThemeMode.Dark) }
+        assertFalse(owner.appearance.value.writeFailed)
+        assertEquals("Dark", stored.all["theme"])
+        assertEquals("future", stored.all[PALETTE])
+
+        val reopened = open()
+        assertEquals(Appearance(ThemeMode.Dark, Palette.Classic), reopened.appearance.value.value)
+        complete { reopened.savePalette(Palette.Classic) }
+        assertFalse(reopened.appearance.value.writeFailed)
+        assertEquals("classic", stored.all[PALETTE])
+        assertEquals(Appearance(ThemeMode.Dark, Palette.Classic), open().appearance.value.value)
     }
 
     private fun rapidChoicesPreviewImmediatelyAndRestoreTogether() {
