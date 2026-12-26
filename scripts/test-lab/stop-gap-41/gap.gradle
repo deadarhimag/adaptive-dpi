@@ -1,4 +1,7 @@
 // Только для изолированной пары APK. Штатные исходники и release не инструментируются.
+// GAP41-R02. Ветка Git и каталоги сборки не изолируют установку Android.
+// applicationId остаётся org.adaptivedpi.android. Установка и запуск требуют отдельного
+// допуска на выделенный одноразовый стенд с проверкой SHA, пары APK и целевых пакетов.
 // gradlew --offline -I scripts/test-lab/stop-gap-41/gap.gradle :app:assembleDebug :app:assembleDebugAndroidTest
 gradle.beforeProject { p ->
     if (!(p.path in [':vpn', ':app'])) return
@@ -6,7 +9,9 @@ gradle.beforeProject { p ->
     p.layout.buildDirectory.set(p.file('build/stop-gap-41'))
     if (p.path == ':app') {
         p.tasks.configureEach { t ->
-            if (t.name == 'compileDebugAndroidTestKotlin') t.source(new File(lab, 'StopGapTest.kt'))
+            if (t.name == 'compileDebugAndroidTestKotlin') {
+                t.source(new File(lab, 'StopGapTest.kt'), new File(lab, 'StopGapCleanup.kt'))
+            }
         }
         return
     }
@@ -46,6 +51,9 @@ gradle.beforeProject { p ->
         }
     }
     p.tasks.configureEach { t ->
+        if (t.name == 'compileDebugUnitTestKotlin') {
+            t.source(new File(lab, 'StopGapCleanup.kt'), new File(lab, 'StopGapCleanupTest.kt'))
+        }
         if (t.name == 'compileDebugKotlin') {
             t.dependsOn(instrument)
             t.exclude { item -> item.file == original }

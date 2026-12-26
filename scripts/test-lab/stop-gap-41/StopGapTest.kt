@@ -38,7 +38,26 @@ class StopGapTest {
                 assertNull(VpnController.currentSessionId)
                 assertNull(StopGapProbe.active)
             }
-            try {
+            withStopGapCleanup(
+                stopAndWait = {
+                    StopGapProbe.active?.apply {
+                        allowSecond.countDown()
+                        allowCleanup.countDown()
+                    }
+                    StopGapProbe.active = null
+                    onMain { if (VpnController.state.value.canStop) VpnController.stop() }
+                    runBlocking {
+                        withTimeout(20_000) { VpnController.state.first { !it.canStop } }
+                    }
+                },
+                snapshot = {
+                    onMain {
+                        StopGapResources(VpnController.state.value, VpnController.currentSessionId,
+                            VpnController.resourcesBlocked.value)
+                    }
+                },
+                report = { Log.i("StopGap41", it) },
+            ) {
                 activity.onActivity {
                     start(it, target)
                     a = checkNotNull(VpnController.currentSessionId)
@@ -108,16 +127,15 @@ class StopGapTest {
                 assertTrue(events.none { it in setOf(VpnEventType.TransportNetworkLost,
                     VpnEventType.TransportNetworkChanged, VpnEventType.StopFromNotification,
                     VpnEventType.StopError, VpnEventType.UnexpectedStop, VpnEventType.SystemRevoked) })
-            } finally {
-                StopGapProbe.active?.apply {
-                    allowSecond.countDown()
-                    allowCleanup.countDown()
-                }
-                StopGapProbe.active = null
-                activity.onActivity { if (VpnController.state.value.canStop) VpnController.stop() }
-                if (VpnController.state.value.canStop) awaitState(VpnState.Idle)
             }
         }
+    }
+
+    // При аварии Activity может быть уже закрыта. Исключения возвращаем в поток теста.
+    private fun <T> onMain(action: () -> T): T {
+        var result: Result<T>? = null
+        InstrumentationRegistry.getInstrumentation().runOnMainSync { result = runCatching(action) }
+        return checkNotNull(result).getOrThrow()
     }
 
     private fun start(activity: TransportTestActivity, target: String?) {
