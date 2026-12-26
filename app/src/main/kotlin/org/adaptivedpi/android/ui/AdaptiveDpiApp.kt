@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import java.util.Locale
 import java.util.UUID
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptiveIcons
@@ -101,6 +102,8 @@ internal fun AdaptiveDpiApp(
     onVpnSettings: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onNotificationSettings: () -> Unit,
+    onFollowPhoneLanguage: (() -> Unit)? = null,
+    phoneLocale: Locale? = null,
     activityDialogOpen: Boolean = false,
     logsEpoch: Long = 0,
 ) {
@@ -139,6 +142,8 @@ internal fun AdaptiveDpiApp(
                     onNotifications = { screen = Screen.Notifications },
                     onDeveloper = { screen = Screen.Developer },
                     onAbout = { screen = Screen.About },
+                    onFollowPhoneLanguage = onFollowPhoneLanguage,
+                    phoneLocale = phoneLocale,
                 )
             }
             when (screen) {
@@ -470,6 +475,8 @@ private fun SettingsScreen(
     onNotifications: () -> Unit,
     onDeveloper: () -> Unit,
     onAbout: () -> Unit,
+    onFollowPhoneLanguage: (() -> Unit)?,
+    phoneLocale: Locale?,
 ) {
     AdaptivePanel {
         ListRowItem(
@@ -477,7 +484,11 @@ private fun SettingsScreen(
             subtitle = stringResource(R.string.settings_current_theme, appearanceSummary(themeMode)),
             onClick = onAppearance,
         )
-        LanguageSetting(blocked = LocalDialogBlocked.current)
+        LanguageSetting(
+            blocked = LocalDialogBlocked.current,
+            onFollowPhoneLanguage = onFollowPhoneLanguage,
+            phoneLocale = phoneLocale,
+        )
         ListRowItem(
             title = stringResource(R.string.settings_notifications),
             subtitle = stringResource(R.string.settings_notifications_summary),

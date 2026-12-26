@@ -36,17 +36,23 @@ import java.util.Locale
 private fun LocaleListCompat.languages(): List<Locale> = List(size()) { checkNotNull(get(it)) }
 
 @Composable
-internal fun LanguageSetting(blocked: Boolean) {
+internal fun LanguageSetting(
+    blocked: Boolean,
+    onFollowPhoneLanguage: (() -> Unit)?,
+    phoneLocale: Locale?,
+) {
     val context = LocalContext.current
     val configuration = LocalConfiguration.current
     val options = remember(context) { languageOptions(context) }
-    val system = remember(context, configuration) { LocaleManagerCompat.getSystemLocales(context).languages() }
+    val system = phoneLocale ?: remember(context, configuration, options) {
+        primaryPhoneLocale(LocaleManagerCompat.getSystemLocales(context).get(0), options.map { it.locale.language }.toSet())
+    }
     var requested by remember(configuration) { mutableStateOf(AppCompatDelegate.getApplicationLocales().languages()) }
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         requested = AppCompatDelegate.getApplicationLocales().languages()
     }
     val selected = matchLanguage(options, requested)
-    val effectiveSystem = matchLanguage(options, system) ?: options.first { it.locale.language == FALLBACK_LANGUAGE }
+    val effectiveSystem = options.first { it.locale.language == system.language }
     val systemLabel = stringResource(R.string.language_system_current, effectiveSystem.label)
     var open by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(blocked) { if (blocked) open = false }
@@ -69,7 +75,8 @@ internal fun LanguageSetting(blocked: Boolean) {
                     LanguageChoice(stringResource(R.string.language_system), null, selected == null, effectiveSystem.label) {
                         open = false
                         if (requested.isNotEmpty()) {
-                            AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+                            if (onFollowPhoneLanguage != null) onFollowPhoneLanguage()
+                            else AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
                             requested = AppCompatDelegate.getApplicationLocales().languages()
                         }
                     }

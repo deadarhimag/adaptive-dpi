@@ -6,18 +6,28 @@ import android.os.LocaleList
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import java.util.Locale
 
-/** Эффективные ресурсы Activity для уведомлений, пока приложение работает в том же процессе. */
+/** Локаль уведомлений от приложения, включая запуск службы до первой Activity. */
 object VpnNotificationLanguage {
     private val current = MutableStateFlow<LocaleList?>(null)
     internal val changes = current.asStateFlow()
 
-    fun update(locales: LocaleList) {
-        current.value = locales
+    @Volatile
+    private var localeProvider: (() -> Locale)? = null
+
+    fun install(provider: () -> Locale) {
+        localeProvider = provider
     }
 
-    internal fun context(context: Context): Context {
-        val locales = current.value ?: return ContextCompat.getContextForLanguage(context)
-        return context.createConfigurationContext(Configuration().apply { setLocales(locales) })
+    fun refresh(context: Context) {
+        current.value = locales(context)
     }
+
+    private fun locales(context: Context): LocaleList =
+        localeProvider?.invoke()?.let { LocaleList(it) }
+            ?: ContextCompat.getContextForLanguage(context).resources.configuration.locales
+
+    internal fun context(context: Context): Context =
+        context.createConfigurationContext(Configuration().apply { setLocales(locales(context)) })
 }

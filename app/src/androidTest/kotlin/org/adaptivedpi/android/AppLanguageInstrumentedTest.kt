@@ -2,6 +2,7 @@ package org.adaptivedpi.android
 
 import android.content.Context
 import android.content.res.Configuration
+import android.os.Build
 import android.os.LocaleList
 import androidx.appcompat.app.AppCompatDelegate
 import androidx.compose.ui.test.assertIsDisplayed
@@ -21,9 +22,12 @@ import kotlinx.coroutines.withTimeout
 import org.adaptivedpi.android.designsystem.Appearance
 import org.adaptivedpi.android.designsystem.Palette
 import org.adaptivedpi.android.designsystem.ThemeMode
+import org.adaptivedpi.android.ui.languageOptions
+import org.adaptivedpi.android.ui.primaryPhoneLocale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
@@ -48,7 +52,9 @@ class AppLanguageInstrumentedTest {
         check(originalKeys.all { (key, value) -> expectedKeys[key] == value })
         val originalLocales = compose.runOnIdle { AppCompatDelegate.getApplicationLocales() }
         awaitStoredAppLocales(app, originalLocales.toLanguageTags())
-        val phoneLocales = LocaleManagerCompat.getSystemLocales(app).toLanguageTags()
+        val systemLocales = LocaleManagerCompat.getSystemLocales(app)
+        val phoneLocales = systemLocales.toLanguageTags()
+        val phoneLocale = primaryPhoneLocale(systemLocales.get(0), languageOptions(app).map { it.locale.language }.toSet())
         val chosenTheme = if (originalAppearance.mode == ThemeMode.Dark) ThemeMode.Light else ThemeMode.Dark
 
         try {
@@ -60,8 +66,9 @@ class AppLanguageInstrumentedTest {
             setAppLocales(LocaleListCompat.getEmptyLocaleList())
             awaitStoredAppLocales(app, "")
             compose.onNode(hasText(string(R.string.settings)) and hasClickAction()).performClick()
-            val phoneLanguageLabel = localizedLabel(app, phoneLocales)
+            val phoneLanguageLabel = localizedLabel(app, phoneLocale.toLanguageTag())
             waitForSettingsLanguage(phoneLanguageLabel)
+            assertEquals(phoneLocale, compose.activity.resources.configuration.locales[0])
             val phoneLanguage = string(R.string.language_system)
             val option = if (phoneLanguageLabel == localizedLabel(app, "de")) {
                 "es" to "Español"
@@ -91,6 +98,7 @@ class AppLanguageInstrumentedTest {
             compose.onNode(languageOption(option.second) and isSelected()).performScrollTo().assertIsDisplayed()
             compose.onNode(languageOption(string(R.string.language_system))).performScrollTo().performClick()
             waitForSettingsLanguage(phoneLanguageLabel)
+            assertEquals(phoneLocale, compose.activity.resources.configuration.locales[0])
             assertAppLocales("")
             awaitStoredAppLocales(app, "")
             assertEquals(phoneLocales, LocaleManagerCompat.getSystemLocales(app).toLanguageTags())
@@ -167,6 +175,37 @@ class AppLanguageInstrumentedTest {
             } finally {
                 app.deleteSharedPreferences(name)
             }
+        }
+    }
+
+    @Test
+    fun clearingOverrideEqualToPhonePrimaryUsesSingleLocale() {
+        assumeTrue(Build.VERSION.SDK_INT >= 33)
+        val app = compose.activity.application
+        val system = LocaleManagerCompat.getSystemLocales(app)
+        assumeTrue(system.size() > 1)
+        val primary = checkNotNull(system.get(0))
+        val supported = languageOptions(app).any { it.locale.language == primary.language }
+        assumeTrue(supported)
+        val original = compose.runOnIdle { AppCompatDelegate.getApplicationLocales() }
+        try {
+            setAppLocales(LocaleListCompat.create(primary))
+            awaitStoredAppLocales(app, primary.toLanguageTag())
+            // Делаем явный старт в ручном режиме даже если ОС не меняла native union.
+            compose.activityRule.scenario.recreate()
+            val manual = compose.activity
+            assertTrue(manual.resources.configuration.locales.size() > 1)
+            compose.activityRule.scenario.onActivity { it.followPhoneLanguage() }
+            awaitStoredAppLocales(app, "")
+            compose.waitUntil(timeoutMillis = 10_000) {
+                val activity = compose.activity
+                activity !== manual && activity.resources.configuration.locales.size() == 1
+            }
+            assertEquals(primary, compose.activity.resources.configuration.locales[0])
+            assertEquals(system, LocaleManagerCompat.getSystemLocales(app))
+        } finally {
+            setAppLocales(original)
+            awaitStoredAppLocales(app, original.toLanguageTags())
         }
     }
 

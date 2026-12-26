@@ -5,7 +5,6 @@ import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalContext
 import androidx.core.os.LocaleListCompat
 import org.adaptivedpi.android.R
 import org.xmlpull.v1.XmlPullParser
@@ -21,7 +20,6 @@ private val languageFlags = mapOf(
     "es" to R.drawable.ic_language_flag_es,
     "de" to R.drawable.ic_language_flag_de,
 )
-internal const val FALLBACK_LANGUAGE = "en"
 
 internal fun languageOptions(context: Context): List<LanguageOption> =
     context.resources.getXml(R.xml.app_locales).use { parser ->
@@ -47,14 +45,6 @@ internal fun matchLanguage(options: List<LanguageOption>, preferences: List<Loca
 /** Регион берётся у подходящего предпочтения Android, независимо от изображения флага. */
 @Composable
 internal fun languageFormatLocale(): Locale {
-    val context = LocalContext.current
     val configuration = LocalConfiguration.current
-    val options = remember(context) { languageOptions(context) }
-    return remember(options, configuration) {
-        val locales = configuration.locales
-        (0 until locales.size()).firstNotNullOfOrNull { index ->
-            val locale = locales[index]
-            locale.takeIf { matchLanguage(options, listOf(locale)) != null }
-        } ?: Locale.forLanguageTag(FALLBACK_LANGUAGE)
-    }
+    return remember(configuration) { configuration.locales[0] ?: Locale.forLanguageTag(FALLBACK_LANGUAGE) }
 }
