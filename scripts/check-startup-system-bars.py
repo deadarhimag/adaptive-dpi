@@ -27,6 +27,7 @@ def check(source):
     ):
         return "До создания Compose-экрана фон и панели должны учитывать один сохранённый режим темы"
     if not re.search(
+        r"val mode = appearance\.value\.mode\s+"
         r"val useDarkTheme = mode\.isDark\(isSystemInDarkTheme\(\)\)\s+"
         r"SideEffect \{ updateSystemBars\(useDarkTheme\) }",
         composition,
@@ -34,7 +35,10 @@ def check(source):
         return "Панели должны обновляться при изменении темы в Compose"
     if not re.search(
         r"fun updateSystemBars\(dark: Boolean, enforceNavigationContrast: Boolean = false\) \{"
-        r"[^{}]+val navigationStyle = if \(enforceNavigationContrast\) \{\s+"
+        r"\s+val transparent = android\.graphics\.Color\.TRANSPARENT\s+"
+        r"val style = if \(dark\) SystemBarStyle\.dark\(transparent\) "
+        r"else SystemBarStyle\.light\(transparent, transparent\)\s+"
+        r"val navigationStyle = if \(enforceNavigationContrast\) \{\s+"
         r"SystemBarStyle\.auto\(transparent, transparent\) \{ dark }\s+"
         r"} else \{\s+style\s+}\s+"
         r"enableEdgeToEdge\(statusBarStyle = style, navigationBarStyle = navigationStyle\)",
