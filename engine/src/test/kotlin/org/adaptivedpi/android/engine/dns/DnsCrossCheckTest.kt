@@ -12,18 +12,21 @@ class DnsCrossCheckTest {
         120L..180L,
         expected,
         allowedVariants = setOf(variant),
-        knownPolicyAnswers = setOf(DnsAnswer.Refused),
+        knownPolicy = KnownDnsPolicy(setOf(DnsAnswer.Refused, variant)),
     )
 
     @Test
     fun resolverIdentityAndAnswerIntegrityAreIndependent() {
         assertEquals(
-            DnsCrossCheck(DnsResolverIdentity.DIFFERENT_AUTHENTICATED, DnsAnswerIntegrity.MATCHES_REFERENCE),
+            DnsCrossCheck(
+                DnsResolverIdentity.DifferentAuthenticated("another-resolver"),
+                DnsAnswerIntegrity.MATCHES_REFERENCE,
+            ),
             assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, "another-resolver", expected), reference),
         )
         assertEquals(
             DnsCrossCheck(
-                DnsResolverIdentity.EXPECTED_AUTHENTICATED,
+                DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
                 DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE,
             ),
             assessDnsCrossCheck(
@@ -31,6 +34,11 @@ class DnsCrossCheckTest {
                 DnsProbeReply(probe, 150, "configured-resolver", DnsAnswer.NameDoesNotExist),
                 reference,
             ),
+        )
+        val noExpectation = DnsProbe(null, 100L..200L)
+        assertEquals(
+            DnsResolverIdentity.AuthenticatedWithoutExpectation("another-resolver"),
+            assessDnsCrossCheck(noExpectation, DnsProbeReply(noExpectation, 150, "another-resolver"), null).resolver,
         )
     }
 
@@ -43,8 +51,27 @@ class DnsCrossCheckTest {
         )
         cases.forEach { (answer, integrity) ->
             assertEquals(
-                DnsCrossCheck(DnsResolverIdentity.INSUFFICIENT_EVIDENCE, integrity),
+                DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, integrity),
                 assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = answer), reference),
+            )
+        }
+    }
+
+    @Test
+    fun resolverPolicyRequiresIdentityThatActuallyApplies() {
+        val scopedReference = reference.copy(
+            knownPolicy = KnownDnsPolicy(setOf(DnsAnswer.NoData), resolverId = "configured-resolver"),
+        )
+        val partial = DnsProbeReply(probe, 150, answer = DnsAnswer.NoData)
+        val cases = mapOf(
+            null to DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
+            "configured-resolver" to DnsAnswerIntegrity.CONSISTENT_WITH_KNOWN_POLICY,
+            "another-resolver" to DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE,
+        )
+        cases.forEach { (resolverId, integrity) ->
+            assertEquals(
+                integrity,
+                assessDnsCrossCheck(probe, partial.copy(authenticatedResolverId = resolverId), scopedReference).answer,
             )
         }
     }
@@ -52,15 +79,18 @@ class DnsCrossCheckTest {
     @Test
     fun incompleteOrUncontrolledEvidenceDoesNotBecomeAContradiction() {
         assertEquals(
-            DnsCrossCheck(DnsResolverIdentity.INSUFFICIENT_EVIDENCE, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+            DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
             assessDnsCrossCheck(probe, null, reference),
         )
         assertEquals(
-            DnsCrossCheck(DnsResolverIdentity.EXPECTED_AUTHENTICATED, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+            DnsCrossCheck(
+                DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
+                DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
+            ),
             assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, "configured-resolver"), reference),
         )
         assertEquals(
-            DnsCrossCheck(DnsResolverIdentity.INSUFFICIENT_EVIDENCE, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+            DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
             assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = variant), reference = null),
         )
         assertEquals(
@@ -68,7 +98,7 @@ class DnsCrossCheckTest {
             assessDnsCrossCheck(
                 probe,
                 DnsProbeReply(probe, 150, answer = DnsAnswer.Refused),
-                reference.copy(knownPolicyAnswers = emptySet()),
+                reference.copy(knownPolicy = null),
             ).answer,
         )
     }
@@ -78,16 +108,19 @@ class DnsCrossCheckTest {
         val other = DnsProbe(probe.expectedResolverId, probe.responseWindowMillis)
         val reply = DnsProbeReply(probe, 150, "configured-resolver", expected)
         assertEquals(
-            DnsCrossCheck(DnsResolverIdentity.INSUFFICIENT_EVIDENCE, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+            DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
             assessDnsCrossCheck(probe, reply.copy(probe = other), reference),
         )
         assertEquals(
-            DnsCrossCheck(DnsResolverIdentity.INSUFFICIENT_EVIDENCE, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+            DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
             assessDnsCrossCheck(probe, reply.copy(receivedAtMillis = 201), reference),
         )
         listOf(reference.copy(probe = other), reference.copy(validWindowMillis = 100L..149L)).forEach {
             assertEquals(
-                DnsCrossCheck(DnsResolverIdentity.EXPECTED_AUTHENTICATED, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+                DnsCrossCheck(
+                    DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
+                    DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
+                ),
                 assessDnsCrossCheck(probe, reply, it),
             )
         }

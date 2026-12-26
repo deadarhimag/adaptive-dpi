@@ -41,6 +41,7 @@ internal data class DnsProbeReply(
 /**
  * Независимый эталон контролируемого вопроса: на указанное окно известны ответ,
  * все допустимые вариации и ожидаемые исходы по доверенно установленной политике.
+ * Совпадение с ответом или допустимой вариацией само по себе не указывает на действие политики.
  * Согласие произвольных резолверов и полученный EDE не формируют такой эталон.
  */
 internal data class ControlledDnsReference(
@@ -48,13 +49,25 @@ internal data class ControlledDnsReference(
     val validWindowMillis: LongRange,
     val expectedAnswer: DnsAnswer.Content,
     val allowedVariants: Set<DnsAnswer.Content> = emptySet(),
-    val knownPolicyAnswers: Set<DnsAnswer> = emptySet(),
+    val knownPolicy: KnownDnsPolicy? = null,
 )
 
-internal enum class DnsResolverIdentity {
-    INSUFFICIENT_EVIDENCE,
-    EXPECTED_AUTHENTICATED,
-    DIFFERENT_AUTHENTICATED,
+/**
+ * Доверенная политика для этой пробы и наблюдаемого сетевого пути.
+ * null у resolverId означает, что применимость установлена для пути независимо от резолвера.
+ * Для политики конкретного резолвера дополнительно нужна аутентификация его ID в этом обмене.
+ */
+internal data class KnownDnsPolicy(val answers: Set<DnsAnswer>, val resolverId: String? = null) {
+    init {
+        require(resolverId == null || resolverId.isNotBlank())
+    }
+}
+
+internal sealed interface DnsResolverIdentity {
+    data object InsufficientEvidence : DnsResolverIdentity
+    data class ExpectedAuthenticated(val resolverId: String) : DnsResolverIdentity
+    data class DifferentAuthenticated(val resolverId: String) : DnsResolverIdentity
+    data class AuthenticatedWithoutExpectation(val resolverId: String) : DnsResolverIdentity
 }
 
 internal enum class DnsAnswerIntegrity {
@@ -81,26 +94,39 @@ internal fun assessDnsCrossCheck(
     reference: ControlledDnsReference?,
 ): DnsCrossCheck {
     if (reply == null || reply.probe !== probe || reply.receivedAtMillis !in probe.responseWindowMillis) {
-        return DnsCrossCheck(DnsResolverIdentity.INSUFFICIENT_EVIDENCE, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE)
+        return DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE)
     }
 
     val expectedId = probe.expectedResolverId
-    val actualId = reply.authenticatedResolverId
+    val actualId = reply.authenticatedResolverId?.takeUnless(String::isBlank)
     val resolver = when {
-        expectedId.isNullOrBlank() || actualId.isNullOrBlank() -> DnsResolverIdentity.INSUFFICIENT_EVIDENCE
-        actualId == expectedId -> DnsResolverIdentity.EXPECTED_AUTHENTICATED
-        else -> DnsResolverIdentity.DIFFERENT_AUTHENTICATED
+        actualId == null -> DnsResolverIdentity.InsufficientEvidence
+        expectedId.isNullOrBlank() -> DnsResolverIdentity.AuthenticatedWithoutExpectation(actualId)
+        actualId == expectedId -> DnsResolverIdentity.ExpectedAuthenticated(actualId)
+        else -> DnsResolverIdentity.DifferentAuthenticated(actualId)
     }
     val answer = reply.answer
-    val integrity = when {
-        answer == null || reference == null ||
-            reference.probe !== probe || reply.receivedAtMillis !in reference.validWindowMillis ->
-            DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE
-        answer == reference.expectedAnswer -> DnsAnswerIntegrity.MATCHES_REFERENCE
-        answer in reference.allowedVariants -> DnsAnswerIntegrity.ALLOWED_VARIATION
-        answer in reference.knownPolicyAnswers -> DnsAnswerIntegrity.CONSISTENT_WITH_KNOWN_POLICY
-        answer == DnsAnswer.Refused -> DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE
-        else -> DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE
+    val integrity = if (answer != null && reference != null &&
+        reference.probe === probe && reply.receivedAtMillis in reference.validWindowMillis
+    ) {
+        reference.evaluateAnswer(answer, actualId)
+    } else {
+        DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE
     }
     return DnsCrossCheck(resolver, integrity)
+}
+
+private fun ControlledDnsReference.evaluateAnswer(answer: DnsAnswer, actualId: String?): DnsAnswerIntegrity {
+    if (answer == expectedAnswer) return DnsAnswerIntegrity.MATCHES_REFERENCE
+    if (answer in allowedVariants) return DnsAnswerIntegrity.ALLOWED_VARIATION
+
+    val policy = knownPolicy
+    if (policy != null && answer in policy.answers) {
+        if (policy.resolverId == null || policy.resolverId == actualId) {
+            return DnsAnswerIntegrity.CONSISTENT_WITH_KNOWN_POLICY
+        }
+        if (actualId == null) return DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE
+    }
+    if (answer == DnsAnswer.Refused) return DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE
+    return DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE
 }
