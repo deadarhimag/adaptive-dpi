@@ -21,6 +21,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.adaptivedpi.android.vpn.C1SnapshotTrace
 import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.TransportTestHooks
@@ -107,7 +108,10 @@ class TunTransportInstrumentedTest {
             exchangeAll(ip) { protocol, sent, received ->
                 Log.i(TAG, "Стенд доступен до VPN: $protocol $sent/$received байт")
             }
+            val c1TraceRun = if (arguments.getString("c1CounterTrace") == "true") UUID.randomUUID() else null
             repeat(2) { index ->
+                var c1Trace: C1SnapshotTrace? = null
+                var c1AfterStop: TransportSnapshot? = null
                 val session = "Сеанс ${index + 1}"
                 var ownsSession = false
                 var failure: Throwable? = null
@@ -127,6 +131,11 @@ class TunTransportInstrumentedTest {
                         }
                         assertEquals("$session: контроллер не принял запуск. ${vpnDetails()}", VpnState.Starting, VpnController.state.value)
                         ownsSession = true
+                        if (c1TraceRun != null) {
+                            c1Trace = VpnController.currentSessionId?.let {
+                                TransportTestHooks.armC1SnapshotTrace(c1TraceRun, it)
+                            }
+                        }
                     }
                     val started = awaitTransition("$session: запуск", VpnState.Starting, VpnState.TransportStarting)
                     assertEquals("$session: ожидался EngineRunning. ${vpnDetails()}", VpnState.EngineRunning, started)
@@ -143,6 +152,7 @@ class TunTransportInstrumentedTest {
                         before
                     }
                     val counterBaseline = c1CounterSample(before)
+                    c1Trace?.baseline(before)
                     var tcpSource = "UNKNOWN"
                     reportSnapshot(index + 1, "live", before)
                     reportPublishedCounters(index + 1, "before-tcp", before)
@@ -159,12 +169,15 @@ class TunTransportInstrumentedTest {
                                 try {
                                     verifyTunAdvanced(before, sent, received) { current ->
                                         lastEvaluated = c1CounterSample(current)
+                                        c1Trace?.evaluated(current)
                                     }
                                 } catch (error: TimeoutCancellationException) {
+                                    val timeoutCurrent = currentC1CounterSample()
                                     tcpCounterTimeout = C1CounterTimeout(
-                                        counterBaseline, lastEvaluated, currentC1CounterSample(), tcpSource,
+                                        counterBaseline, lastEvaluated, timeoutCurrent, tcpSource,
                                         before.sentBytes + sent, before.receivedBytes + received,
                                     )
+                                    c1Trace?.timeout(timeoutCurrent?.snapshot)
                                     throw error
                                 }
                             }.also {
@@ -221,6 +234,7 @@ class TunTransportInstrumentedTest {
                                 reportPublishedCounters(index + 1, "after-stop", final)
                                 reportPhase("$session: маршрут снят, активных соединений 0")
                                 reportProgress("session${index + 1}=closed")
+                                c1AfterStop = final
                             }
                         } catch (cleanup: Throwable) {
                             stopFailed = true
@@ -231,16 +245,33 @@ class TunTransportInstrumentedTest {
                             try {
                                 try { activeTcp?.close() } finally { activeUdp?.close() }
                             } finally {
-                                if (failure != null || stopFailed) tcpObservation.record {
-                                    "checkpoint=afterStopAttempt idle=${VpnController.state.value == VpnState.Idle} " +
-                                        "routeRemoved=$routeRemoved stopFailed=$stopFailed " +
-                                        physicalTcpSnapshot(tcpBaseline, VpnController.transport.value)
-                                }
-                                val timeout = tcpCounterTimeout
-                                val primary = failure
-                                if (timeout != null && primary != null) {
-                                    val afterStop = currentC1CounterSample()
-                                    reportC1CounterTimeout(index + 1, timeout, afterStop, routeRemoved, stopFailed, primary)
+                                try {
+                                    if (failure != null || stopFailed) tcpObservation.record {
+                                        "checkpoint=afterStopAttempt idle=${VpnController.state.value == VpnState.Idle} " +
+                                            "routeRemoved=$routeRemoved stopFailed=$stopFailed " +
+                                            physicalTcpSnapshot(tcpBaseline, VpnController.transport.value.also { c1AfterStop = it })
+                                    }
+                                    val timeout = tcpCounterTimeout
+                                    val primary = failure
+                                    if (timeout != null && primary != null) {
+                                        val afterStop = currentC1CounterSample()
+                                        c1AfterStop = afterStop?.snapshot
+                                        reportC1CounterTimeout(index + 1, timeout, afterStop, routeRemoved, stopFailed, primary)
+                                    }
+                                } finally {
+                                    if (c1TraceRun != null) runCatching {
+                                        val trace = c1Trace
+                                        if (trace == null) {
+                                            reportC1Phase("C1Trace/v1|${index + 1}|run=$c1TraceRun|coverage=UNAVAILABLE")
+                                        } else {
+                                            try {
+                                                trace.afterStop(c1AfterStop)
+                                            } finally {
+                                                val lines = TransportTestHooks.finishC1SnapshotTrace(trace)
+                                                lines.forEach { reportC1Phase("C1Trace/v1|${index + 1}|$it") }
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -488,7 +519,8 @@ class TunTransportInstrumentedTest {
         withTimeout(TIMEOUT.toLong()) {
             VpnController.transport.first { current ->
                 onEvaluated?.invoke(current)
-                current != null && current.tunSentPackets > before.tunSentPackets &&
+                current != null && current.sessionId != null && current.sessionId == before.sessionId &&
+                    current.tunSentPackets > before.tunSentPackets &&
                     current.tunReceivedPackets > before.tunReceivedPackets &&
                     current.sentBytes == before.sentBytes + sent && current.receivedBytes == before.receivedBytes + received
             }!!

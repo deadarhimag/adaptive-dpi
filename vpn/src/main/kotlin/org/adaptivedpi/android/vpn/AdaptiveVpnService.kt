@@ -527,6 +527,9 @@ class AdaptiveVpnService : VpnService() {
             slowSteps = slowSteps.toMap(),
         )
         val cleanupFailed = cleanup.incomplete
+        recordS1TerminalCleanup(id) {
+            cleanup.takeIf { result.isSuccess && closingTransport != null }
+        }
         val failedDuringStop = termination == VpnEvent.ServiceFailed && VpnController.state.value == VpnState.Stopping
         val event = when {
             cleanupFailed -> VpnEvent.CleanupFailed

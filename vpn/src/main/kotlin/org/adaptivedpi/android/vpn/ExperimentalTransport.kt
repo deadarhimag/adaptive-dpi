@@ -194,7 +194,7 @@ internal class ExperimentalTransport(
             HevBridge.isReady(token), counters[0], counters[1], stats.sentBytes, stats.receivedBytes,
             stats.activeTcp + stats.activeUdp, diagnostics.total,
             target == null, stats.openedTcp, stats.closedTcp, stats.openedUdp, stats.closedUdp, diagnostics.id,
-        )
+        ).also { recordC1RawSample(it, stats) }
     }
 
     fun stateChanged(state: VpnState) {

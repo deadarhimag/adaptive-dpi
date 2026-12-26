@@ -199,7 +199,8 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 60_000)
     fun blockedSocketCleanupDoesNotHoldVpnRouteOrAdmitAnotherSession() = withActivity { activity ->
-        val s1 = InstrumentationRegistry.getArguments().getString("s1OwnedEcho") == "true"
+        val arguments = InstrumentationRegistry.getArguments()
+        val s1 = arguments.getString("s1OwnedEcho") == "true"
         fun exchange(socket: Socket, nonce: UUID) {
             val packet = java.nio.ByteBuffer.allocate(16)
                 .putLong(nonce.mostSignificantBits).putLong(nonce.leastSignificantBits).array()
@@ -260,6 +261,9 @@ class ExtendedTunTransportInstrumentedTest {
             }
         }
         fun trustedEventIds(): Set<UUID>? = baselineIds?.takeUnless { storageError.get() || historyLoss.get() }
+        val terminalReceipt = if (s1 && arguments.getString("s1TerminalReceipt") == "true") {
+            TransportTestHooks.armS1TerminalReceipt(session)
+        } else null
         try {
             val stopFrom: OffsetDateTime
             try {
@@ -350,6 +354,7 @@ class ExtendedTunTransportInstrumentedTest {
                 } + " nativeRelease=unknown relayListener=unknown relayRequestPool=unknown " +
                 "relayResponsePool=unknown relaySockets=unknown pendingTcpReleased=unknown tcpIdleTimer=unknown udpIdleTimer=unknown")
         } finally {
+            terminalReceipt?.close()
             monitor.cancel()
             s1Client?.close()
         }
