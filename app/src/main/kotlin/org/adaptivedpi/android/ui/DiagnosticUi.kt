@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -15,6 +14,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -48,29 +48,36 @@ internal fun DiagnosticErrorDialog(
     canStartVpn: Boolean,
     canStopVpn: Boolean,
     onClose: () -> Unit,
-    onSave: (DiagnosticEvent) -> Unit,
-    onShare: (DiagnosticEvent) -> Unit,
+    onSave: (DiagnosticEvent, String) -> Unit,
+    onShare: (DiagnosticEvent, String) -> Unit,
     onStartVpn: () -> Unit,
     onStopVpn: () -> Unit,
     onVpnSettings: () -> Unit,
 ) {
     var details by rememberSaveable(event.id.toString()) { mutableStateOf(false) }
-    var showExport by rememberSaveable(event.id.toString()) { mutableStateOf(false) }
-    if (showExport) {
+    var export by remember(event.id) { mutableStateOf<String?>(null) }
+    val bodyScroll = rememberScrollState()
+    val outerScroll = rememberScrollState()
+    PreserveScrollEnd(bodyScroll)
+    PreserveScrollEnd(outerScroll)
+    export?.let { snapshot ->
         DiagnosticExportDialog(
             R.string.diagnostic_export_error,
-            onSave = { onSave(event) },
-            onShare = { onShare(event) },
-            onCancel = { showExport = false },
+            onSave = { onSave(event, snapshot) },
+            onShare = { onShare(event, snapshot) },
+            onCancel = { export = null },
+            preview = listOf(snapshot),
         )
         return
     }
-    AlertDialog(
-        onDismissRequest = onClose,
-        title = { Text(stringResource(R.string.diagnostic_error)) },
-        text = {
+    ScrollableWindow(
+        dismiss = onClose,
+        title = stringResource(R.string.diagnostic_error),
+        scroll = outerScroll,
+        trackEnd = false,
+        body = {
             Column(
-                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(bodyScroll),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 Text(event.code.description)
@@ -80,11 +87,12 @@ internal fun DiagnosticErrorDialog(
                     TextButton(onClick = onVpnSettings) { Text(stringResource(R.string.vpn_open_settings)) }
                 }
                 if (details) {
+                    val report = event.report()
                     Text(stringResource(R.string.diagnostic_preview), style = MaterialTheme.typography.titleSmall)
                     SelectionContainer {
-                        Text(event.report(), style = MaterialTheme.typography.bodySmall)
+                        Text(report, style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick = { showExport = true }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { export = report }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.diagnostic_export_error))
                     }
                 } else {
@@ -94,20 +102,16 @@ internal fun DiagnosticErrorDialog(
                 }
             }
         },
-        confirmButton = {
+        actions = {
             TextButton(onClick = onClose) { Text(stringResource(R.string.diagnostic_close)) }
-        },
-        dismissButton = if (canStopVpn) {
-            {
+            if (canStopVpn) {
                 TextButton(onClick = onStopVpn) { Text(stringResource(R.string.vpn_stop)) }
-            }
-        } else if (event.vpnStopped && canStartVpn) {
-            {
+            } else if (event.vpnStopped && canStartVpn) {
                 TextButton(onClick = {
                     onClose()
                     onStartVpn()
                 }) { Text(stringResource(R.string.diagnostic_restart_vpn)) }
             }
-        } else null,
+        },
     )
 }

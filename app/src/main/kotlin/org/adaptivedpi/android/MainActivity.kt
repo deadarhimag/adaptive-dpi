@@ -15,12 +15,15 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,11 +31,17 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.withResumed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
+import org.adaptivedpi.android.designsystem.isDark
 import org.adaptivedpi.android.ui.AdaptiveDpiApp
+import org.adaptivedpi.android.ui.AppearanceUi
+import org.adaptivedpi.android.ui.DiagnosticExportDialog
+import org.adaptivedpi.android.ui.LocalAppearance
+import org.adaptivedpi.android.ui.ScrollableWindow
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnController
@@ -44,11 +53,12 @@ import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import org.adaptivedpi.android.vpn.diagnostics.combinedDiagnosticReport
+import java.io.File
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
     private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
-    private val themeMode = mutableStateOf(ThemeMode.System)
+    private val appearanceSettings get() = (application as AdaptiveDpiApplication).settings
     private val vpnAvailability = mutableStateOf(VpnAvailability.Unknown)
     private val pendingVpnSwitch = mutableStateOf<VpnSelection?>(null)
     private var pendingConsentId: String? = null
@@ -113,71 +123,115 @@ class MainActivity : ComponentActivity() {
             savedInstanceState.getString(PENDING_DIAGNOSTIC_REQUEST)?.let(UUID::fromString)
         }
 
-        val storedTheme = settings.getString("theme", null)
-        themeMode.value = ThemeMode.entries.firstOrNull { it.name == storedTheme } ?: ThemeMode.System
-
         enableEdgeToEdge()
         setContent {
-            val mode = themeMode.value
-            val useDarkTheme = mode == ThemeMode.Dark || (mode == ThemeMode.System && isSystemInDarkTheme())
+            val appearance by appearanceSettings.appearance.collectAsStateWithLifecycle()
+            val mode = appearance.value.mode
+            val useDarkTheme = mode.isDark(isSystemInDarkTheme())
             SideEffect { updateSystemBars(useDarkTheme) }
 
-            AdaptiveDpiTheme(mode) {
+            AdaptiveDpiTheme(appearance.value) {
                 val vpnState = VpnController.state.collectAsStateWithLifecycle().value
                 val resourcesBlocked = VpnController.resourcesBlocked.collectAsStateWithLifecycle().value
                 val cleanupDelay = VpnController.cleanupDelay.collectAsStateWithLifecycle().value
                 LaunchedEffect(vpnState, resourcesBlocked) { refreshVpnAvailability() }
-                AdaptiveDpiApp(
-                    vpnState = vpnState,
-                    resourcesBlocked = resourcesBlocked,
-                    cleanupDelay = cleanupDelay,
-                    vpnAvailability = vpnAvailability.value,
-                    themeMode = mode,
-                    diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
-                    diagnosticRequest = diagnosticRequest.value,
-                    onDiagnosticRequestHandled = { diagnosticRequest.value = null },
-                    onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
-                    onSaveDiagnostic = ::saveDiagnostic,
-                    onShareDiagnostic = ::shareDiagnostic,
-                    vpnEventHistory = VpnEventHistory.state.collectAsStateWithLifecycle().value,
-                    onClearVpnEventHistory = ::clearVpnEventHistory,
-                    onBuildCombinedReport = ::buildCombinedReport,
-                    onSaveCombinedReport = ::saveCombinedReport,
-                    onShareCombinedReport = { shareReport(DiagnosticExports.COMBINED_FILE_NAME, it) },
-                    onStartVpn = { requestVpnStart() },
-                    onStartTransport = { requestVpnStart(it) },
-                    onStartApplicationTransport = { requestVpnStart(application = it) },
-                    transport = VpnController.transport.collectAsStateWithLifecycle().value,
-                    transportJournal = TransportDiagnostics.state.collectAsStateWithLifecycle().value,
-                    onSaveTransportJournal = ::requestSaveTransportJournal,
-                    onShareTransportJournal = {
-                        shareReport { DiagnosticExports.shareTransportJournal(applicationContext) }
-                    },
-                    onStopVpn = VpnController::stop,
-                    onVpnSettings = ::openVpnSettings,
-                    onThemeChange = ::saveTheme,
-                    onNotificationSettings = ::openNotificationSettings,
-                )
+                val switchOpen = pendingVpnSwitch.value != null && vpnState.canStart && !resourcesBlocked
+                val retryId = snapshotPreparation.retry.value
+                CompositionLocalProvider(LocalAppearance provides AppearanceUi(appearance, appearanceSettings)) {
+                    AdaptiveDpiApp(
+                        vpnState = vpnState,
+                        resourcesBlocked = resourcesBlocked,
+                        cleanupDelay = cleanupDelay,
+                        vpnAvailability = vpnAvailability.value,
+                        themeMode = mode,
+                        diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
+                        diagnosticRequest = diagnosticRequest.value,
+                        onDiagnosticRequestHandled = { diagnosticRequest.value = null },
+                        onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
+                        onSaveDiagnostic = ::saveDiagnostic,
+                        onShareDiagnostic = ::shareDiagnostic,
+                        vpnEventHistory = VpnEventHistory.state.collectAsStateWithLifecycle().value,
+                        clearingLogs = snapshotPreparation.clearingLogs.value,
+                        logsEpoch = DiagnosticExports.visibleEpoch.longValue,
+                        onClearLogs = ::clearLogs,
+                        onClearVpnEventHistory = ::clearVpnEventHistory,
+                        onBuildCombinedReport = ::buildCombinedReport,
+                        onSaveCombinedReport = ::saveCombinedReport,
+                        onShareCombinedReport = { shareReport(DiagnosticExports.COMBINED_FILE_NAME, it) },
+                        onStartVpn = { requestVpnStart() },
+                        onStartTransport = { requestVpnStart(it) },
+                        onStartApplicationTransport = { requestVpnStart(application = it) },
+                        transport = VpnController.transport.collectAsStateWithLifecycle().value,
+                        transportJournal = TransportDiagnostics.state.collectAsStateWithLifecycle().value,
+                        onBuildTransportJournal = ::buildTransportReport,
+                        onSaveTransportJournal = ::requestSaveTransportJournal,
+                        onShareTransportJournal = { report ->
+                            shareReport { epoch -> DiagnosticExports.prepareTransportShare(applicationContext, report, epoch) }
+                        },
+                        onStopVpn = VpnController::stop,
+                        onVpnSettings = ::openVpnSettings,
+                        onThemeChange = ::saveTheme,
+                        onNotificationSettings = ::openNotificationSettings,
+                        activityDialogOpen = switchOpen || retryId != null,
+                    )
+                }
                 val feedback = snapshotPreparation.feedback.value
+                val clearFeedback = snapshotPreparation.clearFeedback.value
+                LaunchedEffect(clearFeedback) {
+                    if (clearFeedback != null) {
+                        val message = if (clearFeedback.isEmpty()) getString(R.string.logs_clear_done)
+                        else getString(R.string.logs_clear_partial, clearFeedback.joinToString(", ") { getString(it) })
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        snapshotPreparation.clearFeedback.value = null
+                    }
+                }
                 LaunchedEffect(feedback) {
                     if (feedback != null) {
                         Toast.makeText(this@MainActivity, feedback, Toast.LENGTH_SHORT).show()
                         snapshotPreparation.feedback.value = null
                     }
                 }
-                snapshotPreparation.retry.value?.let { id ->
-                    AlertDialog(
-                        onDismissRequest = { discardRetry(id) },
-                        text = { Text(stringResource(R.string.diagnostic_retry_message)) },
-                        confirmButton = {
-                            TextButton(onClick = { retrySnapshot(id) }) { Text(stringResource(R.string.diagnostic_retry)) }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { discardRetry(id) }) { Text(stringResource(R.string.cancel)) }
-                        },
-                    )
+                val review = remember(retryId, DiagnosticExports.visibleEpoch.longValue) { mutableStateOf(false) }
+                val retryPreview = remember(retryId, DiagnosticExports.visibleEpoch.longValue) { mutableStateOf<String?>(null) }
+                if (!switchOpen && retryId != null && !snapshotPreparation.clearingLogs.value) {
+                    val legacy = DiagnosticExports.expectedFingerprint(retryId) == null
+                    val report = retryPreview.value
+                    if (review.value && report != null) {
+                        DiagnosticExportDialog(
+                            R.string.diagnostic_preview,
+                            onSave = { saveReviewed(retryId, report) },
+                            onShare = { shareReport(snapshotFileName(retryId), report, retryId) },
+                            onCancel = {
+                                retryPreview.value = null
+                                review.value = false
+                            },
+                            preview = listOf(report),
+                        )
+                    } else {
+                        if (review.value) {
+                            LaunchedEffect(retryId) {
+                                retryPreview.value = readReview(retryId)
+                                if (retryPreview.value == null) review.value = false
+                            }
+                        }
+                        ScrollableWindow(
+                            dismiss = { discardRetry(retryId) },
+                            title = stringResource(R.string.diagnostic_retry),
+                            scroll = rememberScrollState(),
+                            body = { Text(stringResource(R.string.diagnostic_retry_message)) },
+                            actions = {
+                                TextButton(
+                                    enabled = !review.value,
+                                    onClick = { if (legacy) review.value = true else retrySnapshot(retryId) },
+                                ) {
+                                    Text(stringResource(if (legacy) R.string.diagnostic_preview else R.string.diagnostic_retry))
+                                }
+                                TextButton(onClick = { discardRetry(retryId) }) { Text(stringResource(R.string.cancel)) }
+                            },
+                        )
+                    }
                 }
-                if (pendingVpnSwitch.value != null && vpnState.canStart && !resourcesBlocked) {
+                if (switchOpen) {
                     VpnSwitchDialog(
                         restricted = vpnAvailability.value == VpnAvailability.Restricted,
                         onSwitch = ::confirmVpnSwitch,
@@ -296,12 +350,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveTheme(mode: ThemeMode) {
-        themeMode.value = mode
-        settings.edit().putString("theme", mode.name).apply()
+        appearanceSettings.saveTheme(mode)
     }
 
-    private fun saveDiagnostic(event: DiagnosticEvent) {
-        saveSnapshot(event.report(), DiagnosticExports.fileName(event))
+    private fun saveDiagnostic(event: DiagnosticEvent, report: String) {
+        saveSnapshot(report, DiagnosticExports.fileName(event))
     }
 
     private fun saveCombinedReport(report: String) = saveSnapshot(report, DiagnosticExports.COMBINED_FILE_NAME)
@@ -309,13 +362,14 @@ class MainActivity : ComponentActivity() {
     private fun saveSnapshot(report: String, fileName: String) {
         if (snapshotPreparation.busy || preparingReportId != null) return
         val name = "${UUID.randomUUID()}.txt"
-        val id = "$SNAPSHOT_PREFIX$fileName:$name"
+        val id = "$SNAPSHOT_PREFIX$fileName:${DiagnosticExports.fingerprint(report)}:$name"
         preparingReportId = id
         snapshotPreparation.prepare(applicationContext, name, report)
         openPreparedReport(id, name)
     }
 
     private fun openPreparedReport(id: String, name: String) {
+        val epoch = DiagnosticExports.epoch
         lifecycleScope.launch {
             val task = snapshotPreparation.taskFor(name)
             val creating = task?.creating == true
@@ -334,6 +388,7 @@ class MainActivity : ComponentActivity() {
                 if (preparingReportId != id) return@withResumed
                 preparingReportId = null
                 snapshotPreparation.take(name)
+                if (epoch != DiagnosticExports.epoch) return@withResumed
                 when (prepared) {
                     null -> {
                         if (creating) snapshotPreparation.discard(applicationContext, name)
@@ -341,7 +396,9 @@ class MainActivity : ComponentActivity() {
                         reportExportError(DiagnosticCode.SaveFailed, checkNotNull(failure))
                     }
                     DiagnosticExports.PreparedSnapshot.Ready -> {
-                        if (!requestSave(id, snapshotFileName(id))) snapshotPreparation.retry.value = id
+                        if (DiagnosticExports.expectedFingerprint(id) == null || !requestSave(id, snapshotFileName(id))) {
+                            snapshotPreparation.retry.value = id
+                        }
                     }
                     DiagnosticExports.PreparedSnapshot.Interrupted -> snapshotPreparation.retry.value = id
                     DiagnosticExports.PreparedSnapshot.Missing, DiagnosticExports.PreparedSnapshot.Invalid -> {
@@ -354,8 +411,35 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun retrySnapshot(id: String) {
+    private suspend fun readReview(id: String): String? {
+        val name = snapshotName(id) ?: return null
+        val report = try {
+            withContext(Dispatchers.IO) { DiagnosticExports.reviewPending(applicationContext, name) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            reportExportError(DiagnosticCode.SaveFailed, error)
+            return null
+        }
+        if (snapshotPreparation.retry.value != id) return null
+        if (report == null) {
+            snapshotPreparation.retry.value = null
+            DiagnosticExports.releasePending(name)
+            snapshotPreparation.feedback.value = R.string.diagnostic_missing
+        }
+        return report
+    }
+
+    private fun saveReviewed(id: String, report: String) {
         if (snapshotPreparation.retry.value != id) return
+        val name = snapshotName(id) ?: return
+        val confirmed = "$SNAPSHOT_PREFIX${snapshotFileName(id)}:${DiagnosticExports.fingerprint(report)}:$name"
+        snapshotPreparation.retry.value = confirmed
+        retrySnapshot(confirmed)
+    }
+
+    private fun retrySnapshot(id: String) {
+        if (snapshotPreparation.retry.value != id || DiagnosticExports.expectedFingerprint(id) == null) return
         val name = snapshotName(id) ?: return
         snapshotPreparation.retry.value = null
         preparingReportId = id
@@ -370,7 +454,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun snapshotName(id: String): String? = when {
-        id.startsWith(SNAPSHOT_PREFIX) -> id.removePrefix(SNAPSHOT_PREFIX).substringAfter(':', "").ifEmpty { null }
+        id.startsWith(SNAPSHOT_PREFIX) -> id.removePrefix(SNAPSHOT_PREFIX).substringAfterLast(':', "").ifEmpty { null }
         id.startsWith(COMBINED_REPORT_PREFIX) -> id.removePrefix(COMBINED_REPORT_PREFIX).ifEmpty { null }
         else -> null
     }
@@ -378,13 +462,24 @@ class MainActivity : ComponentActivity() {
     private fun snapshotFileName(id: String) =
         if (id.startsWith(SNAPSHOT_PREFIX)) id.removePrefix(SNAPSHOT_PREFIX).substringBefore(':') else DiagnosticExports.COMBINED_FILE_NAME
 
-    private fun requestSaveTransportJournal() {
-        requestSave(TRANSPORT_REPORT_ID, DiagnosticExports.TRANSPORT_FILE_NAME)
+    private suspend fun buildTransportReport(): List<String>? = try {
+        DiagnosticExports.transportReport()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        reportExportError(DiagnosticCode.SaveFailed, error)
+        null
     }
 
-    private fun requestSave(id: String, fileName: String): Boolean {
+    private fun requestSaveTransportJournal(report: List<String>) {
+        requestSave(TRANSPORT_REPORT_ID, DiagnosticExports.TRANSPORT_FILE_NAME, report)
+    }
+
+    private fun requestSave(id: String, fileName: String): Boolean = requestSave(id, fileName, null)
+
+    private fun requestSave(id: String, fileName: String, transport: List<String>?): Boolean {
         if (snapshotPreparation.busy || preparingReportId != null) return false
-        val key = snapshotPreparation.startPicker(id)
+        val key = snapshotPreparation.startPicker(id, transport)
         return try {
             documentPicker.register(key).launch(fileName)
             true
@@ -396,20 +491,39 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun shareDiagnostic(event: DiagnosticEvent) = shareReport(DiagnosticExports.fileName(event), event.report())
+    private fun shareDiagnostic(event: DiagnosticEvent, report: String) = shareReport(DiagnosticExports.fileName(event), report)
 
-    private fun shareReport(fileName: String, report: String) =
-        shareReport { DiagnosticExports.shareIntent(applicationContext, fileName, report) }
+    private fun shareReport(fileName: String, report: String, retryId: String? = null) =
+        shareReport(retryId) { epoch -> DiagnosticExports.prepareShare(applicationContext, fileName, report, epoch) }
 
-    private fun shareReport(buildSendIntent: suspend () -> Intent) {
+    private fun shareReport(retryId: String? = null, prepare: (Long) -> DiagnosticExports.ShareDraft) {
+        if (snapshotPreparation.clearingLogs.value) return
+        val epoch = DiagnosticExports.epoch
         lifecycleScope.launch {
+            val name = retryId?.let { snapshotName(it) ?: return@launch }
+            var draft: DiagnosticExports.ShareDraft? = null
+            var attachment: File? = null
+            if (retryId != null && !snapshotPreparation.beginShare(retryId)) return@launch
+            var launched = false
             try {
-                val send = withContext(Dispatchers.IO) { buildSendIntent() }
+                withContext(Dispatchers.IO) { draft = prepare(epoch) }
+                if (DiagnosticExports.epoch != epoch) return@launch
+                val send = DiagnosticExports.shareIntent(applicationContext, checkNotNull(draft)) { attachment = it }
                 startActivity(DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share)))
+                launched = true
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                reportExportError(DiagnosticCode.ShareFailed, error)
+                if (DiagnosticExports.epoch == epoch) reportExportError(DiagnosticCode.ShareFailed, error)
+            } finally {
+                if (retryId != null && name != null) snapshotPreparation.finishShare(applicationContext, retryId, name, launched)
+                // При отмене между IO и Main результат withContext мог не дойти до вызывающего кода.
+                if (!launched) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        draft?.file?.delete()
+                        attachment?.delete()
+                    }
+                }
             }
         }
     }
@@ -419,7 +533,15 @@ class MainActivity : ComponentActivity() {
         VpnDiagnostics.recordAsync(code, error)
     }
 
+    private fun clearLogs() {
+        preparingReportId = null
+        diagnosticRequest.value = null
+        snapshotPreparation.clearLogs(applicationContext)
+        documentPicker.close()
+    }
+
     private fun clearVpnEventHistory() {
+        if (snapshotPreparation.clearingLogs.value) return
         lifecycleScope.launch {
             if (!VpnEventHistory.clear()) {
                 Toast.makeText(this@MainActivity, R.string.vpn_journal_clear_failed, Toast.LENGTH_LONG).show()

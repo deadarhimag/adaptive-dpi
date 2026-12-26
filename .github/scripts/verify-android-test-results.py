@@ -12,6 +12,7 @@ CONSENT_METHOD = "grantsVpnThroughAndroidConfirmationDialog"
 # Точные имена: замена одного теста другим при том же количестве должна обнаруживаться.
 # При намеренном изменении набора список обновляется вместе с тестами.
 CLASSES = {
+    PACKAGE + "DataPanelWidthTest": ("dataPanelWidensTextOnPhoneAndKeepsWideAndStandardPanels",),
     PACKAGE + "BuildAndDiagnosticsUiTest": (
         "uiTracksTheRunningServiceAndReturnsToIdleAfterStop",
         "diagnosticsShowsExportAndVpnHistoryWithoutScrollingPastTheStatus",

@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transport_test_instruction">VPN test in progress. Sessions start automatically. If Android asks for VPN permission, tap OK.</string>
+</resources>

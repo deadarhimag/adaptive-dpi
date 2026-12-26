@@ -7,6 +7,7 @@ import ssl
 import struct
 import threading
 import time
+import uuid
 
 
 QUERY = bytes.fromhex("123401000001000000000000076578616d706c6504746573740000010001")
@@ -87,6 +88,21 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
                 expected = b"".join(struct.pack("!I", sample) for sample in range(281))
                 data = self.rfile.read(len(expected))
                 self.wfile.write(b"OK" if data == expected else b"NO")
+            elif mode == b"S":
+                nonce = self.rfile.read(16)
+                if len(nonce) != 16:
+                    return
+                key = str(uuid.UUID(bytes=nonce))
+                peer_port = self.client_address[1]
+                sent = self.wfile.write(nonce)
+                print(f"S1_PEER nonce={key} peerPort={peer_port} received=16 sent={sent}", flush=True)
+                try:
+                    end = "eof" if not self.rfile.read(1) else "extra-data"
+                except ConnectionResetError:
+                    end = "reset"
+                except OSError:
+                    end = "unknown"
+                print(f"S1_PEER_END nonce={key} peerPort={peer_port} result={end}", flush=True)
             elif mode == b"I":
                 self.wfile.write(b"I")
                 self.rfile.read(1)

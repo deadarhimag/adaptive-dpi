@@ -1,7 +1,6 @@
 package org.adaptivedpi.android.ui
 
-import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.AlertDialog
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -39,24 +38,19 @@ internal fun VpnSwitchDialog(
     onVpnSettings: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = {
-            Text(stringResource(if (restricted) R.string.vpn_switch_restricted_title else R.string.vpn_switch_title))
+    ScrollableWindow(
+        dismiss = onDismiss,
+        title = stringResource(if (restricted) R.string.vpn_switch_restricted_title else R.string.vpn_switch_title),
+        scroll = rememberScrollState(),
+        body = {
+            Text(stringResource(if (restricted) R.string.vpn_switch_restricted_message else R.string.vpn_switch_message))
+            if (!restricted) VpnSwitchSettingsButton(onVpnSettings)
         },
-        text = {
-            Column {
-                Text(stringResource(if (restricted) R.string.vpn_switch_restricted_message else R.string.vpn_switch_message))
-                if (!restricted) VpnSwitchSettingsButton(onVpnSettings)
-            }
-        },
-        dismissButton = {
-            if (!restricted) TextButton(onClick = onDismiss) { Text(stringResource(R.string.vpn_switch_cancel)) }
-        },
-        confirmButton = {
+        actions = {
             if (restricted) {
                 VpnSwitchSettingsButton(onVpnSettings)
             } else {
+                TextButton(onClick = onDismiss) { Text(stringResource(R.string.vpn_switch_cancel)) }
                 TextButton(onClick = onSwitch) { Text(stringResource(R.string.vpn_switch_confirm)) }
             }
         },
