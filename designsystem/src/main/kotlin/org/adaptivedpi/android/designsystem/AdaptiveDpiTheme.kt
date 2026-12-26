@@ -324,6 +324,10 @@ private val darkStatusColors = StatusColors(
 private val LocalStatusColors = staticCompositionLocalOf { lightStatusColors }
 
 object AdaptiveDpiTheme {
+    /** Цвет фона окна до создания композиции. */
+    fun windowBackground(appearance: Appearance, systemDark: Boolean): Color =
+        appearanceColors(appearance.palette, appearance.mode.isDark(systemDark), appearance.blackInDark).background
+
     val statusColors: StatusColors
         @Composable
         @ReadOnlyComposable

@@ -16,9 +16,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
+import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.connectionNoticeRes
@@ -65,7 +65,7 @@ internal fun CrashBanner(
                 Text(stringResource(R.string.crash_banner_enable))
             }
         }
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(Spacing.sm)) {
             OutlinedButton(onClick = { export = event.report() }) { Text(stringResource(R.string.crash_banner_send)) }
             TextButton(onClick = onClose) { Text(stringResource(R.string.diagnostic_close)) }
         }

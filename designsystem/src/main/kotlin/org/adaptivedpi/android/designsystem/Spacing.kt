@@ -11,8 +11,11 @@ object Spacing {
     val lg: Dp = 16.dp
     val xl: Dp = 20.dp
     val xxl: Dp = 24.dp
-    val contentMaxWidth: Dp = 600.dp
     val touchTarget: Dp = 48.dp
+    val exportPreviewMaxHeight: Dp = 240.dp
+    val journalMaxHeight: Dp = 360.dp
+    val diagnosticDialogMaxHeight: Dp = 420.dp
+    val contentMaxWidth: Dp = 600.dp
     val paneBase: Dp = 320.dp
     val paneGrowth: Dp = 64.dp
     val regularPanel: Dp = 360.dp

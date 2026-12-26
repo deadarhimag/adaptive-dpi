@@ -16,8 +16,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
+import org.adaptivedpi.android.designsystem.Spacing
 
 @Composable
 internal fun DiagnosticExportDialog(
@@ -47,11 +47,11 @@ internal fun DiagnosticExportDialog(
                 if (preview.size == 1) {
                     Text(
                         preview.single(),
-                        Modifier.heightIn(max = 240.dp).verticalScroll(previewScroll),
+                        Modifier.heightIn(max = Spacing.exportPreviewMaxHeight).verticalScroll(previewScroll),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 } else {
-                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = 240.dp), state = linesScroll) {
+                    LazyColumn(Modifier.fillMaxWidth().heightIn(max = Spacing.exportPreviewMaxHeight), state = linesScroll) {
                         items(preview.size) { index ->
                             Text(preview[index], style = MaterialTheme.typography.bodySmall)
                         }

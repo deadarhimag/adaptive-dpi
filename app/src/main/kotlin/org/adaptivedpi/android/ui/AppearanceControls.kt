@@ -3,15 +3,12 @@ package org.adaptivedpi.android.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -25,6 +22,7 @@ import org.adaptivedpi.android.AppSettings
 import org.adaptivedpi.android.AppearanceState
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.Palette
+import org.adaptivedpi.android.designsystem.SettingsRadioRow
 import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.designsystem.ThemeMode
 
@@ -50,7 +48,9 @@ internal fun AppearanceControls(mode: ThemeMode, onModeChange: (ThemeMode) -> Un
         Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
         Column(Modifier.selectableGroup()) {
             for (choice in ThemeMode.entries) {
-                AppearanceOption(choice == mode, stringResource(choice.label())) { onModeChange(choice) }
+                SettingsRadioRow(selected = choice == mode, onClick = { onModeChange(choice) }) {
+                    Text(stringResource(choice.label()))
+                }
             }
         }
         if (ui != null) {
@@ -58,8 +58,11 @@ internal fun AppearanceControls(mode: ThemeMode, onModeChange: (ThemeMode) -> Un
             Text(stringResource(R.string.appearance_palette), style = MaterialTheme.typography.titleMedium)
             Column(Modifier.selectableGroup()) {
                 for (palette in Palette.entries) {
-                    AppearanceOption(palette == appearance.palette, stringResource(palette.label())) {
-                        ui.settings.savePalette(palette)
+                    SettingsRadioRow(
+                        selected = palette == appearance.palette,
+                        onClick = { ui.settings.savePalette(palette) },
+                    ) {
+                        Text(stringResource(palette.label()))
                     }
                 }
             }
@@ -101,32 +104,6 @@ internal fun appearanceSummary(mode: ThemeMode): String {
     val paletteLabel = stringResource(state.value.palette.label())
     val summary = stringResource(R.string.appearance_summary, modeLabel, paletteLabel)
     return if (state.value.blackInDark) stringResource(R.string.appearance_summary_black, summary) else summary
-}
-
-@Composable
-private fun AppearanceOption(selected: Boolean, label: String, onClick: () -> Unit) {
-    SettingsRadioRow(selected, onClick) { Text(label) }
-}
-
-@Composable
-internal fun SettingsRadioRow(
-    selected: Boolean,
-    onClick: () -> Unit,
-    leading: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Spacing.touchTarget)
-            .selectable(selected, onClick = onClick, role = Role.RadioButton),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        leading?.invoke()
-        RadioButton(selected = selected, onClick = null)
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(Spacing.xs), content = content)
-    }
 }
 
 @StringRes

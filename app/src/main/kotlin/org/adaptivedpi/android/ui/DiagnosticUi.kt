@@ -22,9 +22,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
+import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.connectionNoticeRes
 import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
@@ -89,8 +89,8 @@ internal fun DiagnosticErrorDialog(
         trackEnd = false,
         body = {
             Column(
-                modifier = Modifier.heightIn(max = 420.dp).verticalScroll(bodyScroll),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.heightIn(max = Spacing.diagnosticDialogMaxHeight).verticalScroll(bodyScroll),
+                verticalArrangement = Arrangement.spacedBy(Spacing.md),
             ) {
                 Text(stringResource(event.code.descriptionRes))
                 if (event.vpnStopped) {

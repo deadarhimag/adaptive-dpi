@@ -2,7 +2,10 @@
 <resources>
     <style name="Theme.AdaptiveDpi" parent="Theme.AppCompat.DayNight.NoActionBar">
         <item name="android:windowBackground">@color/app_window_background</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
     </style>
 
+    <!-- Начальное окно Android создаётся до чтения настроек Compose. -->
     <color name="app_window_background">#F6FAF8</color>
 </resources>

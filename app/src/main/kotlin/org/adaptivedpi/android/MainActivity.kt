@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.net.Uri
@@ -16,6 +18,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
@@ -24,6 +27,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
@@ -126,6 +130,11 @@ class MainActivity : AppCompatActivity() {
             savedInstanceState.getString(PENDING_DIAGNOSTIC_REQUEST)?.let(UUID::fromString)
         }
 
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val initialAppearance = appearanceSettings.appearance.value.value
+        val initialBackground = AdaptiveDpiTheme.windowBackground(initialAppearance, systemDark)
+        window.setBackgroundDrawable(ColorDrawable(initialBackground.toArgb()))
         enableEdgeToEdge()
         setContent {
             val locales = LocalConfiguration.current.locales
@@ -136,6 +145,10 @@ class MainActivity : AppCompatActivity() {
             SideEffect { updateSystemBars(useDarkTheme) }
 
             AdaptiveDpiTheme(appearance.value) {
+                val windowBackground = MaterialTheme.colorScheme.background.toArgb()
+                LaunchedEffect(windowBackground) {
+                    window.setBackgroundDrawable(ColorDrawable(windowBackground))
+                }
                 val vpnState = VpnController.state.collectAsStateWithLifecycle().value
                 val resourcesBlocked = VpnController.resourcesBlocked.collectAsStateWithLifecycle().value
                 val cleanupDelay = VpnController.cleanupDelay.collectAsStateWithLifecycle().value

@@ -36,9 +36,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
+import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
 import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
@@ -239,8 +239,8 @@ private fun JournalRows(
     }
     LazyColumn(
         state = list,
-        modifier = Modifier.fillMaxWidth().heightIn(max = 360.dp),
-        verticalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.fillMaxWidth().heightIn(max = Spacing.journalMaxHeight),
+        verticalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
         items(rows, key = { it.id.toString() }) { event ->
             val id = event.id.toString()
