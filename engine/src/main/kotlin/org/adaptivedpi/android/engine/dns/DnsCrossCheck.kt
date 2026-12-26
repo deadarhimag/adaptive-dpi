@@ -1,6 +1,13 @@
 package org.adaptivedpi.android.engine.dns
 
 /**
+ * Метка одного подтверждённого эффективного DNS-контекста. Внешний владелец создаёт
+ * новый объект при смене выбранной сети, эпохи выбора или значимой ревизии контекста.
+ * Неподтверждённый контекст обозначается null.
+ */
+internal class EffectiveDnsContext
+
+/**
  * Один запуск собственной разрешённой проверки, один вопрос и один контекст сети.
  * Метка создаётся заново при повторе. Окно и время ответа используют одни монотонные часы.
  * Идентификаторы резолверов берутся из одного доверенного каталога.
@@ -8,6 +15,7 @@ package org.adaptivedpi.android.engine.dns
 internal class DnsProbe(
     val expectedResolverId: String?,
     val responseWindowMillis: LongRange,
+    val contextAtIssue: EffectiveDnsContext?,
 )
 
 /** Доверенное свидетельство об обмене, обозначенном [probe]. */
@@ -37,6 +45,7 @@ internal sealed interface DnsAnswer {
 internal data class DnsProbeReply(
     val probe: DnsProbe,
     val receivedAtMillis: Long,
+    val contextAtCompletion: EffectiveDnsContext?,
     val resolverWitness: DnsResolverWitness? = null,
     val answer: DnsAnswer? = null,
 )
@@ -49,6 +58,7 @@ internal data class DnsProbeReply(
  */
 internal data class ControlledDnsReference(
     val probe: DnsProbe,
+    val context: EffectiveDnsContext,
     val validWindowMillis: LongRange,
     val expectedAnswer: DnsAnswer.Content,
     val allowedVariants: Set<DnsAnswer.Content> = emptySet(),
@@ -95,8 +105,12 @@ internal fun assessDnsCrossCheck(
     probe: DnsProbe,
     reply: DnsProbeReply?,
     reference: ControlledDnsReference?,
+    currentContext: EffectiveDnsContext?,
 ): DnsCrossCheck {
-    if (reply == null || reply.probe !== probe || reply.receivedAtMillis !in probe.responseWindowMillis) {
+    if (currentContext == null || probe.contextAtIssue !== currentContext ||
+        reply == null || reply.probe !== probe || reply.contextAtCompletion !== currentContext ||
+        reply.receivedAtMillis !in probe.responseWindowMillis
+    ) {
         return DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE)
     }
 
@@ -113,7 +127,8 @@ internal fun assessDnsCrossCheck(
     }
     val answer = reply.answer
     val integrity = if (answer != null && reference != null &&
-        reference.probe === probe && reply.receivedAtMillis in reference.validWindowMillis
+        reference.probe === probe && reference.context === currentContext &&
+        reply.receivedAtMillis in reference.validWindowMillis
     ) {
         reference.evaluateAnswer(answer, actualId)
     } else {

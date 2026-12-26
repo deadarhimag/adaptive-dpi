@@ -4,11 +4,13 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class DnsCrossCheckTest {
-    private val probe = DnsProbe("configured-resolver", 100L..200L)
+    private val stableContext = EffectiveDnsContext()
+    private val probe = DnsProbe("configured-resolver", 100L..200L, stableContext)
     private val expected = DnsAnswer.Records(setOf("A 192.0.2.1"))
     private val variant = DnsAnswer.Records(setOf("A 192.0.2.2"))
     private val reference = ControlledDnsReference(
         probe,
+        stableContext,
         120L..180L,
         expected,
         allowedVariants = setOf(variant),
@@ -22,25 +24,25 @@ class DnsCrossCheckTest {
                 DnsResolverIdentity.DifferentAuthenticated("another-resolver"),
                 DnsAnswerIntegrity.MATCHES_REFERENCE,
             ),
-            assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, witness("another-resolver"), expected), reference),
+            assessStable(probe, DnsProbeReply(probe, 150, stableContext, witness("another-resolver"), expected), reference),
         )
         assertEquals(
             DnsCrossCheck(
                 DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
                 DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE,
             ),
-            assessDnsCrossCheck(
+            assessStable(
                 probe,
-                DnsProbeReply(probe, 150, witness("configured-resolver"), DnsAnswer.NameDoesNotExist),
+                DnsProbeReply(probe, 150, stableContext, witness("configured-resolver"), DnsAnswer.NameDoesNotExist),
                 reference,
             ),
         )
-        val noExpectation = DnsProbe(null, 100L..200L)
+        val noExpectation = DnsProbe(null, 100L..200L, stableContext)
         assertEquals(
             DnsResolverIdentity.AuthenticatedWithoutExpectation("another-resolver"),
-            assessDnsCrossCheck(
+            assessStable(
                 noExpectation,
-                DnsProbeReply(noExpectation, 150, DnsResolverWitness(noExpectation, "another-resolver")),
+                DnsProbeReply(noExpectation, 150, stableContext, DnsResolverWitness(noExpectation, "another-resolver")),
                 null,
             ).resolver,
         )
@@ -56,7 +58,7 @@ class DnsCrossCheckTest {
         cases.forEach { (answer, integrity) ->
             assertEquals(
                 DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, integrity),
-                assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = answer), reference),
+                assessStable(probe, DnsProbeReply(probe, 150, stableContext, answer = answer), reference),
             )
         }
     }
@@ -66,7 +68,7 @@ class DnsCrossCheckTest {
         val scopedReference = reference.copy(
             knownPolicy = KnownDnsPolicy(setOf(DnsAnswer.NoData), resolverId = "configured-resolver"),
         )
-        val partial = DnsProbeReply(probe, 150, answer = DnsAnswer.NoData)
+        val partial = DnsProbeReply(probe, 150, stableContext, answer = DnsAnswer.NoData)
         val cases = mapOf(
             null to DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
             "configured-resolver" to DnsAnswerIntegrity.CONSISTENT_WITH_KNOWN_POLICY,
@@ -75,7 +77,7 @@ class DnsCrossCheckTest {
         cases.forEach { (resolverId, integrity) ->
             assertEquals(
                 integrity,
-                assessDnsCrossCheck(probe, partial.copy(resolverWitness = resolverId?.let(::witness)), scopedReference).answer,
+                assessStable(probe, partial.copy(resolverWitness = resolverId?.let(::witness)), scopedReference).answer,
             )
         }
     }
@@ -84,24 +86,24 @@ class DnsCrossCheckTest {
     fun incompleteOrUncontrolledEvidenceDoesNotBecomeAContradiction() {
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
-            assessDnsCrossCheck(probe, null, reference),
+            assessStable(probe, null, reference),
         )
         assertEquals(
             DnsCrossCheck(
                 DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
                 DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
             ),
-            assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, witness("configured-resolver")), reference),
+            assessStable(probe, DnsProbeReply(probe, 150, stableContext, witness("configured-resolver")), reference),
         )
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
-            assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = variant), reference = null),
+            assessStable(probe, DnsProbeReply(probe, 150, stableContext, answer = variant), reference = null),
         )
         assertEquals(
             DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
-            assessDnsCrossCheck(
+            assessStable(
                 probe,
-                DnsProbeReply(probe, 150, answer = DnsAnswer.Refused),
+                DnsProbeReply(probe, 150, stableContext, answer = DnsAnswer.Refused),
                 reference.copy(knownPolicy = null),
             ).answer,
         )
@@ -109,15 +111,15 @@ class DnsCrossCheckTest {
 
     @Test
     fun staleOrCrossProbeDataCannotBeCompared() {
-        val other = DnsProbe(probe.expectedResolverId, probe.responseWindowMillis)
-        val reply = DnsProbeReply(probe, 150, witness("configured-resolver"), expected)
+        val other = DnsProbe(probe.expectedResolverId, probe.responseWindowMillis, stableContext)
+        val reply = DnsProbeReply(probe, 150, stableContext, witness("configured-resolver"), expected)
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
-            assessDnsCrossCheck(probe, reply.copy(probe = other), reference),
+            assessStable(probe, reply.copy(probe = other), reference),
         )
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
-            assessDnsCrossCheck(probe, reply.copy(receivedAtMillis = 201), reference),
+            assessStable(probe, reply.copy(receivedAtMillis = 201), reference),
         )
         listOf(reference.copy(probe = other), reference.copy(validWindowMillis = 100L..149L)).forEach {
             assertEquals(
@@ -125,47 +127,47 @@ class DnsCrossCheckTest {
                     DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
                     DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE,
                 ),
-                assessDnsCrossCheck(probe, reply, it),
+                assessStable(probe, reply, it),
             )
         }
     }
 
     @Test
     fun otherAttemptWitnessDoesNotInvalidateCurrentAnswer() {
-        val other = DnsProbe(probe.expectedResolverId, probe.responseWindowMillis)
-        val reply = DnsProbeReply(probe, 150, DnsResolverWitness(other, "another-resolver"), expected)
+        val other = DnsProbe(probe.expectedResolverId, probe.responseWindowMillis, stableContext)
+        val reply = DnsProbeReply(probe, 150, stableContext, DnsResolverWitness(other, "another-resolver"), expected)
 
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.MATCHES_REFERENCE),
-            assessDnsCrossCheck(probe, reply, reference),
+            assessStable(probe, reply, reference),
         )
         assertEquals(
             DnsCrossCheck(
                 DnsResolverIdentity.DifferentAuthenticated("another-resolver"),
                 DnsAnswerIntegrity.MATCHES_REFERENCE,
             ),
-            assessDnsCrossCheck(probe, reply.copy(resolverWitness = witness("another-resolver")), reference),
+            assessStable(probe, reply.copy(resolverWitness = witness("another-resolver")), reference),
         )
     }
 
     @Test
     fun changedRecordsNeedAReferenceButDoNotNeedResolverIdentity() {
         val changed = DnsAnswer.Records(setOf("A 192.0.2.3"))
-        val reply = DnsProbeReply(probe, 150, answer = changed)
+        val reply = DnsProbeReply(probe, 150, stableContext, answer = changed)
         val witnessedReply = reply.copy(resolverWitness = witness("another-resolver"))
         val otherResolver = DnsResolverIdentity.DifferentAuthenticated("another-resolver")
 
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE),
-            assessDnsCrossCheck(probe, reply, reference),
+            assessStable(probe, reply, reference),
         )
         assertEquals(
             DnsCrossCheck(otherResolver, DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE),
-            assessDnsCrossCheck(probe, witnessedReply, reference),
+            assessStable(probe, witnessedReply, reference),
         )
         assertEquals(
             DnsCrossCheck(otherResolver, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
-            assessDnsCrossCheck(probe, witnessedReply, null),
+            assessStable(probe, witnessedReply, null),
         )
     }
 
@@ -179,43 +181,43 @@ class DnsCrossCheckTest {
                 DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
                 DnsAnswerIntegrity.MATCHES_REFERENCE,
             ),
-            assessDnsCrossCheck(
+            assessStable(
                 probe,
-                DnsProbeReply(probe, 150, witness("configured-resolver"), absent),
+                DnsProbeReply(probe, 150, stableContext, witness("configured-resolver"), absent),
                 reference.copy(expectedAnswer = absent),
             ),
         )
         val existingReference = reference.copy(expectedAnswer = noData)
         assertEquals(
             DnsAnswerIntegrity.MATCHES_REFERENCE,
-            assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = noData), existingReference).answer,
+            assessStable(probe, DnsProbeReply(probe, 150, stableContext, answer = noData), existingReference).answer,
         )
         assertEquals(
             DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE,
-            assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = absent), existingReference).answer,
+            assessStable(probe, DnsProbeReply(probe, 150, stableContext, answer = absent), existingReference).answer,
         )
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE),
-            assessDnsCrossCheck(probe, DnsProbeReply(probe, 150, answer = absent), reference),
+            assessStable(probe, DnsProbeReply(probe, 150, stableContext, answer = absent), reference),
         )
     }
 
     @Test
     fun differentResolversCanReturnDifferentAllowedAnswers() {
-        val firstReply = DnsProbeReply(probe, 150, witness("configured-resolver"), expected)
-        val second = DnsProbe("other-resolver", probe.responseWindowMillis)
-        val secondReply = DnsProbeReply(second, 150, answer = variant)
+        val firstReply = DnsProbeReply(probe, 150, stableContext, witness("configured-resolver"), expected)
+        val second = DnsProbe("other-resolver", probe.responseWindowMillis, stableContext)
+        val secondReply = DnsProbeReply(second, 150, stableContext, answer = variant)
 
         assertEquals(
             DnsCrossCheck(
                 DnsResolverIdentity.ExpectedAuthenticated("configured-resolver"),
                 DnsAnswerIntegrity.MATCHES_REFERENCE,
             ),
-            assessDnsCrossCheck(probe, firstReply, reference),
+            assessStable(probe, firstReply, reference),
         )
         assertEquals(
             DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.ALLOWED_VARIATION),
-            assessDnsCrossCheck(second, secondReply, reference.copy(probe = second)),
+            assessStable(second, secondReply, reference.copy(probe = second)),
         )
     }
 
@@ -226,14 +228,61 @@ class DnsCrossCheckTest {
         val contradiction = unknown.copy(answer = DnsAnswerIntegrity.CONTRADICTS_CONTROLLED_REFERENCE)
 
         for (target in listOf("r-a", "r-b", "r-c")) {
-            val attempt = DnsProbe(target, probe.responseWindowMillis)
-            val reply = DnsProbeReply(attempt, 150, answer = changed)
-            assertEquals(contradiction, assessDnsCrossCheck(attempt, reply, reference.copy(probe = attempt)))
-            assertEquals(unknown, assessDnsCrossCheck(attempt, reply, null))
+            val attempt = DnsProbe(target, probe.responseWindowMillis, stableContext)
+            val reply = DnsProbeReply(attempt, 150, stableContext, answer = changed)
+            assertEquals(contradiction, assessStable(attempt, reply, reference.copy(probe = attempt)))
+            assertEquals(unknown, assessStable(attempt, reply, null))
         }
-        val different = DnsProbe("r-d", probe.responseWindowMillis)
-        assertEquals(unknown, assessDnsCrossCheck(different, DnsProbeReply(different, 150, answer = expected), null))
+        val different = DnsProbe("r-d", probe.responseWindowMillis, stableContext)
+        assertEquals(unknown, assessStable(different, DnsProbeReply(different, 150, stableContext, answer = expected), null))
     }
+
+    @Test
+    fun qualifiedContextMustRemainCurrentThroughReplyAndReference() {
+        val oldContext = EffectiveDnsContext()
+        val oldProbe = DnsProbe("configured-resolver", 100L..200L, oldContext)
+        val oldReference = ControlledDnsReference(oldProbe, oldContext, 120L..180L, expected)
+        val resolver = DnsResolverIdentity.ExpectedAuthenticated("configured-resolver")
+        val unknown = DnsCrossCheck(DnsResolverIdentity.InsufficientEvidence, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE)
+
+        val oldWitness = DnsResolverWitness(oldProbe, "configured-resolver")
+        for (answer in listOf(expected, DnsAnswer.NoData)) {
+            val oldReply = DnsProbeReply(oldProbe, 150, oldContext, oldWitness, answer)
+            assertEquals(unknown, assessDnsCrossCheck(oldProbe, oldReply, oldReference, stableContext))
+            assertEquals(
+                unknown,
+                assessDnsCrossCheck(oldProbe, oldReply.copy(contextAtCompletion = stableContext), oldReference, stableContext),
+            )
+        }
+
+        val pendingProbe = DnsProbe("configured-resolver", 100L..200L, contextAtIssue = null)
+        val pendingReply = DnsProbeReply(
+            pendingProbe, 150, stableContext, DnsResolverWitness(pendingProbe, "configured-resolver"), expected,
+        )
+        assertEquals(
+            unknown,
+            assessDnsCrossCheck(pendingProbe, pendingReply, reference.copy(probe = pendingProbe), stableContext),
+        )
+
+        val fresh = DnsProbeReply(probe, 150, stableContext, witness("configured-resolver"), expected)
+        assertEquals(DnsCrossCheck(resolver, DnsAnswerIntegrity.MATCHES_REFERENCE),
+            assessDnsCrossCheck(probe, fresh, reference, stableContext))
+        assertEquals(unknown, assessDnsCrossCheck(probe, fresh, reference, currentContext = null))
+        for (context in listOf(oldContext, null)) {
+            val staleReply = fresh.copy(contextAtCompletion = context)
+            assertEquals(unknown, assessDnsCrossCheck(probe, staleReply, reference, stableContext))
+        }
+        val staleReference = reference.copy(context = oldContext)
+        for (answer in listOf(expected, DnsAnswer.NoData)) {
+            assertEquals(
+                DnsCrossCheck(resolver, DnsAnswerIntegrity.INSUFFICIENT_EVIDENCE),
+                assessDnsCrossCheck(probe, fresh.copy(answer = answer), staleReference, stableContext),
+            )
+        }
+    }
+
+    private fun assessStable(probe: DnsProbe, reply: DnsProbeReply?, reference: ControlledDnsReference?) =
+        assessDnsCrossCheck(probe, reply, reference, stableContext)
 
     private fun witness(resolverId: String) = DnsResolverWitness(probe, resolverId)
 }
