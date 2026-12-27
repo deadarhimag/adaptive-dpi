@@ -70,6 +70,55 @@ class VpnLifecycleJournalTest {
     }
 
     @Test
+    fun lateServiceStopFromAIsIgnoredWhileEngineBIsRunning() {
+        val a = UUID(0, 1)
+        val b = UUID(0, 2)
+        val stops = mutableListOf<UUID>()
+        fun startEngine(session: UUID): String {
+            val id = "process:$session"
+            assertTrue(lifecycle.beginConsent(id))
+            lifecycle.update(id, VpnEvent.StartRequested)
+            assertTrue(lifecycle.attachService(id) { stops.add(session) })
+            lifecycle.update(id, VpnEvent.TransportTunCreated)
+            lifecycle.update(id, VpnEvent.EngineConfirmed)
+            assertEquals(VpnState.EngineRunning, lifecycle.state.value)
+            assertEquals(session, lifecycle.currentSessionId)
+            return id
+        }
+
+        // Синтетический вход на границе VpnController.serviceStopping → VpnLifecycle.update.
+        fun serviceStop(id: String) = { lifecycle.update(id, VpnEvent.StopRequested) }
+
+        val idA = startEngine(a)
+        val lateStop = serviceStop(idA)
+        lifecycle.stop()
+        lifecycle.serviceEnded(idA, VpnEvent.ServiceDestroyed)
+        assertEquals(VpnState.Idle, lifecycle.state.value)
+        assertNull(lifecycle.currentSessionId)
+
+        val idB = startEngine(b)
+        val before = recorded.toList()
+        lateStop()
+        assertEquals(VpnState.EngineRunning, lifecycle.state.value)
+        assertEquals(b, lifecycle.currentSessionId)
+        assertFalse(lifecycle.resourcesBlocked.value)
+        assertNull(lifecycle.cleanupDelay.value)
+        assertEquals(listOf(a), stops)
+        assertEquals(before, recorded)
+
+        serviceStop(idB).invoke()
+        assertEquals(VpnState.Stopping, lifecycle.state.value)
+        assertEquals(b, lifecycle.currentSessionId)
+        assertEquals(listOf(a), stops)
+        lifecycle.stop()
+        assertEquals(listOf(a, b), stops)
+        lifecycle.serviceEnded(idB, VpnEvent.ServiceDestroyed)
+        assertEquals(VpnState.Idle, lifecycle.state.value)
+        assertNull(lifecycle.currentSessionId)
+        assertEquals(listOf(a, b), recorded.filter { it.type == VpnEventType.Stopped }.map { it.sessionId })
+    }
+
+    @Test
     fun distinguishesFailuresAndDoesNotInventSystemRevocationOrTunCreation() {
         val denied = "process:${UUID.randomUUID()}"
         val unavailable = "process:${UUID.randomUUID()}"
