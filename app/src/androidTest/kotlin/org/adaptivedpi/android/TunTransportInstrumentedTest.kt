@@ -218,7 +218,7 @@ class TunTransportInstrumentedTest {
                 } finally {
                     if (ownsSession) {
                         var routeRemoved = false
-                        var stopFailed = false
+                        var stopFailure: Throwable? = null
                         try {
                             reportPhase("$session: запрашиваю остановку")
                             instrumentation.runOnMainSync { VpnController.stop() }
@@ -239,15 +239,21 @@ class TunTransportInstrumentedTest {
                                 c1AfterStop = final
                             }
                         } catch (cleanup: Throwable) {
-                            stopFailed = true
+                            stopFailure = cleanup
                             Log.w(TAG, "$session: ошибка остановки ${cleanup.javaClass.simpleName}. ${vpnDetails()}")
                             if (failure == null) throw cleanup
                             failure.addSuppressed(cleanup)
                         } finally {
                             try {
-                                try { activeTcp?.close() } finally { activeUdp?.close() }
+                                // use сохраняет первичную ошибку и добавляет отказы close к suppressed.
+                                activeUdp.use {
+                                    activeTcp.use {
+                                        (failure ?: stopFailure)?.let { throw it }
+                                    }
+                                }
                             } finally {
                                 try {
+                                    val stopFailed = stopFailure != null
                                     if (failure != null || stopFailed) tcpObservation.record {
                                         "checkpoint=afterStopAttempt idle=${VpnController.state.value == VpnState.Idle} " +
                                             "routeRemoved=$routeRemoved stopFailed=$stopFailed " +
