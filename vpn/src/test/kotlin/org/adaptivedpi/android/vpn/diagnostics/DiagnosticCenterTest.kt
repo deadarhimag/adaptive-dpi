@@ -58,6 +58,56 @@ class DiagnosticCenterTest {
     }
 
     @Test
+    fun savedAcknowledgementDoesNotReplayAfterAnInitialRecoveryWriteFailure() {
+        val directory = temporary.root
+        val id = UUID(0, 52)
+        val fresh = UUID(0, 53)
+        val offers = mutableListOf<UUID>()
+        fun journal() = DiagnosticJournal(directory)
+        fun open() = center(journal()) { offers.add(it.id) }.also { it.recordProcessExits(emptyList()) }
+
+        val first = center(journal())
+        first.markActive(running, id)
+        first.captureCrash(running, IOException(), id)
+        // Не удаётся только первая атомарная запись истории. Оба слота доступны для чтения.
+        Files.createDirectory(directory.resolve("journal.tmp").toPath())
+        val retry = open()
+        assertTrue(journal().read().isEmpty())
+        assertEquals(id, journal().readCrash()?.id)
+        assertEquals(id, journal().readActive()?.id)
+        retry.notifyOnce(id)
+        assertEquals(listOf(id), offers)
+        retry.acknowledge(id)
+        val saved = journal().read().single()
+        assertEquals(id, saved.id)
+        assertEquals(DiagnosticCode.AppCrash, saved.code)
+        assertTrue(saved.acknowledged && saved.notified)
+        println("saved=$id acknowledged=${saved.acknowledged} notified=${saved.notified} crash=${journal().readCrash()?.id} active=${journal().readActive()?.id}")
+
+        val file = directory.resolve("journal").toPath()
+        val backup = Files.move(file, file.resolveSibling("saved-history"))
+        Files.createDirectory(file)
+        try {
+            val blocked = open()
+            assertEquals(false, blocked.errorReport.historyRead)
+            val before = blocked.events.value
+            println("before notifyOnce: ${before.map { listOf(it.id, it.code, it.requiresNotification, it.acknowledged, it.notified) }}")
+            blocked.notifyOnce(id)
+            // Новый сбой при той же недоступности истории должен дойти до функции оповещения.
+            blocked.captureCrash(idle, IOException(), fresh)
+            val next = open()
+            assertEquals(false, next.errorReport.historyRead)
+            next.notifyOnce(fresh)
+            println("offers=$offers")
+            assertEquals(listOf(id, fresh), offers)
+            assertTrue(before.isEmpty())
+        } finally {
+            Files.delete(file)
+            Files.move(backup, file)
+        }
+    }
+
+    @Test
     fun unreadableHistoryIsRetriedAndMergedBeforeNewEventsReplaceIt() {
         val directory = temporary.root
         val journal = DiagnosticJournal(directory)
