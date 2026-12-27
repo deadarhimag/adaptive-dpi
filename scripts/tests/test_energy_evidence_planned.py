@@ -87,6 +87,30 @@ class PlannedEnergyEvidenceTest(unittest.TestCase):
         self.assertIn("planned_pair_coverage_incomplete", ca["effect"]["reasons"])
         self.assertEqual(ca["effect"]["status"], "uncertain")
 
+    def test_incomparable_pair_preserves_summary_but_leaves_plan_uncertain(self):
+        third = repeat(3, "ABC", (10, 13, 30))
+        third[2]["conditions"]["temperature_c"] = 24
+        data = repeat(1, "ABC") + repeat(2, "CBA") + third
+        result = comparisons(report(data, "ABC", "CBA", "ABC"))
+        contrast = result["C-A"]
+
+        self.assertEqual(contrast["planned_pairs"], 3)
+        self.assertEqual(contrast["eligible_planned_pairs"], 2)
+        self.assertEqual(contrast["eligible_planned_slot_gaps"], {-2: 1, 2: 1})
+        self.assertEqual(contrast["exclusions_by_reason"], {"conditions.temperature_c": 1})
+        self.assertEqual([(pair["repeat"], pair["arithmetic_difference"], pair["eligible"])
+                          for pair in contrast["pairs"]], [(1, 6, True), (2, 6, True), (3, 20, False)])
+        self.assertEqual(contrast["summary"]["n"], 2)
+        self.assertEqual(contrast["summary"]["mean"], 6)
+        self.assertEqual(contrast["summary"]["sample_sd"], 0)
+        self.assertEqual(contrast["effect"]["status"], "uncertain")
+        self.assertEqual(contrast["effect"]["reasons"], ["planned_pair_coverage_incomplete"])
+
+        unaffected = result["B-A"]
+        self.assertEqual(unaffected["eligible_planned_pairs"], 3)
+        self.assertEqual(unaffected["summary"]["mean"], 3)
+
+
     def test_order_reversal_and_asymmetric_gaps_are_checked_per_contrast(self):
         same_side = comparisons(report(repeat(1, "ABC") + repeat(2, "ACB"), "ABC", "ACB"))
         for name in ("B-A", "C-A"):
