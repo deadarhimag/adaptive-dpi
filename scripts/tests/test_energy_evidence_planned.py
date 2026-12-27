@@ -300,3 +300,58 @@ class PlannedEnergyEvidenceTest(unittest.TestCase):
                 self.assertEqual(pair["different_conditions"], fields)
                 self.assertEqual(pair["reasons"], [{"status": status, "code": field} for field in fields])
                 self.assertEqual(pair["causal_product_conclusion"], "unavailable")
+
+    def test_cli_keeps_idle_and_active_plan_groups_separate(self):
+        orders = {"idle": ("ABC", "CBA"), "active": ("BCA", "ACB")}
+        idle = repeat(1, "ABC", (10, 11, 13), group="idle") + repeat(2, "CBA", (10, 11, 13), group="idle")
+        active = repeat(1, "BCA", useful_bytes=2**29, group="active") + repeat(
+            2, "ACB", useful_bytes=2**29, group="active")
+        for window in active:
+            window["interval"]["start_s"] += 5000
+            window["interval"]["end_s"] += 5000
+        groups = [{"group_id": name, "duration_s": 60,
+                   "repeats": [{"repeat": number, "sequence": list(order)}
+                               for number, order in enumerate(sequence, 1)]}
+                  for name, sequence in orders.items()]
+        plan = {"series": [{"series_id": "sample-series", "groups": groups}]}
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            observations = root / "observations.json"
+            observations.write_text(json.dumps(series(idle + active)), encoding="utf-8")
+            plan_path = root / "plan.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            output = root / "result"
+            process = subprocess.run([sys.executable, "-B", "-X", "utf8", str(ENERGY / "energy_analysis.py"),
+                                      "analyze", str(observations), "--plan", str(plan_path),
+                                      "--output", str(output)], capture_output=True)
+            self.assertEqual(process.returncode, 0, process.stderr.decode("utf-8", errors="replace"))
+            report = json.loads((output / "report.json").read_text(encoding="utf-8"))
+
+        recorded, = report["series"]
+        result = {group["group_id"]: group for group in recorded["groups"]}
+        self.assertEqual(len(recorded["groups"]), 2)
+        self.assertEqual(set(result), {"idle", "active"})
+        for name, delta, volume_delta, offsets in (
+            ("idle", 3, None, {"-2": 1, "2": 1}),
+            ("active", 6, 12, {"-1": 1, "1": 1}),
+        ):
+            with self.subTest(group=name):
+                group = result[name]
+                self.assertEqual(group["scenarios"], [name])
+                self.assertEqual(group["observation_count"], 6)
+                self.assertEqual(group["controlled_repeat_count"], 2)
+                channel, = group["controlled"]
+                contrast = channel["comparisons"]["C-A"]
+                self.assertEqual(contrast["planned_pairs"], 2)
+                self.assertEqual(contrast["eligible_planned_pairs"], 2)
+                self.assertEqual(contrast["eligible_planned_slot_gaps"], offsets)
+                self.assertEqual([(pair["repeat"], pair["observations"]) for pair in contrast["pairs"]],
+                                 [(number, {"A": f"{name}-{number}-A", "C": f"{name}-{number}-C"})
+                                  for number in (1, 2)])
+                self.assertEqual(contrast["summary"]["mean"], delta)
+                per_volume = contrast["normalized_summaries"]["charge_mAh_per_GiB"]
+                if volume_delta is None:
+                    self.assertIsNone(per_volume)
+                else:
+                    self.assertEqual((per_volume["n"], per_volume["mean"]), (2, volume_delta))
