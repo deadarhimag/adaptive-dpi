@@ -64,6 +64,15 @@ private fun confirmedMissing(file: File): Boolean = try {
     false
 }
 
+private fun confirmedEmpty(file: File): Boolean = try {
+    val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+    attributes.isRegularFile && attributes.size() == 0L
+} catch (_: IOException) {
+    false
+} catch (_: SecurityException) {
+    false
+}
+
 /** Обращения к хранилищу сериализованы. Сетевые потоки его не вызывают. */
 internal class TransportLogStore(
     val directory: File,
@@ -150,9 +159,18 @@ internal class TransportLogStore(
             recent.removeAll { it.first in lostSlots }
         }
         val current = segments.lastOrNull()
-        val target = if (current == null || !current.appendable || file(current.slot).length() + data.size > segmentBytes) {
-            rotate()
-        } else current
+        val length = current?.let { file(it.slot).length() } ?: 0L
+        val target = when {
+            current == null -> rotate()
+            length == 0L && confirmedEmpty(file(current.slot)) -> {
+                segments.removeLast()
+                recent.removeAll { it.first == current.slot }
+                markIndexIncomplete()
+                rotate()
+            }
+            !current.appendable || length + data.size > segmentBytes -> rotate()
+            else -> current
+        }
         try {
             FileOutputStream(file(target.slot), true).use { it.write(data) }
             target.count++

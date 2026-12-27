@@ -261,6 +261,46 @@ class TransportJournalTest {
     }
 
     @Test
+    fun exportKeepsFirstRecordAppendedAfterActiveSegmentWasEmptied() = runBlocking {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            journal.flush()
+            val before = journal.state.value
+            val old = before.entries.single()
+            assertEquals(1, before.storedRecords)
+            assertTrue(before.indexComplete && before.bytesComplete)
+
+            val segment = File(directory, "transport-log-0")
+            assertTrue(segment.isFile && segment.length() > 0L)
+            java.io.RandomAccessFile(segment, "rw").use { it.setLength(0) }
+            assertTrue(segment.isFile)
+            assertEquals(0L, segment.length())
+
+            session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+            journal.flush()
+            val appended = journal.state.value
+            val new = appended.entries.single { it.firstTime.toEpochMilli() == 2000L }
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(listOf(new.text()), lines.filter { it == old.text() || it == new.text() })
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+            assertFalse(appended.indexComplete)
+            assertTrue(appended.bytesComplete)
+            assertEquals(1, appended.storedRecords)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun exportWarnsAfterSkippedLineAndRetainsIndexCount() = runBlocking {
         val dir = temporary.newFolder()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
