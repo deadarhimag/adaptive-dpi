@@ -149,7 +149,13 @@ class FixtureCounter(socketserver.BaseRequestHandler):
         source = self.server.long_tcp
         with source.counter_lock:
             accepted = source.accepted
+        self.request.settimeout(4)
         self.request.sendall(struct.pack("!I", accepted))
+        # У счётчика сервер отправляет первым. Дождаться закрытия клиента, чтобы AVD получил ответ до закрытия сервера.
+        try:
+            self.request.recv(1)
+        except TimeoutError:
+            pass
 
 
 def start_https(address, cert, key):
