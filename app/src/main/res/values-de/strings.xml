@@ -99,6 +99,15 @@
     <string name="diagnostic_missing">Bericht ist nicht mehr verfügbar</string>
     <string name="diagnostic_export_all">Diagnosedaten exportieren</string>
     <string name="vpn_journal_title">VPN-Ereignisprotokoll</string>
+    <string name="vpn_journal_show_summary">Protokollübersicht anzeigen</string>
+    <string name="vpn_journal_hide_summary">Protokollübersicht ausblenden</string>
+    <string name="vpn_journal_summary_scope">Gezählt werden die aktuellen Protokolleinträge. Das Protokoll speichert nur einen begrenzten Verlauf.</string>
+    <string name="vpn_journal_summary_partial">Unvollständige Daten. Gezählt werden nur verfügbare Einträge.</string>
+    <string name="vpn_journal_summary_unknown">Die Anzahl der Einträge ist unbekannt. Es sind keine Einträge zum Zählen verfügbar.</string>
+    <string name="vpn_journal_summary_total">Gezählte Einträge: %1$d</string>
+    <string name="vpn_journal_summary_info">Informationseinträge: %1$d</string>
+    <string name="vpn_journal_summary_warning">Warnungen: %1$d</string>
+    <string name="vpn_journal_summary_error">Fehler: %1$d</string>
     <string name="vpn_journal_empty">Das Protokoll enthält noch keine VPN-Ereignisse.</string>
     <string name="vpn_journal_loading">VPN-Ereignisprotokoll wird geladen</string>
     <string name="vpn_journal_unreadable">Beschädigte Einträge auf dem Datenträger: %1$d. Der Verlauf ist unvollständig.</string>

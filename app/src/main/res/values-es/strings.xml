@@ -99,6 +99,15 @@
     <string name="diagnostic_missing">El informe ya no está disponible</string>
     <string name="diagnostic_export_all">Exportar el diagnóstico</string>
     <string name="vpn_journal_title">Registro de eventos de VPN</string>
+    <string name="vpn_journal_show_summary">Mostrar resumen del registro</string>
+    <string name="vpn_journal_hide_summary">Ocultar resumen del registro</string>
+    <string name="vpn_journal_summary_scope">El recuento se basa en las entradas actuales. El registro conserva un historial limitado.</string>
+    <string name="vpn_journal_summary_partial">Datos incompletos. Solo se cuentan las entradas disponibles.</string>
+    <string name="vpn_journal_summary_unknown">Se desconoce el número de entradas. No hay entradas disponibles para el recuento.</string>
+    <string name="vpn_journal_summary_total">Entradas contadas: %1$d</string>
+    <string name="vpn_journal_summary_info">Entradas informativas: %1$d</string>
+    <string name="vpn_journal_summary_warning">Advertencias: %1$d</string>
+    <string name="vpn_journal_summary_error">Errores: %1$d</string>
     <string name="vpn_journal_empty">Todavía no hay eventos de VPN en el registro</string>
     <string name="vpn_journal_loading">Cargando el registro de eventos…</string>
     <string name="vpn_journal_unreadable">Entradas dañadas en disco: %1$d. El historial está incompleto.</string>

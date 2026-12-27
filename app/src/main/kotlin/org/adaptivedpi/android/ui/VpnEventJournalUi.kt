@@ -40,6 +40,7 @@ import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
+import org.adaptivedpi.android.vpn.diagnostics.VpnEventLevel
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
 import org.adaptivedpi.android.vpn.diagnostics.descriptionRes
 import org.adaptivedpi.android.vpn.diagnostics.displayDetails
@@ -189,6 +190,7 @@ private fun JournalList(
         if (history.unreadableRecords > 0) {
             Text(stringResource(R.string.vpn_journal_unreadable, history.unreadableRecords), color = MaterialTheme.colorScheme.error)
         }
+        if (history.loaded) VpnJournalSummary(history)
         val placeholder = journalPlaceholder(history)
         if (placeholder != null) {
             Text(stringResource(placeholder))
@@ -199,6 +201,33 @@ private fun JournalList(
             TextButton(onClick = onClear) { Text(stringResource(R.string.vpn_journal_clear)) }
         }
     }
+}
+
+@Composable
+private fun VpnJournalSummary(history: VpnEventHistoryState) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    TextButton(onClick = { expanded = !expanded }) {
+        Text(stringResource(if (expanded) R.string.vpn_journal_hide_summary else R.string.vpn_journal_show_summary))
+    }
+    if (!expanded) return
+
+    val incomplete = history.storageError || history.droppedInformational > 0 ||
+        history.droppedCritical > 0 || history.unreadableRecords > 0
+    if (incomplete && history.entries.isEmpty()) {
+        Text(stringResource(R.string.vpn_journal_summary_unknown))
+        return
+    }
+
+    val counts = history.entries.groupingBy { it.type.level }.eachCount()
+    Text(
+        stringResource(if (incomplete) R.string.vpn_journal_summary_partial else R.string.vpn_journal_summary_scope),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Text(stringResource(R.string.vpn_journal_summary_total, history.entries.size))
+    Text(stringResource(R.string.vpn_journal_summary_info, counts[VpnEventLevel.INFO] ?: 0))
+    Text(stringResource(R.string.vpn_journal_summary_warning, counts[VpnEventLevel.WARNING] ?: 0))
+    Text(stringResource(R.string.vpn_journal_summary_error, counts[VpnEventLevel.ERROR] ?: 0))
 }
 
 internal fun List<VpnJournalEvent>.indexForResize(selectedId: String): Int =

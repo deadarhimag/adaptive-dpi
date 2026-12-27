@@ -100,6 +100,15 @@
     <string name="diagnostic_export_all">Export diagnostics</string>
     <string name="theme_save_failed">Could not confirm that the theme was saved</string>
     <string name="vpn_journal_title">VPN event log</string>
+    <string name="vpn_journal_show_summary">Show log summary</string>
+    <string name="vpn_journal_hide_summary">Hide log summary</string>
+    <string name="vpn_journal_summary_scope">Counts cover the current log entries. The log retains a limited history.</string>
+    <string name="vpn_journal_summary_partial">Incomplete data. Counts include only available entries.</string>
+    <string name="vpn_journal_summary_unknown">The entry count is unknown. No entries are available to count.</string>
+    <string name="vpn_journal_summary_total">Entries counted: %1$d</string>
+    <string name="vpn_journal_summary_info">Informational entries: %1$d</string>
+    <string name="vpn_journal_summary_warning">Warnings: %1$d</string>
+    <string name="vpn_journal_summary_error">Errors: %1$d</string>
     <string name="vpn_journal_empty">No VPN events yet</string>
     <string name="vpn_journal_loading">Loading VPN events</string>
     <string name="vpn_journal_unreadable">Unreadable entries on disk: %1$d. Event history is incomplete.</string>
