@@ -214,6 +214,53 @@ class TransportJournalTest {
     }
 
     @Test
+    fun exportDetectsMissingWholeRecordAtEndOfIndexedSegment() = runBlocking {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+            journal.flush()
+            val original = journal.state.value
+            val (last, first) = original.entries
+            assertEquals(2, original.storedRecords)
+            assertTrue(original.indexComplete && original.bytesComplete)
+
+            val segment = File(directory, "transport-log-0")
+            val data = segment.readBytes()
+            assertEquals(3, data.count { it == '\n'.code.toByte() })
+            assertEquals('\n'.code.toByte(), data.last())
+            val prefixLength = data.copyOf(data.lastIndex).lastIndexOf('\n'.code.toByte()) + 1
+            java.io.RandomAccessFile(segment, "rw").use { it.setLength(prefixLength.toLong()) }
+            journal.flush()
+            val measured = journal.state.value
+            assertEquals(prefixLength.toLong(), measured.bytes)
+            assertTrue(measured.bytesComplete && measured.indexComplete)
+            assertEquals(2, measured.storedRecords)
+
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(listOf(first.text()), lines.filter { it == first.text() || it == last.text() })
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+
+            journal.flush()
+            val observed = journal.state.value
+            assertFalse(observed.indexComplete)
+            assertTrue(observed.storageError && observed.bytesComplete)
+            assertEquals(prefixLength.toLong(), observed.bytes)
+            assertEquals(2, observed.storedRecords)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun exportWarnsAfterSkippedLineAndRetainsIndexCount() = runBlocking {
         val dir = temporary.newFolder()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)

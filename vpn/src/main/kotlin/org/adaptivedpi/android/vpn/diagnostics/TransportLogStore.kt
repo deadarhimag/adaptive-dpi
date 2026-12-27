@@ -165,7 +165,14 @@ internal class TransportLogStore(
     }
 
     fun forEachEntry(visit: (TransportLogEntry) -> Unit) {
-        for (segment in segments) scan(segment, visit)
+        for (segment in segments) {
+            var readRecords = 0
+            scan(segment) { entry ->
+                readRecords++
+                visit(entry)
+            }
+            if (readRecords < segment.count) markIndexIncomplete()
+        }
     }
 
     fun clear(): Boolean {
