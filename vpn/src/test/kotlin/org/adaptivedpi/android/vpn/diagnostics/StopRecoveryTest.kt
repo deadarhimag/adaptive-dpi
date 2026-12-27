@@ -27,6 +27,26 @@ class StopRecoveryTest {
         fixture.assertRecovery(null)
     }
 
+    @Test fun lateRevocationConflictsWithAnOtherwiseCompletedStopOnlyForItsOwnSession() {
+        val fixture = Fixture(folder.root)
+        val (terminal, request) = fixture.completed()
+        // При позднем отзыве остаётся отдельная запись, а выбранное завершение Stop сохраняется.
+        val revoked = VpnJournalEvent.create(
+            VpnEventType.SystemRevoked, fixture.session, state = VpnState.Stopping,
+            time = request.time.plusNanos(1_000_000),
+        )
+        fun restoreWith(event: VpnJournalEvent, expected: DiagnosticCode?) {
+            val history = listOf(terminal, event, request)
+            fixture.store.write(history)
+            assertEquals(history, fixture.store.read())
+            fixture.assertRecovery(expected)
+        }
+
+        restoreWith(revoked, DiagnosticCode.VpnInterrupted)
+        fixture.resetDiagnosticJournal()
+        restoreWith(revoked.copy(sessionId = UUID(0, 2)), null)
+    }
+
     @Test fun aStopFromAnotherGenerationDoesNotSuppressInterruption() {
         val fixture = Fixture(folder.root)
         fixture.store.write(fixture.completed(id = UUID(0, 2)))
