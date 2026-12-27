@@ -1,5 +1,6 @@
 """Synthetic controls for the energy-plan extension."""
 
+from decimal import Decimal
 import json
 from pathlib import Path
 import re
@@ -121,6 +122,40 @@ class PlannedEnergyEvidenceTest(unittest.TestCase):
         self.assertIsNone(legacy["planned_pairs"])
         self.assertIn("plan_unavailable", legacy["effect"]["reasons"])
         self.assertEqual(legacy["effect"]["status"], "uncertain")
+
+    def test_same_sign_with_large_dispersion_remains_uncertain(self):
+        # ER-01b: четыре полных повтора с одинаковой нагрузкой и обратным порядком.
+        orders = ("BCA", "ACB", "BCA", "ACB")
+        charges_abc = ((38, 40, 39), (40, 42, 41), (42, 44, 43), (40, 42, 57))
+        duration = 900
+        observations = []
+        for number, (order, charges) in enumerate(zip(orders, charges_abc), 1):
+            windows = repeat(number, order, charges, duration=duration, temperature=26, useful_bytes=64 * 2**20)
+            for window, charge in zip(windows, charges):
+                start = number * 5000 + order.index(window["mode"]) * 1500
+                window["interval"].update(start_s=start, end_s=start + duration)
+                window["work"]["first_byte_ms"] = 37
+                window["measurements"][0].update(start=600, end=600 - charge, resolution=Decimal("0.04"),
+                                                 uncertainty=Decimal("0.06"))
+            observations.extend(windows)
+
+        planned = group_plan(*orders)
+        planned["duration_s"] = duration
+        result = analyze([series(observations)], {"sample-series": {"controlled": planned}})
+        contrast = comparisons(result)["C-A"]
+
+        self.assertEqual(contrast["suitability"], ["suitable"])
+        self.assertEqual(contrast["planned_pairs"], 4)
+        self.assertEqual(contrast["eligible_planned_pairs"], 4)
+        self.assertEqual(contrast["eligible_planned_slot_gaps"], {-1: 2, 1: 2})
+        self.assertEqual([pair["arithmetic_difference"] for pair in contrast["pairs"]], [1, 1, 1, 17])
+        self.assertEqual(contrast["summary"]["mean"], 5)
+        self.assertEqual(contrast["summary"]["sample_sd"], 8)
+        effect = contrast["effect"]
+        self.assertTrue(effect["source_distinguishable_in_all_eligible_pairs"])
+        self.assertEqual(effect["status"], "uncertain")
+        self.assertEqual(effect["reasons"], ["sample_sd_at_least_absolute_mean"])
+
 
     def test_recorded_heterogeneity_suppresses_pooled_and_within_order_summaries(self):
         data = repeat(1, "ABC", useful_bytes=100) + repeat(2, "ABC", temperature=24, useful_bytes=200)
