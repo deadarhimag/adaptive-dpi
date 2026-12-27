@@ -66,7 +66,7 @@ internal class DiagnosticCenter(
     @Synchronized
     fun recordProcessExits(records: List<ProcessExitRecord>) {
         if (!historyRead) readHistory()?.let {
-            current.value = journal.bounded(current.value + it)
+            current.value = journal.bounded(mergeHistory(current.value, it))
             publishErrorReport()
         }
         if (!historyRead) return
@@ -212,10 +212,30 @@ internal class DiagnosticCenter(
         val previous = journal.processExitIds
         val ids = if (observedExits.isEmpty()) previous else
             (observedExits + previous).distinct().take(ExitReasonReader.MAX_RECORDS)
-        val bounded = journal.bounded(entries + unread.orEmpty(), ids)
+        val bounded = journal.bounded(mergeHistory(entries, unread.orEmpty()), ids)
         current.value = bounded
         publishErrorReport()
         return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+    }
+
+    private fun mergeHistory(entries: List<DiagnosticEvent>, history: List<DiagnosticEvent>): List<DiagnosticEvent> {
+        if (history.isEmpty()) return entries
+        val restored = history.toMutableList()
+        val pending = entries.mapNotNull { event ->
+            val index = restored.indexOfFirst { it.id == event.id }
+            if (index < 0) return@mapNotNull event
+            val saved = restored[index]
+            // Причина сохраняет своё место в истории, а обе отметки относятся к UUID события.
+            val preferSaved = event.code == DiagnosticCode.VpnInterrupted && saved.code != DiagnosticCode.VpnInterrupted
+            val merged = (if (preferSaved) saved else event).copy(
+                acknowledged = event.acknowledged || saved.acknowledged,
+                notified = event.notified || saved.notified,
+            )
+            if (!preferSaved) return@mapNotNull merged
+            restored[index] = merged
+            null
+        }
+        return pending + restored
     }
 
     private fun readHistory() = runCatching(journal::read).onSuccess { historyRead = true }.getOrNull()
