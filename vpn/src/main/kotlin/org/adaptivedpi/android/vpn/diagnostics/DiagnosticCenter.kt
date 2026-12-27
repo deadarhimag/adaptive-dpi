@@ -182,9 +182,10 @@ internal class DiagnosticCenter(
             stopped
         }
         if (crash == null && interrupted == null) return emptyList()
+        val crashCoversInterruption = crash?.vpn?.mayHaveActiveVpn == true
         val recovered = buildList {
             if (crash != null) add(crash)
-            if (interrupted != null && crash?.vpn?.mayHaveActiveVpn != true) {
+            if (interrupted != null && !crashCoversInterruption) {
                 add(journal.stamp(interrupted.copy(timeMillis = journal.now())))
             }
         }
@@ -195,13 +196,15 @@ internal class DiagnosticCenter(
         }
         // Первой успешной записью после отказа может стать сохранение отметки оповещения или подтверждения.
         pendingRecoveryCleanup = {
-            if (crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }) {
+            val crashSaved = crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }
+            if (crashSaved) {
                 synchronized(crashLock) {
                     runCatching { if (journal.readCrash() == crash) journal.clearCrash() }
                 }
             }
-            if (interrupted != null && current.value.any { it.id == interrupted.id || it.id == crash?.id }) {
-                clearActive(interrupted.id)
+            if (interrupted != null) {
+                val transferred = if (crashCoversInterruption) crashSaved else current.value.any { it.id == interrupted.id }
+                if (transferred) clearActive(interrupted.id)
             }
         }
         store(newEvents + current.value)
