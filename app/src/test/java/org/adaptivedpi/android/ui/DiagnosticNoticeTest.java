@@ -3,24 +3,31 @@ package org.adaptivedpi.android.ui;
 import org.adaptivedpi.android.vpn.VpnState;
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode;
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent;
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticJournal;
 import org.adaptivedpi.android.vpn.diagnostics.KnownFlag;
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState;
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType;
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent;
 import org.adaptivedpi.android.vpn.diagnostics.VpnSnapshot;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 
+import java.io.File;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 
 public final class DiagnosticNoticeTest {
+    @Rule public final TemporaryFolder journalFolder = TemporaryFolder.builder().assureDeletion().build();
+
     private static final OffsetDateTime WALL_TIME = OffsetDateTime.parse("2026-01-01T00:00:00Z");
     private static final UUID SESSION_A = new UUID(0, 1);
     private static final UUID SESSION_B = new UUID(0, 2);
@@ -76,11 +83,42 @@ public final class DiagnosticNoticeTest {
         assertSame(unrelated, DiagnosticNoticeKt.diagnosticDialogEvent(List.of(current, unrelated), null));
     }
 
+    @Test
+    public void crashBannerSkipsAcknowledgedFirstRecordAfterReopeningJournal() throws Exception {
+        var directory = journalFolder.newFolder("diagnostics");
+        var first = diagnostic(SESSION_A, DiagnosticCode.AppCrash, VpnState.EngineRunning, true);
+        var second = diagnostic(SESSION_B, DiagnosticCode.AppCrash, VpnState.EngineRunning);
+        var noAudit = new VpnEventHistoryState();
+
+        journal(directory).write(List.of(first, second), List.of());
+        var confirmed = journal(directory).read();
+        assertEquals(List.of(first, second), confirmed);
+        assertEquals(SESSION_B, DiagnosticNoticeKt.crashBannerNotice(confirmed, noAudit, false).getEvent().getId());
+
+        // Порядок и параметры приоритета те же, меняется только подтверждение первой записи.
+        var firstUnread = diagnostic(SESSION_A, DiagnosticCode.AppCrash, VpnState.EngineRunning);
+        journal(directory).write(List.of(firstUnread, second), List.of());
+        var unread = journal(directory).read();
+        assertEquals(List.of(firstUnread, second), unread);
+        assertEquals(SESSION_A, DiagnosticNoticeKt.crashBannerNotice(unread, noAudit, false).getEvent().getId());
+    }
+
+    private static DiagnosticJournal journal(File directory) {
+        return new DiagnosticJournal(
+                directory, 32, 32 * 1024, 7 * 24 * 60 * 60 * 1000L,
+                () -> WALL_TIME.toInstant().toEpochMilli(), () -> 0L, 1
+        );
+    }
+
     private static DiagnosticEvent diagnostic(UUID id, DiagnosticCode code, VpnState state) {
+        return diagnostic(id, code, state, false);
+    }
+
+    private static DiagnosticEvent diagnostic(UUID id, DiagnosticCode code, VpnState state, boolean acknowledged) {
         return new DiagnosticEvent(
                 id, WALL_TIME.toInstant().toEpochMilli(), code, "1.0", 29, "10",
                 new VpnSnapshot(state, KnownFlag.Unknown, KnownFlag.Unknown),
-                null, List.of(), false, false, null, null
+                null, List.of(), acknowledged, false, null, null
         );
     }
 
