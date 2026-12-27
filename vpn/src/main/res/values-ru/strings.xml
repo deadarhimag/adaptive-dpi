@@ -5,6 +5,7 @@
     <string name="vpn_notification_message">Сетевой движок пока не подключён</string>
     <string name="vpn_notification_experiment_title">Экспериментальный сеанс VPN</string>
     <string name="vpn_notification_experiment">Локальный транспорт для одного IPv4-адреса</string>
+    <string name="vpn_notification_stopping">Остановка VPN…</string>
     <string name="vpn_notification_stop">Остановить</string>
     <string name="vpn_revoked_channel">Отключение VPN системой</string>
     <string name="vpn_revoked_title">VPN отключён системой</string>

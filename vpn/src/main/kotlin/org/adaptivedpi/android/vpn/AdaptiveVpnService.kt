@@ -16,7 +16,6 @@ import android.net.NetworkRequest
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
-import android.os.LocaleList
 import android.os.Looper
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
@@ -62,8 +61,7 @@ class AdaptiveVpnService : VpnService() {
     private var sessionId: String? = null
     private var tunnel: ParcelFileDescriptor? = null
     private var foregroundRequested = false
-    private data class ForegroundNotice(val sessionId: String?, val experiment: Boolean, val locales: LocaleList)
-    @Volatile private var foregroundNotice: ForegroundNotice? = null
+    private var foregroundNotice: ForegroundNotice? = null
     private var termination = VpnEvent.ServiceDestroyed
     private var terminationCode: DiagnosticCode? = null
     private var stopStartedAt = 0L
@@ -103,7 +101,7 @@ class AdaptiveVpnService : VpnService() {
     override fun onCreate() {
         super.onCreate()
         serviceScope.launch {
-            VpnNotificationLanguage.changes.collect { refreshForegroundLanguage() }
+            VpnNotificationLanguage.changes.collect { refreshForegroundNotice() }
         }
     }
 
@@ -196,7 +194,9 @@ class AdaptiveVpnService : VpnService() {
             val experiment = experimentalTarget != null || applicationPackage != null
             if (experiment) transportDiagnostics = attachedId?.toSessionUuid()?.let(TransportDiagnostics::newSession)
             if (attachedId != null && VpnController.state.value == VpnState.Stopping) finishSession()
-            withContext(SESSION_IO) { showForegroundNotification(attachedId, experiment) }
+            foregroundNotice = withContext(SESSION_IO) { showForegroundNotification(attachedId, experiment) }
+            // Stop или смена языка могли прийти во время первой публикации.
+            refreshForegroundNotice()
             if (shutdown.started) return
             if (attachedId == null || VpnController.state.value == VpnState.Stopping) {
                 if (attachedId == sessionId) finishSession()
@@ -597,8 +597,10 @@ class AdaptiveVpnService : VpnService() {
     }
 
     private suspend fun releaseResources(): Released {
+        refreshForegroundNotice()
         sessionStart?.join()
         sessionStart = null
+        foregroundNotice = null
         TransportTestHooks.fixtureRouteEnded(this)
         val runningTransport = transport
         transport = null
@@ -689,11 +691,12 @@ class AdaptiveVpnService : VpnService() {
         if (read()) KnownFlag.Yes else KnownFlag.No
     }.getOrDefault(KnownFlag.Unknown)
 
-    private fun showForegroundNotification(id: String?, experiment: Boolean) {
+    private fun showForegroundNotification(id: String?, experiment: Boolean): ForegroundNotice {
         val manager = checkNotNull(getSystemService(NotificationManager::class.java))
         VpnRevokedNotice.cancel(this)
         val localized = VpnNotificationLanguage.context(this)
-        val notice = ForegroundNotice(id, experiment, localized.resources.configuration.locales)
+        val tags = localized.resources.configuration.locales.toLanguageTags()
+        val notice = ForegroundNotice(id, experiment, tags, stopping = shutdown.started)
         val notification = buildForegroundNotification(manager, notice, localized)
         foregroundRequested = true
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -702,24 +705,22 @@ class AdaptiveVpnService : VpnService() {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_NONE
         }
         startForeground(NOTIFICATION_ID, notification, type)
-        foregroundNotice = notice
-        // Язык мог смениться, пока служба впервые публиковала уведомление.
-        serviceScope.launch { refreshForegroundLanguage() }
+        return notice
     }
 
-    private fun refreshForegroundLanguage() {
+    private fun refreshForegroundNotice() {
         val notice = foregroundNotice ?: return
-        if (shutdown.started || destroyed || notice.sessionId != sessionId) return
-        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (destroyed) return
         runCatching {
             val localized = VpnNotificationLanguage.context(this)
-            val locales = localized.resources.configuration.locales
-            if (notice.locales == locales) return
-            val visible = manager.activeNotifications.any {
+            val tags = localized.resources.configuration.locales.toLanguageTags()
+            val updated = notice.updateFor(sessionId, shutdown.started, tags) ?: return
+            val manager = getSystemService(NotificationManager::class.java) ?: return
+            // Смена языка не возвращает скрытое уведомление. Stop возможен ещё до появления N01 в списке.
+            val publish = updated.stopping || manager.activeNotifications.any {
                 it.id == NOTIFICATION_ID && it.tag == null && it.notification.channelId == CHANNEL_ID
             }
-            if (visible) {
-                val updated = notice.copy(locales = locales)
+            if (publish) {
                 manager.notify(NOTIFICATION_ID, buildForegroundNotification(manager, updated, localized))
                 foregroundNotice = updated
             }
@@ -735,10 +736,15 @@ class AdaptiveVpnService : VpnService() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, localized.getString(R.string.vpn_channel_name), NotificationManager.IMPORTANCE_LOW),
         )
+        val message = when {
+            notice.stopping -> R.string.vpn_notification_stopping
+            experiment -> R.string.vpn_notification_experiment
+            else -> R.string.vpn_notification_message
+        }
         val builder = Notification.Builder(this, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_vpn_notification)
             .setContentTitle(localized.getString(if (experiment) R.string.vpn_notification_experiment_title else R.string.vpn_notification_title))
-            .setContentText(localized.getString(if (experiment) R.string.vpn_notification_experiment else R.string.vpn_notification_message))
+            .setContentText(localized.getString(message))
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -746,7 +752,7 @@ class AdaptiveVpnService : VpnService() {
             builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE)
         }
 
-        val id = notice.sessionId
+        val id = notice.stopSessionId
         if (id != null) {
             // Extras не участвуют в идентичности PendingIntent. URI разделяет уведомления сеансов.
             val intent = Intent(this, AdaptiveVpnService::class.java)

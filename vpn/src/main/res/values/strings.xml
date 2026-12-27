@@ -6,6 +6,7 @@
     <string name="vpn_notification_message">The network engine is not connected yet</string>
     <string name="vpn_notification_experiment_title">Experimental VPN session</string>
     <string name="vpn_notification_experiment">Experimental local transport</string>
+    <string name="vpn_notification_stopping">Stopping VPN…</string>
     <string name="vpn_notification_stop">Stop</string>
     <string name="vpn_revoked_channel">VPN disconnections by the system</string>
     <string name="vpn_revoked_title">VPN permission revoked</string>

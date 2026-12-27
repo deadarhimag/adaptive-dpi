@@ -5,6 +5,7 @@
     <string name="vpn_notification_message">El motor de red aún no está conectado</string>
     <string name="vpn_notification_experiment_title">Sesión experimental de VPN</string>
     <string name="vpn_notification_experiment">Transporte local para una dirección IPv4</string>
+    <string name="vpn_notification_stopping">Deteniendo la VPN…</string>
     <string name="vpn_notification_stop">Detener</string>
     <string name="vpn_revoked_channel">Desconexiones de VPN por el sistema</string>
     <string name="vpn_revoked_title">El sistema desconectó la VPN</string>
