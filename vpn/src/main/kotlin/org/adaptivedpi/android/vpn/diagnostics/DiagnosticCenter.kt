@@ -40,7 +40,7 @@ internal class DiagnosticCenter(
      */
     @Synchronized
     fun recordProcessExits(records: List<ProcessExitRecord>) {
-        if (!historyRead) readHistory()?.let { current.value = journal.bounded(current.value + it) }
+        if (!historyRead) readHistory()?.let { current.value = journal.bounded(mergeHistory(current.value, it)) }
         if (!historyRead) return
         val processed = journal.processExitIds
         val known = current.value.mapTo(processed.toHashSet()) { it.id }
@@ -183,9 +183,18 @@ internal class DiagnosticCenter(
         val previous = journal.processExitIds
         val ids = if (observedExits.isEmpty()) previous else
             (observedExits + previous).distinct().take(ExitReasonReader.MAX_RECORDS)
-        val bounded = journal.bounded(entries + unread.orEmpty(), ids)
+        val bounded = journal.bounded(mergeHistory(entries, unread.orEmpty()), ids)
         current.value = bounded
         return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+    }
+
+    private fun mergeHistory(entries: List<DiagnosticEvent>, history: List<DiagnosticEvent>): List<DiagnosticEvent> {
+        if (history.isEmpty()) return entries
+        // При повторном чтении маркер из памяти не должен вытеснить сохранённую причину того же сеанса.
+        return entries.filterNot { event ->
+            event.code == DiagnosticCode.VpnInterrupted &&
+                history.any { it.id == event.id && it.code != DiagnosticCode.VpnInterrupted }
+        } + history
     }
 
     private fun readHistory() = runCatching(journal::read).onSuccess { historyRead = true }.getOrNull()
