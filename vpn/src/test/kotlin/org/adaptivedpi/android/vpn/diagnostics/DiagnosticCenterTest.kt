@@ -108,6 +108,76 @@ class DiagnosticCenterTest {
     }
 
     @Test
+    fun deferredCleanupRetainsAnIndependentMarkerEvictedBeforePersistence() {
+        val journal = DiagnosticJournal(temporary.root)
+        val original = center(journal)
+        original.markActive(running)
+        val marker = checkNotNull(journal.readActive())
+        original.captureCrash(idle, IOException())
+        val crash = checkNotNull(journal.readCrash())
+        val history = Files.createDirectory(temporary.root.resolve("journal").toPath())
+        val retry = center(journal)
+        assertEquals(listOf(crash.id, marker.id), retry.events.value.map { it.id })
+        // При штатном лимите 32 в историю ещё попадает сбой, но уже не отдельное прерывание.
+        val newer = List(31) { retry.record(DiagnosticCode.SaveFailed, idle) }
+        assertEquals(false, retry.errorReport.historyRead)
+        assertEquals(marker, journal.readActive())
+        Files.delete(history)
+        retry.acknowledge(crash.id)
+
+        val saved = journal.read()
+        assertEquals(newer.asReversed() + crash.copy(acknowledged = true), saved)
+        assertEquals(null, journal.readCrash())
+        assertEquals(marker, journal.readActive())
+        val restored = center(DiagnosticJournal(temporary.root)).recovered.single()
+        assertEquals(marker.id, restored.second)
+        assertEquals(DiagnosticCode.VpnInterrupted, restored.first.code)
+    }
+
+    @Test
+    fun deferredCleanupDoesNotDeleteReplacementsOfRecoveredSlots() {
+        val journal = DiagnosticJournal(temporary.root)
+        val original = center(journal)
+        original.markActive(running)
+        original.captureCrash(idle, IOException())
+        val history = Files.createDirectory(temporary.root.resolve("journal").toPath())
+        val retry = center(journal)
+        val recovered = retry.events.value
+        assertEquals(listOf(DiagnosticCode.AppCrash, DiagnosticCode.VpnInterrupted), recovered.map { it.code })
+        retry.markActive(running)
+        val replacement = checkNotNull(journal.readActive())
+        retry.captureCrash(running, IOException(), replacement.id)
+        val nextCrash = checkNotNull(journal.readCrash())
+        assertEquals(replacement.id, nextCrash.id)
+        assertTrue(recovered.none { it.id == replacement.id })
+        Files.delete(history)
+        retry.acknowledge(recovered.first().id)
+
+        assertEquals(recovered.map { it.id }, journal.read().map { it.id })
+        assertEquals(replacement, journal.readActive())
+        assertEquals(nextCrash, journal.readCrash())
+    }
+
+    @Test
+    fun deferredCleanupClearsAMarkerRepresentedByThePersistedCrash() {
+        val journal = DiagnosticJournal(temporary.root)
+        val original = center(journal)
+        original.markActive(running)
+        original.captureCrash(running, IOException())
+        val crash = checkNotNull(journal.readCrash())
+        val history = Files.createDirectory(temporary.root.resolve("journal").toPath())
+        val retry = center(journal)
+        assertEquals(crash, retry.events.value.single())
+        assertTrue(checkNotNull(journal.readActive()).id != crash.id)
+        Files.delete(history)
+        retry.acknowledge(crash.id)
+
+        assertEquals(crash.copy(acknowledged = true), journal.read().single())
+        assertEquals(null, journal.readCrash())
+        assertEquals(null, journal.readActive())
+    }
+
+    @Test
     fun unreadableHistoryIsRetriedAndMergedBeforeNewEventsReplaceIt() {
         val directory = temporary.root
         val journal = DiagnosticJournal(directory)
