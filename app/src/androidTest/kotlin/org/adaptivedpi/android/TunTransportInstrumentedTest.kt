@@ -283,6 +283,100 @@ class TunTransportInstrumentedTest {
         }
     }
 
+    // Вложенный класс исключён из общего сканирования AndroidJUnitRunner.
+    class Steps {
+        @Test
+        fun selectedStep() {
+            val args = InstrumentationRegistry.getArguments()
+            require(args.getString("class") == "${Steps::class.java.name}#selectedStep")
+            require(!args.containsKey("testFile"))
+            val digit = args.getString("c1Step")?.singleOrNull()
+            require(digit != null && digit in '0'..'4')
+            val target = requireNotNull(args.getString("transportTarget"))
+            val ip = requireNotNull(ExperimentalTarget.parse(target))
+            TunTransportInstrumentedTest().runStep(digit - '0', target, ip)
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun runStep(step: Int, target: String, ip: Inet4Address) {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val connectivity = checkNotNull(instrumentation.targetContext.getSystemService(ConnectivityManager::class.java))
+        fun requireDirect() {
+            requireIdle()
+            check(connectivity.allNetworks.none {
+                checkNotNull(connectivity.getNetworkCapabilities(it)).hasTransport(NetworkCapabilities.TRANSPORT_VPN)
+            }) { "Для прямой сети требуется отсутствие VPN" }
+        }
+        requireDirect()
+        if (step == 0) {
+            exchangeFixture(ip, 1) { protocol, sent, received -> reportProgress("step0=$protocol:$sent/$received") }
+            requireDirect()
+            return
+        }
+        ActivityScenario.launch(TransportTestActivity::class.java).use { scenario ->
+            prepareVpn(scenario, false)
+            var previous: UUID? = null
+            repeat(if (step == 1) 1 else 2) { index ->
+                val label = "step$step/session${index + 1}"
+                var owned: UUID? = null
+                var failure: Throwable? = null
+                try {
+                    scenario.onActivity { activity ->
+                        requireIdle()
+                        val consent = VpnController.requestStart(activity, target)
+                        if (consent != null) {
+                            VpnController.abandonConsent(consent.id)
+                            error("$label: требуется разрешение VPN")
+                        }
+                        check(VpnController.state.value == VpnState.Starting)
+                        owned = checkNotNull(VpnController.currentSessionId)
+                    }
+                    val id = checkNotNull(owned)
+                    check(id != previous)
+                    previous = id
+                    assertEquals(VpnState.EngineRunning, awaitTransition(label, VpnState.Starting, VpnState.TransportStarting))
+                    assertOnlyFixtureRoute(connectivity, ip)
+                    var before = snapshot()
+                    check(before.sessionId == id && before.running && !before.finalized)
+                    exchangeFixture(ip, maxOf(1, step - 1)) { protocol, sent, received ->
+                        before = verifyTunAdvanced(before, sent, received)
+                        check(before.running && !before.finalized)
+                        reportProgress("$label=$protocol:$sent/$received")
+                    }
+                } catch (error: Throwable) {
+                    failure = error
+                    throw error
+                } finally {
+                    owned?.let { id ->
+                        try {
+                            var requested = false
+                            instrumentation.runOnMainSync {
+                                if (VpnController.currentSessionId == id) {
+                                    VpnController.stop()
+                                    requested = true
+                                }
+                            }
+                            val stopped = awaitTransition("$label Stop", VpnState.Stopping)
+                            awaitRouteRemoval(connectivity, ip)
+                            check(requested && stopped == VpnState.Idle)
+                            requireDirect()
+                            val final = snapshot()
+                            check(final.sessionId == id && !final.running && final.finalized && final.connections == 0)
+                            if (failure == null) {
+                                check(final.transferred)
+                                reportProgress("$label=closed")
+                            }
+                        } catch (cleanup: Throwable) {
+                            if (failure == null) throw cleanup
+                            if (failure !== cleanup) failure.addSuppressed(cleanup)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private fun prepareVpn(scenario: ActivityScenario<TransportTestActivity>, waitForConsent: Boolean) {
         var consentResult: StateFlow<Int?>? = null
         scenario.onActivity { activity ->
@@ -412,6 +506,16 @@ class TunTransportInstrumentedTest {
         observeTcpFailure: ((FixtureTcpStage, IOException) -> Unit)? = null,
         tcpPayload: ByteArray? = null,
         verified: (String, Int, Int) -> Unit,
+    ) = exchangeFixture(ip, 3, tcpObservation, observeClientSource, observeTcpFailure, tcpPayload, verified)
+
+    private fun exchangeFixture(
+        ip: InetAddress,
+        protocolCount: Int,
+        tcpObservation: PhysicalTcpObservation? = null,
+        observeClientSource: ((String, String) -> Unit)? = null,
+        observeTcpFailure: ((FixtureTcpStage, IOException) -> Unit)? = null,
+        tcpPayload: ByteArray? = null,
+        verified: (String, Int, Int) -> Unit,
     ) {
         val tcp = tcpPayload ?: byteArrayOf(1, 2, 3, 4, 97)
         var echoMatched = false
@@ -430,6 +534,7 @@ class TunTransportInstrumentedTest {
             }, echo)
         }
         verified("TCP", tcp.size, tcp.size)
+        if (protocolCount == 1) return
 
         val udp = byteArrayOf(5, 4, 3, 2, -14)
         DatagramSocket().use {
@@ -437,6 +542,7 @@ class TunTransportInstrumentedTest {
             observeClientSource?.invoke("UDP", clientSource { it.localAddress })
         }
         verified("UDP", udp.size, udp.size)
+        if (protocolCount == 2) return
 
         val dns = byteArrayOf(
             0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
