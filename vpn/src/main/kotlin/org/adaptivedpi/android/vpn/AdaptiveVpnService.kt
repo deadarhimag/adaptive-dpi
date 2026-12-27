@@ -194,9 +194,13 @@ class AdaptiveVpnService : VpnService() {
             val experiment = experimentalTarget != null || applicationPackage != null
             if (experiment) transportDiagnostics = attachedId?.toSessionUuid()?.let(TransportDiagnostics::newSession)
             if (attachedId != null && VpnController.state.value == VpnState.Stopping) finishSession()
-            foregroundNotice = withContext(SESSION_IO) { showForegroundNotification(attachedId, experiment) }
-            // Stop или смена языка могли прийти во время первой публикации.
-            refreshForegroundNotice()
+            val (first, stopDuringPublication) = withContext(SESSION_IO) {
+                val notice = showForegroundNotification(attachedId, experiment)
+                // Фиксируем пересечение до возврата на Main, где Stop мог прийти уже после публикации.
+                notice to (!notice.stopping && shutdown.started)
+            }
+            foregroundNotice = first
+            refreshForegroundNotice(stopDuringPublication)
             if (shutdown.started) return
             if (attachedId == null || VpnController.state.value == VpnState.Stopping) {
                 if (attachedId == sessionId) finishSession()
@@ -708,22 +712,25 @@ class AdaptiveVpnService : VpnService() {
         return notice
     }
 
-    private fun refreshForegroundNotice() {
+    private fun refreshForegroundNotice(stopDuringPublication: Boolean = false) {
         val notice = foregroundNotice ?: return
         if (destroyed) return
-        runCatching {
+        val stopping = shutdown.started
+        foregroundNotice = notice.refresh(stopping, onStopFailure = { error ->
+            Log.w("AdaptiveTun", "Не удалось обновить N01 при остановке VPN (${ExceptionKind.from(error)})")
+        }) {
             val localized = VpnNotificationLanguage.context(this)
             val tags = localized.resources.configuration.locales.toLanguageTags()
-            val updated = notice.updateFor(sessionId, shutdown.started, tags) ?: return
-            val manager = getSystemService(NotificationManager::class.java) ?: return
-            // Смена языка не возвращает скрытое уведомление. Stop возможен ещё до появления N01 в списке.
-            val publish = updated.stopping || manager.activeNotifications.any {
-                it.id == NOTIFICATION_ID && it.tag == null && it.notification.channelId == CHANNEL_ID
+            val updated = notice.updateFor(sessionId, stopping, tags) ?: return@refresh null
+            val manager = checkNotNull(getSystemService(NotificationManager::class.java))
+            val publish = updated.shouldPublish(stopDuringPublication) {
+                manager.activeNotifications.any {
+                    it.id == NOTIFICATION_ID && it.tag == null && it.notification.channelId == CHANNEL_ID
+                }
             }
-            if (publish) {
-                manager.notify(NOTIFICATION_ID, buildForegroundNotification(manager, updated, localized))
-                foregroundNotice = updated
-            }
+            if (!publish) return@refresh null
+            manager.notify(NOTIFICATION_ID, buildForegroundNotification(manager, updated, localized))
+            updated
         }
     }
 

@@ -44,3 +44,40 @@ class ForegroundNoticeTest {
         assertEquals("B", translated.stopSessionId)
     }
 }
+
+class ForegroundNoticeRefreshTest {
+    private val active = ForegroundNotice("A", false, "ru", stopping = false)
+    private val stopping = checkNotNull(active.updateFor("A", stopping = true, languageTags = "ru"))
+
+    @Test fun ordinaryStopRespectsVisibility() {
+        assertFalse(stopping.shouldPublish(stopDuringPublication = false) { false })
+        assertTrue(stopping.shouldPublish(stopDuringPublication = false) { true })
+    }
+
+    @Test fun onlyOverlappingStopCanSkipVisibility() {
+        assertTrue(stopping.shouldPublish(stopDuringPublication = true) { error("Публикация ещё не видна") })
+        assertFalse(active.shouldPublish(stopDuringPublication = true) { false })
+    }
+
+    @Test fun failedStopUpdateIsReportedOnceAndRetiresSnapshot() {
+        val failure = SecurityException()
+        val errors = mutableListOf<Throwable>()
+        var attempts = 0
+        val next = active.refresh(stopping = true, onStopFailure = { errors.add(it) }) {
+            attempts++
+            throw failure
+        }
+        assertNull(next)
+        assertEquals(1, attempts)
+        assertEquals(listOf(failure), errors)
+    }
+
+    @Test fun skippedOrSuccessfulStopRetiresSnapshotWithoutFailure() {
+        assertNull(active.refresh(true, { throw it }) { null })
+        assertNull(active.refresh(true, { throw it }) { stopping })
+    }
+
+    @Test fun languageFailureKeepsSnapshotWithoutStopWarning() {
+        assertEquals(active, active.refresh(false, { throw it }) { error("language") })
+    }
+}

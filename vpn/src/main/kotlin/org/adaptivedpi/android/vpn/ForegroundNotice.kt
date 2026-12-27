@@ -14,4 +14,19 @@ internal data class ForegroundNotice(
         if (!stopping && this.languageTags == languageTags) return null
         return copy(stopping = stopping, languageTags = languageTags)
     }
+
+    fun shouldPublish(stopDuringPublication: Boolean, visible: () -> Boolean): Boolean =
+        (stopping && stopDuringPublication) || visible()
+
+    /** После единственной попытки при Stop снимок больше не участвует в обновлениях языка. */
+    fun refresh(
+        stopping: Boolean,
+        onStopFailure: (Throwable) -> Unit,
+        publish: () -> ForegroundNotice?,
+    ): ForegroundNotice? {
+        val published = runCatching(publish).onFailure {
+            if (stopping) onStopFailure(it)
+        }.getOrNull()
+        return if (stopping) null else published ?: this
+    }
 }
