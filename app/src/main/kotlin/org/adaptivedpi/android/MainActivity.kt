@@ -645,13 +645,16 @@ class MainActivity : AppCompatActivity() {
             getString(R.string.build_git_revision).takeUnless { it == "unknown" }?.take(12),
             getString(R.string.build_git_modified) == "true",
         )
+        val errors = VpnDiagnostics.errorReport
         return combinedDiagnosticReport(
             info?.versionName, Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MODEL,
-            VpnController.state.value, VpnEventHistory.state.value, VpnDiagnostics.events.value,
+            VpnController.state.value, VpnEventHistory.state.value, errors.entries,
             VpnController.transport.value,
             TransportDiagnostics.state.value,
             build,
-            VpnDiagnostics.unreadableRecords,
+            errors.unreadableRecords,
+            errors.historyRead,
+            errors.recoveryReadFailed,
         )
     }
 

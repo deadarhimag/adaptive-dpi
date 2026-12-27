@@ -52,6 +52,8 @@ fun combinedDiagnosticReport(
     transportJournal: TransportJournalView? = null,
     build: BuildIdentity? = null,
     unreadableErrors: Long = 0,
+    errorHistoryRead: Boolean? = true,
+    errorRecoveryReadFailed: Boolean = false,
 ): String = buildString {
     appendLine("Диагностика adaptive-dpi-android")
     appendLine("Версия приложения: ${DiagnosticEvent.safeVersion(appVersion)}")
@@ -121,7 +123,18 @@ fun combinedDiagnosticReport(
     appendLine()
     appendLine("Журнал ошибок")
     if (unreadableErrors > 0) appendLine("Нечитаемые записи журнала ошибок и слотов восстановления: $unreadableErrors. Журнал неполон.")
-    if (errors.isEmpty()) appendLine("Записей нет.")
+    when (errorHistoryRead) {
+        null -> appendLine("Журнал ошибок загружается.")
+        false -> appendLine("Не удалось прочитать журнал ошибок.")
+        true -> Unit
+    }
+    if (errorRecoveryReadFailed) appendLine("Не удалось прочитать слот восстановления журнала ошибок.")
+    if (errors.isEmpty()) {
+        when {
+            errorHistoryRead == false || errorRecoveryReadFailed || unreadableErrors > 0 -> appendLine("Количество записей неизвестно.")
+            errorHistoryRead == true -> appendLine("Записей нет.")
+        }
+    }
     for (event in errors) {
         appendLine()
         append(event.report())

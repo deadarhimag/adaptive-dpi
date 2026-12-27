@@ -41,7 +41,7 @@ object VpnDiagnostics {
     private var notifications: CriticalNotifications? = null
     private var readExits: (() -> List<ProcessExitRecord>)? = null
     @Volatile private var center: DiagnosticCenter? = null
-    val unreadableRecords get() = center?.unreadableRecords ?: 0L
+    val errorReport get() = center?.errorReport ?: DiagnosticErrorReportSnapshot()
 
     val events = current.asStateFlow()
 

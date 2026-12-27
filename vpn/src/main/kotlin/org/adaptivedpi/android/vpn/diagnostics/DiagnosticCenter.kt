@@ -5,6 +5,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.adaptivedpi.android.vpn.VpnState
 import java.util.UUID
 
+data class DiagnosticErrorReportSnapshot(
+    val entries: List<DiagnosticEvent> = emptyList(),
+    val unreadableRecords: Long = 0,
+    val historyRead: Boolean? = null,
+    val recoveryReadFailed: Boolean = false,
+)
+
 internal class DiagnosticCenter(
     private val journal: DiagnosticJournal,
     private val version: String?,
@@ -19,12 +26,30 @@ internal class DiagnosticCenter(
     private val crashLock = Any()
     private var collectingCrash = false
     private var historyRead = false
+    @Volatile private var publishedErrorHistory = DiagnosticErrorReportSnapshot()
+    val errorReport: DiagnosticErrorReportSnapshot
+        get() {
+            val history = publishedErrorHistory
+            // Потери слотов могут обновиться при записи сбоя без публикации основного журнала.
+            return history.copy(
+                unreadableRecords = journal.unreadableRecordsWithHistory(history.unreadableRecords),
+                recoveryReadFailed = journal.recoveryReadFailed,
+            )
+        }
 
     init {
         current.value = readHistory().orEmpty()
     }
 
     val recovered = recover()
+
+    init {
+        publishErrorReport()
+    }
+
+    private fun publishErrorReport() {
+        publishedErrorHistory = DiagnosticErrorReportSnapshot(current.value, journal.unreadableHistoryRecords, historyRead)
+    }
 
     @Synchronized
     fun record(code: DiagnosticCode, vpn: VpnSnapshot, error: Throwable? = null, cleanup: VpnCleanupDetails? = null): DiagnosticEvent {
@@ -40,7 +65,10 @@ internal class DiagnosticCenter(
      */
     @Synchronized
     fun recordProcessExits(records: List<ProcessExitRecord>) {
-        if (!historyRead) readHistory()?.let { current.value = journal.bounded(current.value + it) }
+        if (!historyRead) readHistory()?.let {
+            current.value = journal.bounded(current.value + it)
+            publishErrorReport()
+        }
         if (!historyRead) return
         val processed = journal.processExitIds
         val known = current.value.mapTo(processed.toHashSet()) { it.id }
@@ -80,6 +108,7 @@ internal class DiagnosticCenter(
         val marker = runCatching {
             journal.resetActive(active?.let { (id, vpn) -> newEvent(DiagnosticCode.VpnInterrupted, vpn, id = id) })
         }.isSuccess
+        publishErrorReport()
         return history && crash && marker && exits.isSuccess
     }
 
@@ -185,6 +214,7 @@ internal class DiagnosticCenter(
             (observedExits + previous).distinct().take(ExitReasonReader.MAX_RECORDS)
         val bounded = journal.bounded(entries + unread.orEmpty(), ids)
         current.value = bounded
+        publishErrorReport()
         return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
     }
 

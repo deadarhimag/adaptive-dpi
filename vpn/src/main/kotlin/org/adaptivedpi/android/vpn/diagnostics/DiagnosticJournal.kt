@@ -28,7 +28,11 @@ internal class DiagnosticJournal(
         private set
     var clearedProcessExits: Set<UUID> = emptySet()
         private set
-    val unreadableRecords: Long get() = listOf(historyLosses, crash.losses, active.losses)
+    val recoveryReadFailed get() = crash.readFailed || active.readFailed
+    val unreadableHistoryRecords get() = historyLosses
+    val unreadableRecords get() = unreadableRecordsWithHistory(historyLosses)
+
+    fun unreadableRecordsWithHistory(history: Long): Long = listOf(history, crash.losses, active.losses)
         .fold(0L) { total, loss -> total + loss.coerceAtMost(Long.MAX_VALUE - total) }
 
     init {
@@ -139,19 +143,20 @@ internal class DiagnosticJournal(
         private val file = File(directory, name)
         @Volatile var losses = 0L
             private set
+        @Volatile var readFailed = false
+            private set
 
         @Synchronized
         fun read(accept: (DiagnosticEvent) -> Boolean = { true }): DiagnosticEvent? {
-            val rows = readEvents(file)
+            val rows = readRows()
             val entry = rows.entries.firstOrNull()?.takeIf(accept)
-            losses = rows.losses
             if (rows.damaged || rows.entries.isNotEmpty() && entry == null) runCatching { write(entry) }
             return entry
         }
 
         @Synchronized
         fun replace(event: DiagnosticEvent?) {
-            losses = readEvents(file).losses
+            readRows()
             write(event)
         }
 
@@ -160,6 +165,17 @@ internal class DiagnosticJournal(
             deleteDiagnosticFile(File(directory, "${file.name}.tmp"))
             if (event == null) deleteDiagnosticFile(file) else writeFile(file, "", listOf(event))
             losses = 0
+            readFailed = false
+        }
+
+        private fun readRows(): DiagnosticLines<DiagnosticEvent> = try {
+            readEvents(file).also {
+                losses = it.losses
+                readFailed = false
+            }
+        } catch (error: Exception) {
+            readFailed = true
+            throw error
         }
 
         private fun write(event: DiagnosticEvent?) {

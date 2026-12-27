@@ -80,6 +80,128 @@ class CombinedDiagnosticReportTest {
     }
 
     @Test
+    fun errorJournalDoesNotReportEmptyWhenReadingFailed() {
+        val idle = VpnSnapshot(VpnState.Idle)
+        val history = VpnEventHistoryState(loaded = true)
+        val empty = "Записей нет."
+        val unavailable = "Не удалось прочитать журнал ошибок."
+        val unknown = "Количество записей неизвестно."
+        fun load(directory: java.io.File) = DiagnosticCenter(DiagnosticJournal(directory), null, 36, "16") { false }
+
+        fun section(center: DiagnosticCenter): String {
+            val errors = center.errorReport
+            val report = combinedDiagnosticReport(
+                null, "16", 36, null, VpnState.Idle, history, errors.entries,
+                unreadableErrors = errors.unreadableRecords,
+                errorHistoryRead = errors.historyRead,
+            )
+            return report.substringAfter("\nЖурнал ошибок\n", "").trimEnd()
+        }
+
+        val absentFile = load(folder.newFolder())
+        val emptyFile = load(folder.newFolder().apply { resolve("journal").writeText("") })
+        org.junit.Assert.assertEquals(empty, section(absentFile))
+        org.junit.Assert.assertEquals(empty, section(emptyFile))
+
+        val blockedDirectory = folder.newFolder()
+        val blockedJournal = blockedDirectory.resolve("journal").apply { check(mkdir()) }
+        val failed = load(blockedDirectory)
+        org.junit.Assert.assertEquals(0L, failed.unreadableRecords)
+        assertTrue(failed.events.value.isEmpty())
+        org.junit.Assert.assertEquals("$unavailable\n$unknown", section(failed))
+
+        val entry = failed.record(DiagnosticCode.SaveFailed, idle)
+        val partial = section(failed)
+        assertTrue(partial.startsWith("$unavailable\n"))
+        assertTrue(partial.contains(entry.id.toString()))
+        assertFalse(partial.lineSequence().any { it == empty || it == unknown })
+
+        check(blockedJournal.delete())
+        blockedJournal.writeText("")
+        val next = failed.record(DiagnosticCode.ShareFailed, idle)
+        val retried = section(failed)
+        assertFalse(retried.lineSequence().any { it == unavailable || it == unknown || it == empty })
+        assertTrue(retried.contains(entry.id.toString()))
+        assertTrue(retried.contains(next.id.toString()))
+    }
+
+    @Test
+    fun errorJournalReportIncludesCrashSlotLossesAfterCapture() {
+        fun section(snapshot: DiagnosticErrorReportSnapshot): String = combinedDiagnosticReport(
+            null, "16", 36, null, VpnState.Idle, VpnEventHistoryState(loaded = true), snapshot.entries,
+            unreadableErrors = snapshot.unreadableRecords, errorHistoryRead = snapshot.historyRead,
+        ).substringAfter("\nЖурнал ошибок\n", "").trimEnd()
+
+        org.junit.Assert.assertEquals("Журнал ошибок загружается.", section(DiagnosticErrorReportSnapshot()))
+
+        val directory = folder.newFolder()
+        val journal = DiagnosticJournal(directory)
+        val center = DiagnosticCenter(journal, null, 36, "16") { false }
+        val idle = VpnSnapshot(VpnState.Idle)
+        val entry = center.record(DiagnosticCode.SaveFailed, idle)
+        assertFalse(section(center.errorReport).contains("Нечитаемые записи"))
+
+        directory.resolve("last-crash").writeText("повреждённая строка\n")
+        center.captureCrash(idle, IllegalStateException("fixture"))
+        org.junit.Assert.assertEquals(1L, center.unreadableRecords)
+
+        val report = section(center.errorReport)
+        assertTrue(report, report.startsWith(
+            "Нечитаемые записи журнала ошибок и слотов восстановления: 1. Журнал неполон.\n",
+        ))
+        assertTrue(report.contains(entry.id.toString()))
+        assertFalse(report.lineSequence().any { it == "Записей нет." || it == "Количество записей неизвестно." })
+    }
+
+    @Test
+    fun errorReportKeepsRecoveryReadFailureUntilTheSameSlotCanBeRead() {
+        val directory = folder.newFolder()
+        val active = directory.resolve("active-vpn").apply { check(mkdir()) }
+        val journal = DiagnosticJournal(directory)
+        val center = DiagnosticCenter(journal, null, 36, "16") { false }
+        val idle = VpnSnapshot(VpnState.Idle)
+        val warning = "Не удалось прочитать слот восстановления журнала ошибок."
+        val unknown = "Количество записей неизвестно."
+        fun section(): String {
+            val errors = center.errorReport
+            return combinedDiagnosticReport(
+                null, "16", 36, null, VpnState.Idle, VpnEventHistoryState(loaded = true), errors.entries,
+                unreadableErrors = errors.unreadableRecords, errorHistoryRead = errors.historyRead,
+                errorRecoveryReadFailed = errors.recoveryReadFailed,
+            ).substringAfter("\nЖурнал ошибок\n", "").trimEnd()
+        }
+
+        org.junit.Assert.assertEquals(0L, center.errorReport.unreadableRecords)
+        org.junit.Assert.assertEquals("$warning\n$unknown", section())
+
+        org.junit.Assert.assertEquals(null, journal.readCrash())
+        val entry = center.record(DiagnosticCode.SaveFailed, idle)
+        assertTrue(journal.read().any { it.id == entry.id })
+        val partial = section()
+        assertTrue(partial.startsWith("$warning\n"))
+        assertTrue(partial.contains(entry.id.toString()))
+        assertFalse(partial.lineSequence().any { it == unknown || it == "Записей нет." })
+
+        check(active.delete())
+        active.writeText("")
+        val marker = UUID.randomUUID()
+        center.markActive(idle, marker)
+        assertFalse(section().contains(warning))
+        org.junit.Assert.assertEquals(marker, journal.readActive()?.id)
+
+        val crash = directory.resolve("last-crash").apply { check(mkdir()) }
+        assertTrue(runCatching(journal::readCrash).isFailure)
+        assertTrue(section().contains(warning))
+        org.junit.Assert.assertEquals(marker, journal.readActive()?.id)
+        assertTrue(section().contains(warning))
+
+        check(crash.delete())
+        org.junit.Assert.assertEquals(null, journal.readCrash())
+        assertFalse(section().contains(warning))
+        assertTrue(section().contains(entry.id.toString()))
+    }
+
+    @Test
     fun errorRecoveryProvidesTheOldSessionOnce() {
         val journal = DiagnosticJournal(folder.root)
         val session = UUID.randomUUID()
