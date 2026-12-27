@@ -1,0 +1,191 @@
+"""Synthetic controls for the energy-plan extension."""
+
+import json
+from pathlib import Path
+import subprocess
+import sys
+from tempfile import TemporaryDirectory
+import unittest
+
+ENERGY = Path(__file__).resolve().parents[1] / "energy-evidence"
+sys.path.insert(0, str(ENERGY))
+from energy_analysis import analyze
+from energy_input import InputError, load_plan
+
+
+def observation(repeat, mode, order, charge, *, duration=60, temperature=23, useful_bytes=0,
+                units=("mAh",), group="controlled"):
+    start = repeat * 1000 + order.index(mode) * 200
+    readings = [{"source": "synthetic-meter", "scope": "device", "unit": unit, "direction": "start_minus_end",
+                 "start": 80, "end": None if charge is None else 80 - charge,
+                 "resolution": 1, "uncertainty": 0,
+                 "missing_reason": "synthetic-meter-end-missing" if charge is None else None}
+                for unit in units]
+    return {
+        "observation_id": f"{group}-{repeat}-{mode}", "profile_id": "synthetic-profile", "android_version": "synthetic",
+        "revision": "0" * 40, "build_id": "synthetic-build", "app_version": "synthetic",
+        "scenario": "active" if useful_bytes else "idle", "workload_id": "synthetic-work",
+        "mode": mode, "group_id": group, "repeat": repeat, "sequence": list(order),
+        "interval": {"start_s": start, "end_s": start + duration, "duration_s": duration, "continuous": True,
+                     "kind": "battery_window"},
+        "conditions": {"screen_on_s": 0, "brightness_pct": None, "charging": "off", "temperature_c": temperature,
+                       "initial_level_pct": 80, "warmup_s": 0, "warmup_profile": "synthetic",
+                       "power_saving": False, "network": "synthetic-network", "signal": "synthetic-signal",
+                       "other_activity": "none"},
+        "work": {"useful_bytes": useful_bytes, "completed": True, "errors": 0, "interruptions": 0,
+                 "first_byte_ms": 1, "probe_bytes": 0},
+        "measurements": readings, "resources": None, "daily": None,
+        "limitations": {"missing": [{"field": field, "reason": "synthetic-not-observed"}
+                                    for field in ("conditions.brightness_pct", "resources")],
+                        "noncomparable": [], "carryover": None},
+    }
+
+
+def repeat(number, order, charges=(10, 13, 16), **kwargs):
+    return [observation(number, mode, order, charge, **kwargs) for mode, charge in zip("ABC", charges)]
+
+
+def series(observations):
+    return {"schema_version": 1, "series_id": "sample-series", "synthetic": True,
+            "timeline": {"id": "synthetic-clock", "kind": "relative", "origin": None}, "observations": observations}
+
+
+def group_plan(*orders):
+    return {"duration_s": 60, "repeats": {number: list(order) for number, order in enumerate(orders, 1)}}
+
+
+def report(observations, *orders):
+    plan = {"sample-series": {"controlled": group_plan(*orders)}} if orders else None
+    return analyze([series(observations)], plan)
+
+
+def comparisons(result, unit="mAh"):
+    group = result["series"][0]["groups"][0]
+    return next(channel["comparisons"] for channel in group["controlled"] if channel["channel"]["unit"] == unit)
+
+
+class PlannedEnergyEvidenceTest(unittest.TestCase):
+    def test_roster_keeps_absent_series_group_repeat_and_single_side(self):
+        plan = {"absent-series": {"absent-group": group_plan("ABC")},
+                "sample-series": {"absent-group": group_plan("ABC"),
+                                  "controlled": group_plan("ABC", "CBA", "ABC")}}
+        result = analyze([series(repeat(1, "ABC") + repeat(2, "CBA")[:-1])], plan)
+        absent, observed = result["series"]
+        self.assertTrue(absent["observations_missing"])
+        self.assertEqual(absent["groups"][0]["window_roster"][0]["missing_modes"], list("ABC"))
+        self.assertEqual(observed["groups"][0]["window_roster"][0]["missing_modes"], list("ABC"))
+        group = observed["groups"][1]
+        self.assertEqual([row["missing_modes"] for row in group["window_roster"]], [[], ["C"], list("ABC")])
+        partial = group["window_roster"][1]
+        self.assertEqual((partial["planned_order"], partial["declared_order"], partial["observed_order"]),
+                         (list("CBA"), list("CBA"), list("BA")))
+        ba, ca = (group["controlled"][0]["comparisons"][key] for key in ("B-A", "C-A"))
+        self.assertEqual((ba["eligible_planned_pairs"], ca["eligible_planned_pairs"], ca["planned_pairs"]), (2, 1, 3))
+        self.assertEqual(ba["eligible_planned_slot_gaps"], {-1: 1, 1: 1})
+        self.assertIn("planned_pair_coverage_incomplete", ca["effect"]["reasons"])
+        self.assertEqual(ca["effect"]["status"], "uncertain")
+
+    def test_order_reversal_and_asymmetric_gaps_are_checked_per_contrast(self):
+        same_side = comparisons(report(repeat(1, "ABC") + repeat(2, "ACB"), "ABC", "ACB"))
+        for name in ("B-A", "C-A"):
+            self.assertIn("order_sensitivity_unassessed", same_side[name]["effect"]["reasons"])
+        self.assertEqual(same_side["C-B"]["eligible_planned_slot_gaps"], {-1: 1, 1: 1})
+        asymmetric = comparisons(report(repeat(1, "ABC") + repeat(2, "BCA"), "ABC", "BCA"))["C-A"]
+        self.assertEqual(asymmetric["eligible_planned_slot_gaps"], {-1: 1, 2: 1})
+        self.assertIn("order_slot_gaps_unbalanced", asymmetric["effect"]["reasons"])
+        self.assertEqual(asymmetric["effect"]["status"], "uncertain")
+
+    def test_missing_intermediate_window_does_not_confirm_declared_slot_gap(self):
+        first, middle, last = repeat(1, "ABC")
+        reverse = repeat(2, "CBA")
+        result = comparisons(report([first, last, *reverse], "ABC", "CBA"))["C-A"]
+        self.assertEqual(result["eligible_planned_pairs"], 2)
+        self.assertEqual(result["pairs"][0]["arithmetic_difference"], 6)
+        self.assertEqual(result["eligible_planned_declared_slot_gaps"], {-2: 1, 2: 1})
+        self.assertEqual(result["eligible_planned_slot_gaps"], {-2: 1})
+        self.assertIn("observed_slot_gap_unconfirmed", result["effect"]["reasons"])
+        self.assertEqual(result["effect"]["status"], "uncertain")
+
+        middle["measurements"][0].update(end=None, missing_reason="synthetic-end-missing")
+        result = comparisons(report([first, middle, last, *reverse], "ABC", "CBA"))["C-A"]
+        self.assertEqual(result["eligible_planned_slot_gaps"], {-2: 1, 2: 1})
+
+    def test_sign_change_and_absent_plan_keep_effect_uncertain(self):
+        data = repeat(1, "ABC") + repeat(2, "CBA", (10, 13, 3))
+        result = comparisons(report(data, "ABC", "CBA"))["C-A"]
+        self.assertEqual([row["summary"]["mean"] for row in result["by_order"]], [6, -7])
+        self.assertEqual(result["effect"]["status"], "uncertain")
+        self.assertIn("different_signs", result["effect"]["reasons"])
+        legacy = comparisons(report(repeat(1, "ABC") + repeat(2, "CBA")))["C-A"]
+        self.assertIsNone(legacy["planned_pairs"])
+        self.assertIn("plan_unavailable", legacy["effect"]["reasons"])
+        self.assertEqual(legacy["effect"]["status"], "uncertain")
+
+    def test_recorded_heterogeneity_suppresses_pooled_and_within_order_summaries(self):
+        data = repeat(1, "ABC", useful_bytes=100) + repeat(2, "ABC", temperature=24, useful_bytes=200)
+        result = comparisons(report(data, "ABC", "ABC"))["C-A"]
+        self.assertEqual([pair["arithmetic_difference"] for pair in result["pairs"]], [6, 6])
+        self.assertEqual(result["heterogeneous_fields"], ["conditions.temperature_c", "work.useful_bytes"])
+        self.assertNotIn("suitable", result["suitability"])
+        self.assertIsNone(result["summary"])
+        self.assertIsNone(result["by_order"][0]["summary"])
+        self.assertEqual(result["normalized_summaries"], {})
+        self.assertIsNone(result["relative_difference"]["percent"])
+
+    def test_duration_and_declared_order_gate_remove_pairs(self):
+        mixed = repeat(1, "ABC") + repeat(2, "CBA", duration=120)
+        result = comparisons(report(mixed, "ABC", "ABC"))["C-A"]
+        self.assertEqual(result["eligible_pairs"], 0)
+        codes = result["exclusions_by_reason"]
+        self.assertIn("mixed_group.interval.duration_s", codes)
+        self.assertIn("duration_differs_from_plan", codes)
+        self.assertIn("declared_order_differs_from_plan", codes)
+        wrong_plan = report(repeat(1, "ABC") + repeat(2, "CBA"), "ABC", "ABC")
+        a = wrong_plan["series"][0]["groups"][0]["controlled"][0]["within_mode"]["A"]
+        self.assertEqual(a["summary"]["n"], 1)
+        self.assertIn("declared_order_differs_from_plan", [item["code"] for item in a["observations"][1]["reasons"]])
+
+    def test_units_and_existing_uncertainty_boundary_remain_distinct(self):
+        kwargs = {"units": ("mAh", "mWh", "pp")}
+        data = repeat(1, "ABC", (10, 13, 12), **kwargs) + repeat(2, "CBA", (10, 13, 12), **kwargs)
+        result = report(data, "ABC", "CBA")
+        for unit, normal in (("mAh", {"average_current_mA", "charge_mAh_per_GiB"}), ("mWh", {"average_power_mW"}),
+                             ("pp", {"level_change_pp_per_hour"})):
+            with self.subTest(unit=unit):
+                comparison = comparisons(result, unit)["C-A"]
+                self.assertEqual(set(comparison["normalized_summaries"]), normal)
+                if unit == "mAh":
+                    self.assertIsNone(comparison["normalized_summaries"]["charge_mAh_per_GiB"])
+                self.assertIn("difference_within_source_resolution_and_uncertainty", comparison["effect"]["reasons"])
+                self.assertEqual(comparison["effect"]["status"], "uncertain")
+
+    def test_cli_excludes_plan_file_and_preserves_missing_reason_without_delta(self):
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            inputs = root / "input"
+            inputs.mkdir()
+            observations = repeat(1, "ABC", (10, 13, None))
+            (inputs / "observations.json").write_text(json.dumps(series(observations)), encoding="utf-8")
+            plan = {"series": [{"series_id": "sample-series",
+                                "groups": [{"group_id": "controlled", "duration_s": 60,
+                                            "repeats": [{"repeat": 1, "sequence": list("ABC")},
+                                                        {"repeat": 2, "sequence": list("CBA")}]}]}]}
+            plan_path = inputs / "plan.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            output = root / "result"
+            result = subprocess.run([sys.executable, "-B", str(ENERGY / "energy_analysis.py"), "analyze",
+                                     str(inputs), "--plan", str(plan_path), "--output", str(output)],
+                                    capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", errors="replace"))
+            reports = json.loads((output / "report.json").read_text(encoding="utf-8"))
+            contrast = comparisons(reports)["C-A"]
+            self.assertIsNone(contrast["pairs"][0]["arithmetic_difference"])
+            rendered = (output / "report.md").read_text(encoding="utf-8")
+            self.assertIn("C.measurement.end (synthetic-meter-end-missing)", rendered)
+            self.assertIn("C.observation_missing", rendered)
+            self.assertEqual(contrast["planned_pairs"], 2)
+            self.assertEqual(load_plan(plan_path)["sample-series"]["controlled"]["duration_s"], 60)
+            plan["series"][0]["groups"][0]["repeats"][1]["repeat"] = 1
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            with self.assertRaises(InputError):
+                load_plan(plan_path)

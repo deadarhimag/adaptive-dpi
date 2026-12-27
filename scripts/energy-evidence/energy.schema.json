@@ -1,0 +1,695 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ENERGY-EVIDENCE-001 input v1",
+  "type": "object",
+  "properties": {
+    "schema_version": {
+      "const": 1
+    },
+    "series_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "synthetic": {
+      "type": "boolean"
+    },
+    "timeline": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "kind": {
+          "enum": [
+            "relative",
+            "utc"
+          ]
+        },
+        "origin": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "origin"
+      ],
+      "additionalProperties": false
+    },
+    "observations": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/observation"
+      },
+      "minItems": 1
+    }
+  },
+  "required": [
+    "schema_version",
+    "series_id",
+    "synthetic",
+    "timeline",
+    "observations"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "span": {
+      "type": "object",
+      "properties": {
+        "start_s": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "end_s": {
+          "type": "integer",
+          "minimum": 1
+        }
+      },
+      "required": [
+        "start_s",
+        "end_s"
+      ],
+      "additionalProperties": false
+    },
+    "measurement": {
+      "type": "object",
+      "properties": {
+        "source": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "enum": [
+            "device",
+            "app"
+          ]
+        },
+        "unit": {
+          "enum": [
+            "mAh",
+            "mWh",
+            "pp"
+          ]
+        },
+        "direction": {
+          "enum": [
+            "start_minus_end",
+            "end_minus_start"
+          ]
+        },
+        "start": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "end": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "resolution": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "uncertainty": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "missing_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "source",
+        "scope",
+        "unit",
+        "direction",
+        "start",
+        "end",
+        "resolution",
+        "uncertainty",
+        "missing_reason"
+      ],
+      "additionalProperties": false
+    },
+    "sample": {
+      "type": "object",
+      "properties": {
+        "time_s": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "hev_sessions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "relay_sessions": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "threads": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "open_fds": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "pss_kib": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "cpu_ms": {
+          "type": "integer",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "time_s",
+        "hev_sessions",
+        "relay_sessions",
+        "threads",
+        "open_fds",
+        "pss_kib",
+        "cpu_ms"
+      ],
+      "additionalProperties": false
+    },
+    "resources": {
+      "type": "object",
+      "properties": {
+        "period_s": {
+          "const": 5
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          }
+        },
+        "samples": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/sample"
+          }
+        },
+        "idle_intervals": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "connection_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "start_s": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_s": {
+                "type": "integer",
+                "minimum": 1
+              }
+            },
+            "required": [
+              "connection_id",
+              "start_s",
+              "end_s"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "missing_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "period_s",
+        "coverage",
+        "samples",
+        "idle_intervals",
+        "missing_reason"
+      ],
+      "additionalProperties": false
+    },
+    "daily": {
+      "type": "object",
+      "properties": {
+        "weak_signal_s": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "coverage": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/span"
+          }
+        },
+        "missing_reason": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "episodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "start_s": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "end_s": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "screen_on": {
+                "type": "boolean"
+              },
+              "charging": {
+                "type": "boolean"
+              },
+              "context": {
+                "type": "string",
+                "minLength": 1
+              },
+              "attribution": {
+                "enum": [
+                  "unknown",
+                  "app_hypothesis",
+                  "other_observed"
+                ]
+              }
+            },
+            "required": [
+              "start_s",
+              "end_s",
+              "screen_on",
+              "charging",
+              "context",
+              "attribution"
+            ],
+            "additionalProperties": false
+          }
+        }
+      },
+      "required": [
+        "weak_signal_s",
+        "coverage",
+        "missing_reason",
+        "episodes"
+      ],
+      "additionalProperties": false
+    },
+    "observation": {
+      "type": "object",
+      "properties": {
+        "observation_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "profile_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "android_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "revision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$"
+        },
+        "build_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "app_version": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scenario": {
+          "enum": [
+            "active",
+            "background",
+            "idle",
+            "daily"
+          ]
+        },
+        "workload_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "mode": {
+          "enum": [
+            "A",
+            "B",
+            "C"
+          ]
+        },
+        "group_id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "repeat": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "sequence": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "A",
+              "B",
+              "C"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 3,
+          "uniqueItems": true
+        },
+        "interval": {
+          "type": "object",
+          "properties": {
+            "start_s": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "end_s": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "duration_s": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "continuous": {
+              "anyOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "kind": {
+              "enum": [
+                "battery_window",
+                "resource_sample"
+              ]
+            }
+          },
+          "required": [
+            "start_s",
+            "end_s",
+            "duration_s",
+            "continuous",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        "conditions": {
+          "type": "object",
+          "properties": {
+            "screen_on_s": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "brightness_pct": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0,
+                  "maximum": 100
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "charging": {
+              "enum": [
+                "off",
+                "on",
+                "mixed"
+              ]
+            },
+            "temperature_c": {
+              "type": "number"
+            },
+            "initial_level_pct": {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 100
+            },
+            "warmup_s": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "warmup_profile": {
+              "type": "string",
+              "minLength": 1
+            },
+            "power_saving": {
+              "type": "boolean"
+            },
+            "network": {
+              "type": "string",
+              "minLength": 1
+            },
+            "signal": {
+              "type": "string",
+              "minLength": 1
+            },
+            "other_activity": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "required": [
+            "screen_on_s",
+            "brightness_pct",
+            "charging",
+            "temperature_c",
+            "initial_level_pct",
+            "warmup_s",
+            "warmup_profile",
+            "power_saving",
+            "network",
+            "signal",
+            "other_activity"
+          ],
+          "additionalProperties": false
+        },
+        "work": {
+          "type": "object",
+          "properties": {
+            "useful_bytes": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "completed": {
+              "type": "boolean"
+            },
+            "errors": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "interruptions": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "first_byte_ms": {
+              "anyOf": [
+                {
+                  "type": "number",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "probe_bytes": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "useful_bytes",
+            "completed",
+            "errors",
+            "interruptions",
+            "first_byte_ms",
+            "probe_bytes"
+          ],
+          "additionalProperties": false
+        },
+        "measurements": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/measurement"
+          },
+          "minItems": 1
+        },
+        "resources": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/resources"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "daily": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/daily"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "limitations": {
+          "type": "object",
+          "properties": {
+            "missing": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "field": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                },
+                "required": [
+                  "field",
+                  "reason"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "noncomparable": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "carryover": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "missing",
+            "noncomparable",
+            "carryover"
+          ],
+          "additionalProperties": false
+        }
+      },
+      "required": [
+        "observation_id",
+        "profile_id",
+        "android_version",
+        "revision",
+        "build_id",
+        "app_version",
+        "scenario",
+        "workload_id",
+        "mode",
+        "group_id",
+        "repeat",
+        "sequence",
+        "interval",
+        "conditions",
+        "work",
+        "measurements",
+        "resources",
+        "daily",
+        "limitations"
+      ],
+      "additionalProperties": false
+    }
+  }
+}
