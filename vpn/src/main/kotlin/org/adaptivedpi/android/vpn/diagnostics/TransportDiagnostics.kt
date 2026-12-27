@@ -387,7 +387,7 @@ internal class TransportJournal(
 
     private fun publish(directory: File?) {
         val disk = store
-        val size = directory?.let(::measureJournalBytes)
+        val size = if (disk == null) directory?.let { measureJournalBytes(it) } else disk.measureBytes()
         val complete = size?.complete == true
         val indexed = disk?.indexComplete == true
         val currentSummary = selected.get()?.summary()?.takeUnless {

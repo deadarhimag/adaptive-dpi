@@ -22,12 +22,17 @@ import java.util.zip.CRC32
 
 internal data class JournalBytes(val value: Long, val complete: Boolean)
 
-internal fun measureJournalBytes(directory: File): JournalBytes? {
+internal fun measureJournalBytes(
+    directory: File,
+    indexedSegments: Set<File> = emptySet(),
+    onMissingIndexedSegment: () -> Unit = {},
+): JournalBytes? {
     val files = try {
         directory.listFiles()
     } catch (_: SecurityException) {
         null
     } ?: return null
+    val unmeasuredSegments = indexedSegments.toMutableSet()
     var sum = 0L
     var measured = 0
     for (file in files) {
@@ -42,9 +47,19 @@ internal fun measureJournalBytes(directory: File): JournalBytes? {
         if (size > Long.MAX_VALUE - sum) return null
         sum += size
         measured++
+        unmeasuredSegments.remove(file)
     }
-    if (measured == 0 && files.isNotEmpty()) return null
-    return JournalBytes(sum, measured == files.size)
+    val hasUnmeasuredSegments = unmeasuredSegments.isNotEmpty()
+    // Неполное перечисление и ошибка чтения атрибутов не доказывают потерю сегмента.
+    if (unmeasuredSegments.any { confirmedMissing(it) }) onMissingIndexedSegment()
+    if (measured == 0 && (files.isNotEmpty() || hasUnmeasuredSegments)) return null
+    return JournalBytes(sum, measured == files.size && !hasUnmeasuredSegments)
+}
+
+private fun confirmedMissing(file: File): Boolean = try {
+    Files.notExists(file.toPath())
+} catch (_: SecurityException) {
+    false
 }
 
 /** Обращения к хранилищу сериализованы. Сетевые потоки его не вызывают. */
@@ -61,7 +76,11 @@ internal class TransportLogStore(
         private set
     var indexComplete = true
         private set
-    val bytes: Long get() = checkNotNull(measureJournalBytes(directory)?.takeIf { it.complete }).value
+    val bytes: Long get() = checkNotNull(measureBytes()?.takeIf { it.complete }).value
+
+    fun measureBytes(): JournalBytes? = measureJournalBytes(
+        directory, segments.mapTo(mutableSetOf()) { file(it.slot) }, ::markIndexIncomplete,
+    )
 
     private fun markIndexIncomplete() {
         indexComplete = false

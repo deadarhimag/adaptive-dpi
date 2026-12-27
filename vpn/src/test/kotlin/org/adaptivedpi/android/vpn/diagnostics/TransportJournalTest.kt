@@ -130,6 +130,45 @@ class TransportJournalTest {
     }
 
     @Test
+    fun missingIndexedSegmentIsNotPublishedAsMeasuredZero() = runBlocking {
+        val directory = temporary.newFolder()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000) { TransportLogStore(directory) }
+            journal.flush()
+            val empty = journal.state.value
+            assertEquals(0L, empty.bytes)
+            assertTrue(empty.bytesComplete && empty.indexComplete && !empty.storageError)
+
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout, 1)
+            journal.flush()
+            val before = journal.state.value
+            assertEquals(1, before.storedRecords)
+            assertTrue(before.bytesComplete && before.indexComplete && !before.storageError)
+            assertTrue(checkNotNull(before.bytes) > 0)
+
+            java.nio.file.Files.delete(File(directory, "transport-log-0").toPath())
+            journal.flush()
+            val missing = journal.state.value
+            assertEquals(null, missing.bytes)
+            assertFalse(missing.bytesComplete)
+            assertFalse(missing.indexComplete)
+            assertTrue(missing.storageError)
+            assertTrue(before.bytesComplete && before.indexComplete)
+
+            File(directory, "empty").createNewFile()
+            journal.flush()
+            val partial = journal.state.value
+            assertEquals(0L, partial.bytes)
+            assertFalse(partial.bytesComplete)
+            assertFalse(partial.indexComplete)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun exportWarnsAfterSkippedLineAndRetainsIndexCount() = runBlocking {
         val dir = temporary.newFolder()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
