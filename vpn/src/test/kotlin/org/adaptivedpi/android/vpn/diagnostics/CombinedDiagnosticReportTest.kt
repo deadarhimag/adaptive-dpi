@@ -2,6 +2,7 @@ package org.adaptivedpi.android.vpn.diagnostics
 
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.TransportSnapshot
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -47,6 +48,22 @@ class CombinedDiagnosticReportTest {
         assertTrue(report.contains("Модель устройства: неизвестна"))
         assertTrue(report.contains("Хранилище журнала недоступно"))
         assertTrue(report.contains("Журнал ошибок\nЗаписей нет."))
+    }
+
+    @Test
+    fun vpnEventJournalDistinguishesEmptyHistoryFromReadFailure() {
+        fun section(history: VpnEventHistoryState): List<String> = combinedDiagnosticReport(
+            null, "16", 36, null, VpnState.Idle, history, emptyList(),
+        ).substringAfter("Журнал событий VPN\n", "")
+            .substringBefore("\n\nЖурнал ошибок\n", "")
+            .lines()
+
+        val empty = VpnEventHistoryState(loaded = true)
+        assertEquals(listOf("Записей нет."), section(empty))
+        assertEquals(
+            listOf("Хранилище журнала недоступно. Список может быть неполным.", "Количество записей неизвестно."),
+            section(empty.copy(storageError = true)),
+        )
     }
 
     @Test

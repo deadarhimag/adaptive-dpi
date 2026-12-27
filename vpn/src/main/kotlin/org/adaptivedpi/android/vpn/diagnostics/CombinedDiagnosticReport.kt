@@ -111,7 +111,15 @@ fun combinedDiagnosticReport(
     if (vpnHistory.unreadableRecords > 0) {
         appendLine("Повреждённые записи на диске: ${vpnHistory.unreadableRecords}. История неполная.")
     }
-    if (vpnHistory.entries.isEmpty()) appendLine("Записей нет.")
+    if (vpnHistory.entries.isEmpty()) {
+        when {
+            !vpnHistory.loaded -> appendLine("Журнал загружается.")
+            vpnHistory.storageError || vpnHistory.unreadableRecords > 0 ||
+                vpnHistory.droppedInformational > 0 || vpnHistory.droppedCritical > 0 ->
+                appendLine("Количество записей неизвестно.")
+            else -> appendLine("Записей нет.")
+        }
+    }
     for (event in vpnHistory.entries) {
         appendLine()
         appendLine("${event.time.format(DateTimeFormatter.ISO_OFFSET_DATE_TIME)} · ${event.type.level.name} · ${event.type.description}")
