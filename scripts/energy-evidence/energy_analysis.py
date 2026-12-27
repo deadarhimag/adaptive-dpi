@@ -585,11 +585,16 @@ def markdown(report):
                 lines.append("")
             if (daily := group["daily"]) is not None:
                 for day in daily["days"]:
+                    coverage_status = "полное" if day["coverage_complete"] else "неполное"
                     lines.append(f"- {day['observation_id']} — экран {day['screen_on_s']} с, "
                                  f"слабый сигнал {day['weak_signal_s']} с, "
                                  f"наблюдаемая активность {day['observed_episode_union_s']} с, "
-                                 f"покрытие {day['coverage_s']} с, "
+                                 f"покрытие {coverage_status} ({day['coverage_s']} с), "
                                  f"эпизодов {len(day['episodes'])}.")
+                    if not day["coverage_complete"]:
+                        gaps = ", ".join(f"[{start}, {end})" for start, end in day["coverage_gaps_s"])
+                        lines.append(f"  - Данные об эпизодах отсутствуют на интервалах {gaps} с. "
+                                     f"Причина — {day['coverage_reason']}.")
                 for pair in daily["comparisons"]:
                     lines.append(f"- {pair['comparison']}, повтор {pair['repeat']} — арифметическая разность "
                                  f"уровня {display(pair['arithmetic_level_difference_pp'])} п.п.")
