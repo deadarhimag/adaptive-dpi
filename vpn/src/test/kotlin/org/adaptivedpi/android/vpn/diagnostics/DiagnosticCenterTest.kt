@@ -353,6 +353,39 @@ class DiagnosticCenterTest {
     }
 
     @Test
+    fun retryingHistoryKeepsTheSpecificReasonOverTheSameSessionMarker() {
+        val reasons = listOf(false, true).map { retryOnExitImport ->
+            val directory = temporary.newFolder()
+            val journal = DiagnosticJournal(directory)
+            val original = center(journal)
+            original.markActive(running)
+            val marker = checkNotNull(journal.readActive())
+            original.persistCritical(DiagnosticCode.VpnUnexpectedStop, running, null, marker.id)
+            val saved = journal.read().single()
+            assertEquals(marker.id, saved.id)
+            assertEquals(DiagnosticCode.VpnUnexpectedStop, saved.code)
+            // Состояние между записью причины и удалением маркера в persistCritical.
+            journal.markActive(marker)
+
+            val history = File(directory, "journal").toPath()
+            val backup = Files.move(history, history.resolveSibling("saved-history"))
+            Files.createDirectory(history)
+            val recovering = center(DiagnosticJournal(directory))
+            assertEquals(DiagnosticCode.VpnInterrupted, recovering.events.value.single().code)
+            Files.delete(history)
+            Files.move(backup, history)
+
+            if (retryOnExitImport) recovering.recordProcessExits(emptyList())
+            val fresh = recovering.record(DiagnosticCode.SaveFailed, idle)
+            val restored = center(DiagnosticJournal(directory))
+            assertEquals(listOf(fresh.id, saved.id), restored.events.value.map { it.id })
+            assertEquals(recovering.events.value, restored.events.value)
+            restored.events.value.last().code
+        }
+        assertEquals(List(2) { DiagnosticCode.VpnUnexpectedStop }, reasons)
+    }
+
+    @Test
     fun aLateCriticalWriteCannotClearTheMarkerOfANewerSession() {
         val journal = DiagnosticJournal(temporary.root)
         val first = center(journal)
