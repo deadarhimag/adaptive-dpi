@@ -125,7 +125,7 @@
     <string name="about_build">Número de compilación %1$s</string>
     <string name="about_local_build">Compilación local %1$s</string>
     <string name="about_git_commit">Commit de Git %1$s</string>
-    <string name="about_local_changes">La compilación incluye cambios sin confirmar en Git.</string>
+    <string name="about_local_changes">Se detectaron cambios locales durante la compilación.</string>
     <string name="about_unknown">desconocido</string>
     <string name="about_github">Proyecto en GitHub</string>
     <string name="about_licenses">Licencias</string>

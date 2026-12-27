@@ -125,7 +125,7 @@
     <string name="about_build">Build-Nummer %1$s</string>
     <string name="about_local_build">Lokaler Build (Versionscode %1$s)</string>
     <string name="about_git_commit">Git-Commit %1$s</string>
-    <string name="about_local_changes">Der Build enthält Änderungen, die noch nicht als Commit gespeichert wurden.</string>
+    <string name="about_local_changes">Beim Erstellen der App wurden lokale Änderungen erkannt.</string>
     <string name="about_unknown">unbekannt</string>
     <string name="about_github">Projekt auf GitHub</string>
     <string name="about_licenses">Lizenzen</string>

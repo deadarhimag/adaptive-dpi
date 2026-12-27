@@ -125,7 +125,7 @@
     <string name="about_build">Номер сборки %1$s</string>
     <string name="about_local_build">Локальная сборка %1$s</string>
     <string name="about_git_commit">Коммит Git %1$s</string>
-    <string name="about_local_changes">В сборку включены незакоммиченные изменения.</string>
+    <string name="about_local_changes">При сборке обнаружены локальные изменения.</string>
     <string name="about_unknown">неизвестно</string>
     <string name="about_github">Проект на GitHub</string>
     <string name="about_licenses">Лицензии</string>
