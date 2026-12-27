@@ -2,6 +2,7 @@
 
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 from tempfile import TemporaryDirectory
@@ -189,3 +190,50 @@ class PlannedEnergyEvidenceTest(unittest.TestCase):
             plan_path.write_text(json.dumps(plan), encoding="utf-8")
             with self.assertRaises(InputError):
                 load_plan(plan_path)
+
+    def test_cli_reports_both_gaps_for_single_daily_observation(self):
+        day = observation(1, "C", "C", 19, duration=86400, units=("pp",), group="daily")
+        day["scenario"] = "daily"
+        day["interval"].update(start_s=0, end_s=86400)
+        reason = "synthetic-episode-recorder-unavailable"
+        day["daily"] = {
+            "weak_signal_s": 120,
+            "coverage": [{"start_s": 120, "end_s": 600}, {"start_s": 900, "end_s": 86400}],
+            "missing_reason": reason,
+            "episodes": [],
+        }
+        expected_gaps = [[0, 120], [600, 900]]
+        expected_coverage_s = 85980
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            input_path = root / "two-gaps.json"
+            input_path.write_text(json.dumps(series([day])), encoding="utf-8")
+            output = root / "result"
+            result = subprocess.run([sys.executable, "-B", "-X", "utf8", str(ENERGY / "energy_analysis.py"),
+                                     "analyze", str(input_path), "--output", str(output)], capture_output=True)
+            self.assertEqual(result.returncode, 0, result.stderr.decode("utf-8", errors="replace"))
+            reports = json.loads((output / "report.json").read_text(encoding="utf-8"))
+            daily = reports["series"][0]["groups"][0]["daily"]
+            self.assertEqual(daily["comparisons"], [])
+            recorded, = daily["days"]
+            self.assertEqual(recorded["observation_id"], day["observation_id"])
+            self.assertIs(recorded["coverage_complete"], False)
+            self.assertEqual(recorded["coverage_s"], expected_coverage_s)
+            self.assertEqual(recorded["coverage_gaps_s"], expected_gaps)
+            self.assertEqual(recorded["coverage_reason"], reason)
+            self.assertEqual(recorded["episodes"], [])
+            self.assertIs(recorded["absence_applies_to_observed_intervals_only"], True)
+
+            rendered = (output / "report.md").read_text(encoding="utf-8")
+            gaps = ", ".join(f"[{start}, {end})" for start, end in expected_gaps)
+            self.assertEqual(re.findall(r"\[\s*\d+\s*,\s*\d+\s*\)", rendered),
+                             [f"[{start}, {end})" for start, end in expected_gaps])
+            day_line = next(line for line in rendered.splitlines()
+                            if line.startswith(f"- {day['observation_id']} — "))
+            self.assertIn(f"покрытие неполное ({expected_coverage_s} с), эпизодов 0.", day_line)
+            self.assertIn(f"{day_line}\n  - Данные об эпизодах отсутствуют на интервалах {gaps} с. "
+                          f"Причина — {reason}.", rendered)
+            self.assertEqual(rendered.count(reason), 1)
+            self.assertIn("Отсутствие эпизодов относится только к наблюдавшимся интервалам.", rendered)
+            self.assertNotRegex(rendered, r"(?m)^\s*-\s*[ABC][-−][ABC]\b")
+            self.assertNotIn("арифметическая разность уровня", rendered)
