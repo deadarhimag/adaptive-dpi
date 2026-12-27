@@ -25,4 +25,4 @@ A — без VPN, B — релей без анализа, C — релей с а
 
 Анализатор принимает показания, уже приведённые к `mAh`, `mWh` или `pp`. Сырые результаты `batterystats` и показания `BatteryManager` подготавливаются отдельно. [Android BatteryManager](https://developer.android.com/reference/android/os/BatteryManager)
 
-Синтетические проверки зарегистрированы как `CHECK-1B-ENERGY-EVIDENCE`. Первая команда запускает только Python-тесты. Код и схема используют проверенные материалы ENERGY-EVIDENCE-001, SHA-256 исходного пакета `2a138df28c8fe4ad2d2afe2ae9591479ac501cc29f2731b0f1d0ec51d3d7cc17`. Для синтетических проверок исходный архив и исторические данные не нужны.
+Из корня репозитория команда `python -B -m unittest scripts/tests/test_energy_evidence_planned.py` запускает только синтетические проверки этого файла. Код и схема используют проверенные материалы ENERGY-EVIDENCE-001, SHA-256 исходного пакета `2a138df28c8fe4ad2d2afe2ae9591479ac501cc29f2731b0f1d0ec51d3d7cc17`. Для синтетических проверок исходный архив и исторические данные не нужны.
