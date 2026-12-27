@@ -121,7 +121,7 @@
     <string name="cancel">Отмена</string>
     <string name="about_title">О приложении</string>
     <string name="about_version">Версия %1$s</string>
-    <string name="about_version_code">Код версии Android %1$s</string>
+    <string name="about_version_code">Код версии приложения — %1$s</string>
     <string name="about_build">Номер сборки %1$s</string>
     <string name="about_local_build">Локальная сборка %1$s</string>
     <string name="about_git_commit">Коммит Git %1$s</string>
