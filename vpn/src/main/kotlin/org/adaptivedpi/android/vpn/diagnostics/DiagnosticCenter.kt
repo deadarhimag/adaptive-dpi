@@ -190,11 +190,22 @@ internal class DiagnosticCenter(
 
     private fun mergeHistory(entries: List<DiagnosticEvent>, history: List<DiagnosticEvent>): List<DiagnosticEvent> {
         if (history.isEmpty()) return entries
-        // При повторном чтении маркер из памяти не должен вытеснить сохранённую причину того же сеанса.
-        return entries.filterNot { event ->
-            event.code == DiagnosticCode.VpnInterrupted &&
-                history.any { it.id == event.id && it.code != DiagnosticCode.VpnInterrupted }
-        } + history
+        val restored = history.toMutableList()
+        val pending = entries.mapNotNull { event ->
+            val index = restored.indexOfFirst { it.id == event.id }
+            if (index < 0) return@mapNotNull event
+            val saved = restored[index]
+            // Причина сохраняет своё место в истории, а обе отметки относятся к UUID события.
+            val preferSaved = event.code == DiagnosticCode.VpnInterrupted && saved.code != DiagnosticCode.VpnInterrupted
+            val merged = (if (preferSaved) saved else event).copy(
+                acknowledged = event.acknowledged || saved.acknowledged,
+                notified = event.notified || saved.notified,
+            )
+            if (!preferSaved) return@mapNotNull merged
+            restored[index] = merged
+            null
+        }
+        return pending + restored
     }
 
     private fun readHistory() = runCatching(journal::read).onSuccess { historyRead = true }.getOrNull()
