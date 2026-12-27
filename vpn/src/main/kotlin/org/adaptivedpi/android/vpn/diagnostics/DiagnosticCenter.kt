@@ -26,6 +26,7 @@ internal class DiagnosticCenter(
     private val crashLock = Any()
     private var collectingCrash = false
     private var historyRead = false
+    private var pendingRecoveryCleanup: (() -> Unit)? = null
     @Volatile private var publishedErrorHistory = DiagnosticErrorReportSnapshot()
     val errorReport: DiagnosticErrorReportSnapshot
         get() {
@@ -192,15 +193,18 @@ internal class DiagnosticCenter(
             val previous = current.value.firstOrNull { it.id == event.id }
             previous == null || event.code == DiagnosticCode.AppCrash && previous.code != DiagnosticCode.AppCrash
         }
-        val merged = newEvents + current.value
-        if (store(merged)) {
+        // Первой успешной записью после отказа может стать сохранение отметки оповещения или подтверждения.
+        pendingRecoveryCleanup = {
             if (crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }) {
-                runCatching(journal::clearCrash)
+                synchronized(crashLock) {
+                    runCatching { if (journal.readCrash() == crash) journal.clearCrash() }
+                }
             }
             if (interrupted != null && current.value.any { it.id == interrupted.id || it.id == crash?.id }) {
-                runCatching(journal::clearActive)
+                clearActive(interrupted.id)
             }
         }
+        store(newEvents + current.value)
         return newEvents.map { event ->
             val sessionId = active?.id?.takeIf { it == event.id }
             event to sessionId
@@ -215,7 +219,10 @@ internal class DiagnosticCenter(
         val bounded = journal.bounded(mergeHistory(entries, unread.orEmpty()), ids)
         current.value = bounded
         publishErrorReport()
-        return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+        if (!historyRead || runCatching { journal.write(bounded, ids) }.isFailure) return false
+        pendingRecoveryCleanup?.invoke()
+        pendingRecoveryCleanup = null
+        return true
     }
 
     private fun mergeHistory(entries: List<DiagnosticEvent>, history: List<DiagnosticEvent>): List<DiagnosticEvent> {
