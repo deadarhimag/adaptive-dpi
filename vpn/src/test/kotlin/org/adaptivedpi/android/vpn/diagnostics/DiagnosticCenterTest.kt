@@ -354,35 +354,50 @@ class DiagnosticCenterTest {
 
     @Test
     fun retryingHistoryKeepsTheSpecificReasonOverTheSameSessionMarker() {
-        val reasons = listOf(false, true).map { retryOnExitImport ->
+        fun verify(retryOnExitImport: Boolean, crashInMemory: Boolean) {
             val directory = temporary.newFolder()
             val journal = DiagnosticJournal(directory)
             val original = center(journal)
             original.markActive(running)
             val marker = checkNotNull(journal.readActive())
-            original.persistCritical(DiagnosticCode.VpnUnexpectedStop, running, null, marker.id)
-            val saved = journal.read().single()
-            assertEquals(marker.id, saved.id)
-            assertEquals(DiagnosticCode.VpnUnexpectedStop, saved.code)
-            // Состояние между записью причины и удалением маркера в persistCritical.
-            journal.markActive(marker)
+            val reason = if (crashInMemory) {
+                // Обратный порядок: в истории лишь прерывание, при восстановлении доступна запись сбоя.
+                journal.write(listOf(marker))
+                original.captureCrash(running, IOException(), marker.id)
+                checkNotNull(journal.readCrash())
+            } else {
+                original.persistCritical(DiagnosticCode.VpnUnexpectedStop, running, null, marker.id)
+                // Состояние между записью причины и удалением маркера в persistCritical.
+                journal.markActive(marker)
+                journal.read().single()
+            }
+            assertEquals(marker.id, reason.id)
+            assertEquals(if (crashInMemory) DiagnosticCode.AppCrash else DiagnosticCode.VpnUnexpectedStop, reason.code)
 
             val history = File(directory, "journal").toPath()
             val backup = Files.move(history, history.resolveSibling("saved-history"))
             Files.createDirectory(history)
             val recovering = center(DiagnosticJournal(directory))
-            assertEquals(DiagnosticCode.VpnInterrupted, recovering.events.value.single().code)
+            val pending = recovering.events.value.single()
+            assertEquals(marker.id, pending.id)
+            assertEquals(if (crashInMemory) DiagnosticCode.AppCrash else DiagnosticCode.VpnInterrupted, pending.code)
             Files.delete(history)
             Files.move(backup, history)
 
-            if (retryOnExitImport) recovering.recordProcessExits(emptyList())
+            if (retryOnExitImport) {
+                recovering.recordProcessExits(emptyList())
+                assertEquals(reason, recovering.events.value.single())
+            }
             val fresh = recovering.record(DiagnosticCode.SaveFailed, idle)
-            val restored = center(DiagnosticJournal(directory))
-            assertEquals(listOf(fresh.id, saved.id), restored.events.value.map { it.id })
-            assertEquals(recovering.events.value, restored.events.value)
-            restored.events.value.last().code
+            val expected = listOf(fresh, reason)
+            assertEquals(expected, recovering.events.value)
+            assertEquals(expected, DiagnosticJournal(directory).read())
+            assertEquals(expected, center(DiagnosticJournal(directory)).events.value)
         }
-        assertEquals(List(2) { DiagnosticCode.VpnUnexpectedStop }, reasons)
+        for (retryOnExitImport in listOf(false, true)) {
+            verify(retryOnExitImport, crashInMemory = false)
+            verify(retryOnExitImport, crashInMemory = true)
+        }
     }
 
     @Test
