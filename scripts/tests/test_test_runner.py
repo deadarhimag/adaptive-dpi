@@ -1009,7 +1009,7 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
                 worker.wait.side_effect = wait_worker
                 collector.wait.side_effect = wait_collector
                 with (patch.object(runner, "monotonic", side_effect=lambda: clock),
-                      patch.object(runner.subprocess, "Popen", side_effect=[worker, collector]) as launch,
+                      patch.object(runner, "start_attempt", side_effect=[worker, collector]) as launch,
                       patch.object(runner, "process_group_warning", return_value=None),
                       patch.object(runner, "record_gradle_exit", side_effect=between_phases),
                       patch.object(runner, "stop_process", return_value=stop_ok) as stop,
@@ -1137,7 +1137,7 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
 
                 process.wait.side_effect = wait
                 with (patch.object(runner, "monotonic", side_effect=lambda: clock),
-                      patch.object(runner.subprocess, "Popen", side_effect=launch),
+                      patch.object(runner, "start_attempt", side_effect=launch),
                       patch.object(runner, "process_group_warning", return_value=None),
                       patch.object(runner, "stop_process", side_effect=[cleanup]) as stop):
                     row = runner.scenario_outcome(build, directory, {}, BASELINE, "1", gradle_timeout=10)
@@ -1928,7 +1928,7 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
             prepare = stack.enter_context(patch.object(runner, "invocation_environment",
                                                        return_value=(baseline, ENVIRONMENT, None)))
             stack.enter_context(patch.object(runner, "collect", return_value={"success": True, "complete": True}))
-            stack.enter_context(patch.object(runner.subprocess, "Popen", side_effect=launch))
+            stack.enter_context(patch.object(runner, "start_attempt", side_effect=launch))
             stack.enter_context(patch.object(runner, "process_group_warning", return_value=None))
             stack.enter_context(patch.object(runner, "stop_process", side_effect=AssertionError("unexpected stop")))
             stack.enter_context(redirect_stdout(io.StringIO()))

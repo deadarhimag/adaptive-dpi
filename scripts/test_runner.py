@@ -2,7 +2,7 @@
 
 import argparse
 from collections import Counter
-from contextlib import contextmanager, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
 from datetime import datetime, timezone
 import hashlib
 from importlib.util import module_from_spec, spec_from_file_location
@@ -560,6 +560,8 @@ def process_group_warning(process):
 
 
 def stop_process(process):
+    if hasattr(type(process), "cancel_job"):
+        return process.cancel_job()
     if process.poll() is not None:
         return os.name != "nt" and process_group_warning(process) is None
     if os.name == "nt":
@@ -601,24 +603,33 @@ def validate_gradle_timeout(seconds):
 
 
 class GradleDeadlineExpired(Exception):
-    def __init__(self, code=None, warning=None):
+    def __init__(self, code=None, warning=None, cancellation=None):
         super().__init__("Gradle attempt deadline expired")
         self.code = code
         self.warning = warning
+        self.cancellation = cancellation
 
     def record(self, phase, status):
         phase.update(status=status, exitCode=self.code, timedOut=True, problem=str(self))
+        if isinstance(self.cancellation, dict):
+            phase["cancellation"] = self.cancellation
         if self.warning:
             phase.update(cleanup="unconfirmed", cleanupProblem=self.warning)
 
 
-def execute(command, log, environment, *, deadline=None):
+def start_attempt(command, *, stack, stdout, env, deadline):
+    if os.name == "nt" and deadline is not None:
+        from windows_job import JobProcess
+        return JobProcess(stack, command, ROOT, env, stdout)
     group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
-    with log.open("xb") as output:
+    return subprocess.Popen(command, cwd=ROOT, env=env, stdout=stdout, stderr=subprocess.STDOUT, **group)
+
+
+def execute(command, log, environment, *, deadline=None):
+    with log.open("xb") as output, ExitStack() as stack:
         if deadline is not None and monotonic() >= deadline:
             raise GradleDeadlineExpired()
-        process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=output,
-                                   stderr=subprocess.STDOUT, **group)
+        process = start_attempt(command, stack=stack, stdout=output, env=environment, deadline=deadline)
         try:
             if deadline is None:
                 code = process.wait()
@@ -636,7 +647,8 @@ def execute(command, log, environment, *, deadline=None):
         except (OSError, subprocess.SubprocessError) as error:
             if deadline is not None and isinstance(error, subprocess.TimeoutExpired):
                 warning = cancellation_warning(process)
-                raise GradleDeadlineExpired(process.returncode, warning) from error
+                raise GradleDeadlineExpired(process.returncode, warning,
+                                            getattr(process, "cancellation", None)) from error
             return process.returncode, False, f"could not confirm process completion: {type(error).__name__}"
         return code, False, process_group_warning(process)
 
