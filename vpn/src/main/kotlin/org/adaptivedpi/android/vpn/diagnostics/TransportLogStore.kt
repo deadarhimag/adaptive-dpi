@@ -25,7 +25,7 @@ internal data class JournalBytes(val value: Long, val complete: Boolean)
 internal fun measureJournalBytes(
     directory: File,
     indexedSegments: Set<File> = emptySet(),
-    onMissingIndexedSegment: () -> Unit = {},
+    onMissingIndexedSegment: (File) -> Unit = {},
 ): JournalBytes? {
     val files = try {
         directory.listFiles()
@@ -51,7 +51,9 @@ internal fun measureJournalBytes(
     }
     val hasUnmeasuredSegments = unmeasuredSegments.isNotEmpty()
     // Неполное перечисление и ошибка чтения атрибутов не доказывают потерю сегмента.
-    if (unmeasuredSegments.any { confirmedMissing(it) }) onMissingIndexedSegment()
+    for (file in unmeasuredSegments) {
+        if (confirmedMissing(file)) onMissingIndexedSegment(file)
+    }
     if (measured == 0 && (files.isNotEmpty() || hasUnmeasuredSegments)) return null
     return JournalBytes(sum, measured == files.size && !hasUnmeasuredSegments)
 }
@@ -68,7 +70,13 @@ internal class TransportLogStore(
     private val segmentBytes: Int = MAX_SEGMENT_BYTES,
     private val visibleLimit: Int = TransportJournal.VISIBLE_LIMIT,
 ) {
-    private data class Segment(val slot: Int, val generation: Long, var count: Int = 0, var appendable: Boolean = true)
+    private data class Segment(
+        val slot: Int,
+        val generation: Long,
+        var count: Int = 0,
+        var appendable: Boolean = true,
+        var missing: Boolean = false,
+    )
     private val segments = ArrayDeque<Segment>()
     private val recent = ArrayDeque<Pair<Int, TransportLogEntry>>()
     private val summaryFile = File(directory, "transport-summary")
@@ -79,8 +87,13 @@ internal class TransportLogStore(
     val bytes: Long get() = checkNotNull(measureBytes()?.takeIf { it.complete }).value
 
     fun measureBytes(): JournalBytes? = measureJournalBytes(
-        directory, segments.mapTo(mutableSetOf()) { file(it.slot) }, ::markIndexIncomplete,
+        directory, segments.mapTo(mutableSetOf()) { file(it.slot) }, ::markSegmentMissing,
     )
+
+    private fun markSegmentMissing(missing: File) {
+        segments.first { file(it.slot) == missing }.missing = true
+        markIndexIncomplete()
+    }
 
     private fun markIndexIncomplete() {
         indexComplete = false
@@ -130,6 +143,12 @@ internal class TransportLogStore(
     fun append(entry: TransportLogEntry) {
         val data = (encode(entry) + "\n").toByteArray(Charsets.UTF_8)
         require(data.size <= MAX_LINE_BYTES)
+        // Пока новых записей нет, потерянный сегмент учитывается как неизмеренный.
+        if (segments.any(Segment::missing)) {
+            val lostSlots = segments.filter(Segment::missing).mapTo(mutableSetOf(), Segment::slot)
+            segments.removeAll(Segment::missing)
+            recent.removeAll { it.first in lostSlots }
+        }
         val current = segments.lastOrNull()
         val target = if (current == null || !current.appendable || file(current.slot).length() + data.size > segmentBytes) {
             rotate()

@@ -169,6 +169,51 @@ class TransportJournalTest {
     }
 
     @Test
+    fun appendAfterConfirmedSegmentLossExportsNewRecordWithoutRestoringIndexCompleteness() = runBlocking {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            journal.flush()
+            val before = journal.state.value
+            val old = before.entries.single()
+            assertTrue(before.bytesComplete && before.indexComplete)
+
+            java.nio.file.Files.delete(File(directory, "transport-log-0").toPath())
+            journal.flush()
+            val missing = journal.state.value
+            assertFalse(missing.indexComplete)
+            assertFalse(missing.bytesComplete)
+            assertEquals(null, missing.bytes)
+
+            session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+            journal.flush()
+            val appended = journal.state.value
+            assertFalse(appended.indexComplete)
+            val new = appended.entries.single { it.firstTime.toEpochMilli() == 2000L }
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(listOf(new.text()), lines.filter { it == old.text() || it == new.text() })
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+
+            val after = journal.state.value
+            assertFalse(after.indexComplete)
+            assertTrue(after.storageError)
+            assertTrue(after.bytesComplete)
+            assertTrue(checkNotNull(after.bytes) > 0)
+            assertEquals(1, after.storedRecords)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
     fun exportWarnsAfterSkippedLineAndRetainsIndexCount() = runBlocking {
         val dir = temporary.newFolder()
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
