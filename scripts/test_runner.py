@@ -593,17 +593,50 @@ def cancellation_warning(process):
     return "could not confirm cancellation cleanup"
 
 
-def execute(command, log, environment):
+def validate_gradle_timeout(seconds):
+    # Popen.wait в Windows принимает миллисекунды DWORD, 0xffffffff означает INFINITE.
+    maximum = 0xfffffffe / 1000
+    if seconds is not None and (type(seconds) not in (int, float) or not 0 < seconds <= maximum):
+        raise ValueError(f"--gradle-timeout-seconds must be positive and at most {maximum}")
+
+
+class GradleDeadlineExpired(Exception):
+    def __init__(self, code=None, warning=None):
+        super().__init__("Gradle attempt deadline expired")
+        self.code = code
+        self.warning = warning
+
+    def record(self, phase, status):
+        phase.update(status=status, exitCode=self.code, timedOut=True, problem=str(self))
+        if self.warning:
+            phase.update(cleanup="unconfirmed", cleanupProblem=self.warning)
+
+
+def execute(command, log, environment, *, deadline=None):
     group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     with log.open("xb") as output:
+        if deadline is not None and monotonic() >= deadline:
+            raise GradleDeadlineExpired()
         process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=output,
                                    stderr=subprocess.STDOUT, **group)
         try:
-            code = process.wait()
+            if deadline is None:
+                code = process.wait()
+            else:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    raise subprocess.TimeoutExpired(command, 0)
+                code = process.wait(timeout=remaining)
+                # Результат на самой границе уже не укладывается в бюджет.
+                if monotonic() >= deadline:
+                    raise GradleDeadlineExpired(code, process_group_warning(process))
         except KeyboardInterrupt:
             warning = cancellation_warning(process)
             return process.returncode, True, warning
         except (OSError, subprocess.SubprocessError) as error:
+            if deadline is not None and isinstance(error, subprocess.TimeoutExpired):
+                warning = cancellation_warning(process)
+                raise GradleDeadlineExpired(process.returncode, warning) from error
             return process.returncode, False, f"could not confirm process completion: {type(error).__name__}"
         return code, False, process_group_warning(process)
 
@@ -829,6 +862,8 @@ def verify_build_evidence(scenario, source=None):
         raise ValueError("build record does not belong to the invocation or scenario")
     if [entry for entry in invocation["checks"] if entry["id"] == row["id"]] != [row]:
         raise ValueError("build record differs from the invocation summary")
+    if row.get("gradleTimeoutSeconds") != invocation.get("gradleTimeoutSeconds"):
+        raise ValueError("build budget differs from the invocation summary")
     if invocation.get("endRevision") != invocation["revision"]:
         raise ValueError("no matching end revision for build invocation")
     evidence = row["evidence"]
@@ -861,7 +896,7 @@ def verify_build_evidence(scenario, source=None):
         raise ValueError("claimed build outcome differs from replay")
     execution = row["execution"]
     return (outcome["success"] and row["status"] == "passed" and execution["status"] == "passed"
-            and type(execution["exitCode"]) is int and execution["exitCode"] == 0)
+            and not execution.get("timedOut") and type(execution["exitCode"]) is int and execution["exitCode"] == 0)
 
 
 def jvm_catalog_source_report():
@@ -902,13 +937,18 @@ def collect(check, directory):
                         for name, info in modules.items()}}
 
 
-def scenario_outcome(check, directory, environment, baseline, run_id, *, attempt=None):
+def scenario_outcome(check, directory, environment, baseline, run_id, *, attempt=None, gradle_timeout=None):
+    deadline = None
+    if check["kind"] in {"build", "jvm"} and gradle_timeout is not None:
+        validate_gradle_timeout(gradle_timeout)
+        deadline = monotonic() + gradle_timeout
     result = None
     try:
         build = (fresh_build_outputs(check, can_restore=lambda: not process_cleanup_unconfirmed(result or {}))
                  if check["kind"] == "build" else nullcontext())
         with build as saved:
-            result = execute_scenario(check, directory, environment, baseline, run_id, attempt=attempt)
+            result = execute_scenario(check, directory, environment, baseline, run_id,
+                                      attempt=attempt, deadline=deadline)
             if saved is not None and process_cleanup_unconfirmed(result):
                 result["retainedBuildOutputs"] = f"build/{saved.name}"
     except OSError as error:
@@ -922,7 +962,7 @@ def scenario_outcome(check, directory, environment, baseline, run_id, *, attempt
     return result
 
 
-def execute_scenario(check, directory, environment, baseline, run_id, *, attempt=None):
+def execute_scenario(check, directory, environment, baseline, run_id, *, attempt=None, deadline=None):
     origin = origin_for(baseline, run_id)
     namespace_worker = check["kind"] in OWNED_KINDS
     identity = {**origin, "experimentId": uuid.UUID(int=int(run_id)).hex} if namespace_worker else None
@@ -946,9 +986,16 @@ def execute_scenario(check, directory, environment, baseline, run_id, *, attempt
     try:
         invocation_env = {**environment, "GITHUB_SHA": baseline["commit"], "GITHUB_RUN_ID": run_id,
                           "GITHUB_RUN_ATTEMPT": "1", "GITHUB_ACTIONS": "false", "PYTHONUTF8": "1"}
-        row["exitCode"], cancelled, warning = execute(row["command"], directory / "process.log", invocation_env)
+        options = {} if deadline is None else {"deadline": deadline}
+        row["exitCode"], cancelled, warning = execute(
+            row["command"], directory / "process.log", invocation_env, **options)
+    except GradleDeadlineExpired as error:
+        error.record(execution, "failed")
+        row["exitCode"] = error.code
     except (OSError, subprocess.SubprocessError) as error:
         execution["problem"] = f"cannot start process: {type(error).__name__}"
+        row.update(status=execution["status"], finishedAt=now())
+        return row
     else:
         execution.update(exitCode=row["exitCode"], problem=warning)
         if cancelled:
@@ -963,10 +1010,12 @@ def execute_scenario(check, directory, environment, baseline, run_id, *, attempt
             execution.update(status="failed", problem="primary process exited unsuccessfully; see process log")
         if warning:
             execution["cleanup"] = "unconfirmed"
-        else:
-            if check["kind"] == "jvm":
-                record_gradle_exit(directory, invocation_env, execution, context)
-            collect_scenario(check, directory, invocation_env, row, warning, context)
+    if not process_cleanup_unconfirmed(row):
+        if check["kind"] == "jvm":
+            record_gradle_exit(directory, invocation_env, execution, context)
+        collect_scenario(check, directory, invocation_env, row, None, context, deadline=deadline)
+    elif execution.get("timedOut"):
+        row["evidence"] = {"success": False, "complete": False, "problem": "cleanup unconfirmed"}
     if execution["status"] != "passed":
         row["status"] = execution["status"]
     elif collection["status"] == "cancelled":
@@ -996,16 +1045,29 @@ def record_gradle_exit(directory, environment, execution, context=None):
         pass
 
 
-def collect_scenario(check, directory, environment, row, execution_warning, context=None):
+def collect_scenario(check, directory, environment, row, execution_warning, context=None, *, deadline=None):
     collection = row["collection"]
     interrupted = False
+    if check["kind"] == "jvm" and row["execution"].get("timedOut"):
+        collection.update(status="error", problem="JVM collection blocked by execution deadline")
+        row["evidence"] = {"success": False, "complete": False, "problem": collection["problem"]}
+        return
     try:
         if check["kind"] == "jvm" and (directory / "gradle/identity.json").is_file() and not execution_warning:
             command = [sys.executable, "-B", "scripts/test_runner.py", "--jvm-collect", str(directory)]
             if context:
                 command.extend(["--local-snapshot-context", json.dumps(context)])
             collection["command"] = command
-            code, interrupted, warning = execute(command, directory / "collection.log", environment)
+            try:
+                options = {} if deadline is None else {"deadline": deadline}
+                code, interrupted, warning = execute(command, directory / "collection.log", environment, **options)
+            except (OSError, subprocess.SubprocessError) as error:
+                if deadline is None:
+                    # Без бюджета сохраняем прежний общий контракт ошибок сбора.
+                    raise
+                collection.update(status="error", problem=f"cannot start JVM collector: {type(error).__name__}")
+                row["evidence"] = {"success": False, "complete": False, "problem": collection["problem"]}
+                return
             collection.update(exitCode=code, problem=warning)
             if warning:
                 collection.update(cleanup="unconfirmed", status="cancelled" if interrupted else "error")
@@ -1080,10 +1142,15 @@ def collect_scenario(check, directory, environment, row, execution_warning, cont
             collection.update(status="error", problem="JVM collector did not complete normally")
         if collection["status"] == "incomplete":
             collection["problem"] = row["evidence"].get("problem", "evidence did not meet completeness checks")
+    except GradleDeadlineExpired as error:
+        error.record(collection, "error")
+        row["evidence"] = {"success": False, "complete": False, "problem": "JVM validation not completed"}
     except (ValueError, KeyError, OSError, zipfile.BadZipFile, subprocess.SubprocessError) as error:
         problem = f"cannot collect evidence: {type(error).__name__}"
         collection.update(status="missing" if isinstance(error, FileNotFoundError) else "error", problem=problem)
         row.setdefault("evidence", {"success": False, "problem": problem})
+        if check["kind"] == "jvm" and deadline is not None:
+            row["evidence"]["complete"] = False
     if interrupted:
         collection["status"] = "cancelled"
 
@@ -1274,7 +1341,7 @@ def checkpoint_lock(destination):
         yield
 
 
-def checkpoint_identity(catalog, selected, baseline, tools, environment, paths, permissions):
+def checkpoint_identity(catalog, selected, baseline, tools, environment, paths, permissions, *, gradle_timeout=None):
     if not baseline or baseline.get("status"):
         raise ValueError("checkpoint requires verified clean sources")
     required = {need for check in catalog if check["id"] in selected for need in check["needs"]}
@@ -1378,6 +1445,8 @@ def checkpoint_identity(catalog, selected, baseline, tools, environment, paths, 
         raise ValueError("checkpoint inputs changed during initial verification")
     identity = [catalog, sorted(selected), baseline, stable_tools, platform.node(), sorted(environment.items()),
                 permissions, material]
+    if gradle_timeout is not None:
+        identity.append({"gradleTimeoutSeconds": float(gradle_timeout)})
     return hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest(), lambda: before == stamp()
 
 
@@ -1452,6 +1521,7 @@ def checkpoint_restore(destination, identity, summary, catalog=()):
         raise ValueError("checkpoint input identity changed")
     previous = read(destination / "summary.json")
     if (previous["revision"] != summary["revision"] or previous.get("revisionError")
+            or previous.get("gradleTimeoutSeconds") != summary.get("gradleTimeoutSeconds")
             or previous.get("labPermissions") != summary.get("labPermissions")
             or any(previous.get(key) != value for key, value in state["run"].items())):
         raise ValueError("checkpoint run identity changed")
@@ -1495,8 +1565,11 @@ def checkpoint_restore(destination, identity, summary, catalog=()):
 
 
 def run(catalog, selected, destination, environment, *, profile=None, allow_lab_pcap=False,
-        allow_lab_tun=False, source=None, checkpoint_inputs=(), resume=False, checkpoint_preflight=False):
-    options = dict(profile=profile, allow_lab_pcap=allow_lab_pcap, allow_lab_tun=allow_lab_tun, source=source)
+        allow_lab_tun=False, source=None, checkpoint_inputs=(), resume=False, checkpoint_preflight=False,
+        gradle_timeout=None):
+    validate_gradle_timeout(gradle_timeout)
+    options = dict(profile=profile, allow_lab_pcap=allow_lab_pcap, allow_lab_tun=allow_lab_tun, source=source,
+                   gradle_timeout=gradle_timeout)
     if checkpoint_preflight:
         if profile != "host" or not checkpoint_inputs or resume or os.path.lexists(destination):
             raise ValueError("checkpoint preflight requires host, frozen inputs and a new result directory")
@@ -1527,7 +1600,9 @@ def snapshot(summary, destination):
 
 
 def run_checks(catalog, selected, destination, environment, *, profile=None, allow_lab_pcap=False,
-               allow_lab_tun=False, source=None, checkpoint_inputs=(), resume=False, checkpoint_preflight=False):
+               allow_lab_tun=False, source=None, checkpoint_inputs=(), resume=False, checkpoint_preflight=False,
+               gradle_timeout=None):
+    validate_gradle_timeout(gradle_timeout)
     series_selected = [key for key in HEV_JVM_CHECKS if key in selected]
     if series_selected and profile == "host" and (
             source is None or not checkpoint_inputs or HEV_JVM_INPUTS not in environment
@@ -1537,6 +1612,8 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
     local_id = uuid.uuid4()
     summary = {"schemaVersion": 3, "origin": "local", "experimentId": local_id.hex, "runId": str(local_id.int),
                "startedAt": now(), "revision": baseline, "environment": tools, "checks": []}
+    if gradle_timeout is not None:
+        summary["gradleTimeoutSeconds"] = gradle_timeout
     if profile:
         summary["labProfile"] = profile
     if profile or any(check["id"] in selected and check["kind"] in OWNED_KINDS for check in catalog):
@@ -1554,6 +1631,8 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
                                   "applicable": applicable,
                                   "execution": {"status": "not_started", "exitCode": None, "problem": reason},
                                   "collection": {"status": "not_started", "exitCode": None, "problem": None}})
+        if active and gradle_timeout is not None and check["kind"] in {"build", "jvm"}:
+            summary["checks"][-1]["gradleTimeoutSeconds"] = gradle_timeout
     if checkpoint_inputs and not blocker:
         jvm = next((row for row in summary["checks"] if row["id"] == "CHECK-1B-JVM"
                     and row["selected"] and row["status"] == "not_started"), None)
@@ -1580,8 +1659,9 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
         return 1
     state = None
     if checkpoint_inputs:
-        identity, inputs_current = checkpoint_identity(catalog, selected, baseline, tools, environment, checkpoint_inputs,
-                                       summary.get("labPermissions"))
+        identity, inputs_current = checkpoint_identity(
+            catalog, selected, baseline, tools, environment, checkpoint_inputs, summary.get("labPermissions"),
+            gradle_timeout=gradle_timeout)
         if checkpoint_preflight:
             applicable = [row for row in summary["checks"] if row["selected"] and row["applicable"]]
             blocked = {row["id"]: row["reason"] for row in applicable if row["status"] != "not_started"}
@@ -1660,11 +1740,14 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
             directory.mkdir()
             try:
                 with gradle_lock(check, can_release=lambda: not process_cleanup_unconfirmed(row)):
-                    owner = {"attempt": attempt} if attempt else {}
+                    options = {"attempt": attempt} if attempt else {}
+                    if gradle_timeout is not None and check["kind"] in {"build", "jvm"}:
+                        options["gradle_timeout"] = gradle_timeout
                     check_environment = environment
                     if check["id"] == "CHECK-1C-PLATFORM" and (profile or checkpoint_inputs):
                         check_environment = {**environment, "ADPI_FROZEN_KOTLIN_CACHE": "1"}
-                    row.update(scenario_outcome(check, directory, check_environment, baseline, summary["runId"], **owner))
+                    row.update(scenario_outcome(check, directory, check_environment, baseline,
+                                                summary["runId"], **options))
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 if owned:
                     row.update(status="failed", reason=type(error).__name__)
@@ -1754,6 +1837,9 @@ def main():
     parser.add_argument("--allow-lab-tun", action="store_true", help="allow the isolated Linux HEV TUN worker")
     parser.add_argument("--allow-lab-pcap", action="store_true", help="allow the isolated Linux capture worker")
     parser.add_argument("--output", type=Path)
+    parser.add_argument("--gradle-timeout-seconds", type=float, metavar="SECONDS",
+                        help="shared wait budget for each build or JVM check including its collector "
+                             "(default: unlimited; excludes readiness checks and process cleanup)")
     parser.add_argument("--checkpoint-input", type=Path, action="append", default=[],
                         help="frozen external file or directory to include in a checkpoint")
     parser.add_argument("--checkpoint-preflight", action="store_true",
@@ -1762,6 +1848,13 @@ def main():
     parser.add_argument("--snapshot", nargs=6, metavar=("ZIP", "MANIFEST", "COMMIT", "TREE", "ZIP_SHA256", "MANIFEST_SHA256"))
     parser.add_argument("--hev-jvm-builds", nargs=4, metavar=("HEV_DIR", "HEV_SHA256", "JVM_DIR", "JVM_SHA256"))
     args = parser.parse_args()
+    if args.gradle_timeout_seconds is not None:
+        if not (args.only or args.full or args.qualification_host):
+            parser.error("--gradle-timeout-seconds requires --only, --full or --qualification-host")
+        try:
+            validate_gradle_timeout(args.gradle_timeout_seconds)
+        except ValueError as error:
+            parser.error(str(error))
     if args.hev_jvm_builds and not (args.qualification_host and args.snapshot and args.checkpoint_input):
         parser.error("--hev-jvm-builds requires qualification-host, an authenticated snapshot and frozen inputs")
     if (args.resume or args.checkpoint_input) and not (args.only or args.qualification_host):
@@ -1855,7 +1948,7 @@ def main():
         return run(catalog, selected, destination, environment, profile=profile,
                    allow_lab_pcap=args.allow_lab_pcap, allow_lab_tun=args.allow_lab_tun, source=source,
                    checkpoint_inputs=tuple(args.checkpoint_input), resume=args.resume,
-                   checkpoint_preflight=args.checkpoint_preflight)
+                   checkpoint_preflight=args.checkpoint_preflight, gradle_timeout=args.gradle_timeout_seconds)
     except (OSError, ValueError, KeyError, TypeError, subprocess.SubprocessError) as error:
         print(f"runner infrastructure error: {type(error).__name__}: {error}", file=sys.stderr)
         return 1

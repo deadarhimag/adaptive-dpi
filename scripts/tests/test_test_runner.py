@@ -970,12 +970,111 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
                 if not complete:
                     self.assertIn("FileNotFoundError", row["collection"]["problem"])
 
+        # GD-T02–04, GD-T08–09, GD-T11, GD-T18. Одни часы на последовательные попытки.
+        clock = 0
+        for primary, gap, duration, stop_ok, expected in (
+            (0, 0, 2, True, "passed"),
+            (0, 0, 3, True, "collection_error"),
+            (0, 3, None, True, "collection_error"),
+            (0, 0, None, True, "collection_error"),
+            (7, 0, None, True, "failed"),
+            (0, 0, None, False, "collection_error"),
+        ):
+            with self.subTest(primary=primary, gap=gap, duration=duration, stop=stop_ok), \
+                    tempfile.TemporaryDirectory() as tmp, patch.object(runner, "ROOT", Path(tmp)):
+                directory = Path(tmp) / "attempt"
+                (directory / "gradle").mkdir(parents=True)
+                (directory / "gradle/jvm-start.json").touch()
+                runner.save(directory / "gradle/identity.json", {})
+                worker, collector = Mock(returncode=primary), Mock(returncode=None)
+
+                def wait_worker(*, timeout):
+                    nonlocal clock
+                    self.assertEqual(timeout, 10)
+                    clock += 7
+                    return primary
+
+                def between_phases(*args):
+                    nonlocal clock
+                    clock += gap
+
+                def wait_collector(*, timeout):
+                    nonlocal clock
+                    self.assertEqual(timeout, 3)
+                    clock += 3 if duration is None else duration
+                    if duration is None:
+                        raise subprocess.TimeoutExpired("collector", timeout)
+                    return 0
+
+                worker.wait.side_effect = wait_worker
+                collector.wait.side_effect = wait_collector
+                with (patch.object(runner, "monotonic", side_effect=lambda: clock),
+                      patch.object(runner.subprocess, "Popen", side_effect=[worker, collector]) as launch,
+                      patch.object(runner, "process_group_warning", return_value=None),
+                      patch.object(runner, "record_gradle_exit", side_effect=between_phases),
+                      patch.object(runner, "stop_process", return_value=stop_ok) as stop,
+                      patch.object(runner, "collect", return_value={"success": True, "complete": True})):
+                    row = runner.scenario_outcome(jvm, directory, {}, BASELINE, "1", gradle_timeout=10)
+                self.assertEqual(launch.call_count, 1 if gap else 2)
+                self.assertEqual(row["status"], expected)
+                self.assertEqual(row["execution"]["exitCode"], primary)
+                self.assertEqual(row["execution"]["status"], "failed" if primary else "passed")
+                self.assertEqual(row["collection"]["status"], "complete" if expected == "passed" else "error")
+                self.assertEqual(row["collection"].get("timedOut", False), expected != "passed")
+                self.assertEqual(runner.process_cleanup_unconfirmed(row), not stop_ok)
+                if expected != "passed" and stop_ok:
+                    self.assertFalse(row["evidence"]["complete"])
+                if duration is None and not gap:
+                    stop.assert_called_once_with(collector)
+                else:
+                    stop.assert_not_called()
+
     def test_launch_preparation_error_keeps_collection_not_started(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(runner, "execute", side_effect=OSError):
             row = runner.scenario_outcome(CHECK, Path(tmp), {}, BASELINE, "1")
         self.assertEqual(row["status"], "preparation_error")
         self.assertIsNone(row["execution"]["exitCode"])
         self.assertEqual(row["collection"]["status"], "not_started")
+
+        # GD003-REV-001. Без явного срока сохраняются и текст ошибки, и точный состав evidence.
+        jvm = next(entry for entry in CATALOG if entry["kind"] == "jvm")
+        cases = (
+            (FileNotFoundError, "missing", "error"),
+            (OSError, "error", "error"),
+            (subprocess.SubprocessError, "error", "error"),
+            (None, "missing", "missing"),  # Сборщик запущен, но ведомости нет.
+        )
+        for failure, legacy, bounded in cases:
+            for code in (0, 7):
+                for budget in (None, 10):
+                    with (self.subTest(primary=code, failure=failure, budget=budget),
+                          tempfile.TemporaryDirectory() as tmp, patch.object(runner, "ROOT", Path(tmp))):
+                        gradle = Path(tmp) / "gradle"
+                        gradle.mkdir()
+                        (gradle / "jvm-start.json").touch()
+                        runner.save(gradle / "identity.json", {})
+                        commands = [(code, False, None), failure or (1, False, None)]
+                        with (patch.object(runner, "monotonic", return_value=0),
+                              patch.object(runner, "execute", side_effect=commands),
+                              patch.object(runner, "collect", wraps=runner.collect) as collect):
+                            row = runner.scenario_outcome(jvm, Path(tmp), {}, BASELINE, "1", gradle_timeout=budget)
+                        if failure:
+                            collect.assert_not_called()
+                        else:
+                            collect.assert_called_once_with(jvm, Path(tmp))
+                        self.assertEqual(row["execution"]["exitCode"], code)
+                        self.assertEqual(row["execution"]["status"], "failed" if code else "passed")
+                        self.assertEqual(row["status"], "failed" if code else "collection_error")
+                        self.assertEqual(row["collection"]["exitCode"], None if failure else 1)
+                        self.assertEqual(row["collection"]["status"], legacy if budget is None else bounded)
+                        message = ("cannot start JVM collector" if failure and budget is not None
+                                   else "cannot collect evidence")
+                        problem = f"{message}: {(failure or FileNotFoundError).__name__}"
+                        self.assertEqual(row["collection"]["problem"], problem)
+                        evidence = {"success": False, "problem": problem}
+                        if budget is not None:
+                            evidence["complete"] = False
+                        self.assertEqual(row["evidence"], evidence)
 
     def test_changed_checkout_before_launch_leaves_scenario_not_started(self):
         with tempfile.TemporaryDirectory() as tmp, patch.object(
@@ -1004,6 +1103,64 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
                 self.assertFalse(runner.build_evidence(log, build, workspace)["success"])
             with zipfile.ZipFile(old) as restored:
                 self.assertEqual(restored.read("classes.dex"), b"old classes")
+
+        # GD-T05–07, GD-T10, GD-T12–13. Поздний код 0 и успешный журнал не отменяют срок.
+        for elapsed, cleanup, expected in (
+            (9.999, None, "passed"), (10, None, "failed"), (10.001, None, "failed"),
+            (10, True, "failed"), (10, False, "failed"), (10, OSError("stop"), "failed"),
+        ):
+            with self.subTest(elapsed=elapsed, cleanup=cleanup), tempfile.TemporaryDirectory() as tmp, \
+                    patch.object(runner, "ROOT", Path(tmp)):
+                directory = Path(tmp) / build["id"]
+                directory.mkdir()
+                apk = Path(tmp) / runner.BUILD_OUTPUTS[build["target"]]
+                apk.parent.mkdir(parents=True)
+                apk.write_bytes(b"prior")
+                clock = 0
+                process = Mock(returncode=0)
+
+                def launch(command, **options):
+                    self.assertFalse(apk.exists())
+                    options["stdout"].write(b"> Task :app:assembleDebug\nBUILD SUCCESSFUL\n")
+                    with zipfile.ZipFile(apk, "w") as archive:
+                        archive.writestr("AndroidManifest.xml", "manifest")
+                        archive.writestr("classes.dex", "classes")
+                    return process
+
+                def wait(*, timeout):
+                    nonlocal clock
+                    self.assertEqual(timeout, 10)
+                    clock = elapsed
+                    if cleanup is not None:
+                        raise subprocess.TimeoutExpired("build", timeout)
+                    return 0
+
+                process.wait.side_effect = wait
+                with (patch.object(runner, "monotonic", side_effect=lambda: clock),
+                      patch.object(runner.subprocess, "Popen", side_effect=launch),
+                      patch.object(runner, "process_group_warning", return_value=None),
+                      patch.object(runner, "stop_process", side_effect=[cleanup]) as stop):
+                    row = runner.scenario_outcome(build, directory, {}, BASELINE, "1", gradle_timeout=10)
+                self.assertEqual(row["status"], expected)
+                self.assertEqual(row["execution"].get("timedOut", False), expected == "failed")
+                self.assertEqual(row["exitCode"], 0)
+                if cleanup is not None:
+                    stop.assert_called_once_with(process)
+                else:
+                    stop.assert_not_called()
+                if cleanup is False or isinstance(cleanup, OSError):
+                    self.assertEqual(row["execution"]["cleanup"], "unconfirmed")
+                    self.assertEqual(row["collection"]["status"], "not_started")
+                    self.assertEqual((Path(tmp) / row["retainedBuildOutputs"] / apk.name).read_bytes(), b"prior")
+                else:
+                    self.assertTrue(row["evidence"]["success"])
+                    self.assertFalse(runner.process_cleanup_unconfirmed(row))
+                    row["id"] = build["id"]  # В полном прогоне ID задаёт run_checks.
+                    runner.save(directory / "result.json", row)
+                    runner.save(directory.parent / "summary.json", {
+                        "revision": BASELINE, "endRevision": BASELINE, "runId": "1", "checks": [row],
+                    })
+                    self.assertEqual(runner.verify_build_evidence(directory), expected == "passed")
 
     def test_two_build_checks_archive_shared_apk_without_collision(self):
         checks = [entry for entry in CATALOG if entry["id"] in {"CHECK-1B-BUILD", "CHECK-1B-ANDROID-BUILD"}]
@@ -1719,6 +1876,95 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
                                     runner.main()
                                 self.assertEqual(error.exception.code, 2)
                                 run.assert_not_called()
+
+        self.check_gradle_budget_cli()
+
+    def check_gradle_budget_cli(self):
+        with tempfile.TemporaryDirectory() as tmp, ExitStack() as stack:
+            base = Path(tmp).resolve()
+            root, output, frozen = base / "root", base / "output", base / "input"
+            root.mkdir()
+            frozen.write_bytes(b"fixture")
+            catalog = root / "checks.json"
+            checks = [{"id": key, "kind": "jvm", "systems": ["Windows"], "needs": [], "target": "fixture"}
+                      for key in ("FIRST", "SECOND")]
+            runner.save(catalog, {"checks": checks, "labProfiles": {}})
+            baseline = {key: BASELINE[key] for key in ("commit", "tree", "status")}
+            clock = 0
+            waits = []
+            durations = iter((7, 3, 6, 1))
+
+            def launch(command, **options):
+                directory = Path(options["stdout"].name).parent
+                if "--jvm-worker" in command:
+                    (directory / "gradle").mkdir()
+                    (directory / "gradle/jvm-start.json").touch()
+                    runner.save(directory / "gradle/identity.json", {})
+                else:
+                    self.assertIn("--jvm-collect", command)
+
+                def wait(*, timeout):
+                    nonlocal clock
+                    waits.append(timeout)
+                    clock += next(durations)
+                    return 0
+
+                return SimpleNamespace(wait=wait, returncode=0)
+
+            def call(*extra):
+                args = ["runner", "--only", "FIRST", "SECOND", "--output", str(output),
+                        "--checkpoint-input", str(frozen), *extra]
+                # Отпечаток checkpoint вычисляется только по локальным входам фикстуры.
+                runtime = SimpleNamespace(argv=args, stderr=sys.stderr, executable=str(frozen), platform="win32")
+                with patch.object(sys, "argv", args), patch.object(runner, "sys", runtime):
+                    return runner.main()
+
+            stack.enter_context(patch.object(runner, "ROOT", root))
+            stack.enter_context(patch.object(runner, "CATALOG", catalog))
+            stack.enter_context(patch.object(runner, "os", SimpleNamespace(name=os.name, environ={}, path=os.path)))
+            stack.enter_context(patch.object(runner.platform, "node", return_value="fixture"))
+            stack.enter_context(patch.object(runner, "monotonic", side_effect=lambda: clock))
+            stack.enter_context(patch.object(runner, "source_revision", return_value=baseline))
+            prepare = stack.enter_context(patch.object(runner, "invocation_environment",
+                                                       return_value=(baseline, ENVIRONMENT, None)))
+            stack.enter_context(patch.object(runner, "collect", return_value={"success": True, "complete": True}))
+            stack.enter_context(patch.object(runner.subprocess, "Popen", side_effect=launch))
+            stack.enter_context(patch.object(runner, "process_group_warning", return_value=None))
+            stack.enter_context(patch.object(runner, "stop_process", side_effect=AssertionError("unexpected stop")))
+            stack.enter_context(redirect_stdout(io.StringIO()))
+            stderr = stack.enter_context(patch("sys.stderr", new_callable=io.StringIO))
+            option = "--gradle-timeout-seconds"
+            for value in ("0", "-1", "nan", "inf", "1e100", "bad"):
+                with self.subTest(budget=value), self.assertRaises(SystemExit) as error:
+                    call(option, value)
+                self.assertEqual(error.exception.code, 2)
+            prepare.assert_not_called()
+            self.assertFalse(output.exists())
+            stderr.seek(0)
+            stderr.truncate()
+            self.assertEqual(call(option, "10"), 1)
+            self.assertEqual(waits, [10, 3, 10, 4])
+            summary = runner.read(output / "summary.json")
+            self.assertEqual(summary["gradleTimeoutSeconds"], 10)
+            first, second = summary["checks"]
+            for row in (first, second):
+                self.assertEqual(row["gradleTimeoutSeconds"], 10)
+                self.assertEqual(row, runner.read(output / row["id"] / "result.json"))
+            self.assertEqual(first["status"], "collection_error")
+            self.assertEqual(first["execution"]["status"], "passed")
+            self.assertTrue(first["collection"]["timedOut"])
+            self.assertFalse(first["evidence"]["complete"])
+            self.assertEqual(second["status"], "passed")
+            self.assertEqual(call("--resume", option, "10.0"), 1)
+            self.assertEqual(prepare.call_count, 2)
+            self.assertEqual(stderr.getvalue(), "")
+            self.assertEqual(runner.read(output / "summary.json")["checks"], summary["checks"])
+            for changed in ([], [option, "11"]):
+                stderr.seek(0)
+                stderr.truncate()
+                self.assertEqual(call("--resume", *changed), 1)
+                self.assertIn("checkpoint input identity changed", stderr.getvalue())
+            self.assertEqual(waits, [10, 3, 10, 4])
 
     def test_probe_status_without_version_accepts_silent_success_and_rejects_errors(self):
         command = [sys.executable, "-B", "-c"]
