@@ -272,3 +272,31 @@ class PlannedEnergyEvidenceTest(unittest.TestCase):
             self.assertIn("Отсутствие эпизодов относится только к наблюдавшимся интервалам.", rendered)
             self.assertNotRegex(rendered, r"(?m)^\s*-\s*[ABC][-−][ABC]\b")
             self.assertNotIn("арифметическая разность уровня", rendered)
+
+    def test_daily_profile_mismatch_suppresses_arithmetic_level_difference(self):
+        # Суточная пара П12: 35 и 47 п.п. за два полных окна.
+        duration = 86400
+        days = []
+        for index, (mode, drop) in enumerate((("A", 35), ("C", 47))):
+            day = observation(1, mode, "AC", drop, duration=duration, units=("pp",), group="daily")
+            day["scenario"] = "daily"
+            start, end = index * duration, (index + 1) * duration
+            day["interval"].update(start_s=start, end_s=end)
+            day["daily"] = {"weak_signal_s": 1200, "coverage": [{"start_s": start, "end_s": end}],
+                            "missing_reason": None, "episodes": []}
+            days.append(day)
+
+        for profile, delta, fields, status in (
+            ("synthetic-profile", 12, [], "suitable"),
+            ("other-synthetic-profile", None, ["profile_id"], "incomparable"),
+        ):
+            with self.subTest(profile=profile):
+                comparison_day = {**days[1], "profile_id": profile}
+                result = analyze([series([days[0], comparison_day])])
+                pair, = result["series"][0]["groups"][0]["daily"]["comparisons"]
+                self.assertEqual(pair["comparison"], "C-A")
+                self.assertEqual(pair["arithmetic_level_difference_pp"], delta)
+                self.assertEqual(pair["suitability"], [status])
+                self.assertEqual(pair["different_conditions"], fields)
+                self.assertEqual(pair["reasons"], [{"status": status, "code": field} for field in fields])
+                self.assertEqual(pair["causal_product_conclusion"], "unavailable")
