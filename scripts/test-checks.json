@@ -49,7 +49,7 @@
     {"id": "CHECK-1B-TRANSPORT-CONTRACT", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_contract_research.py", "expectedTests": 17},
     {"id": "CHECK-1B-PROVENANCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_catalog_provenance_research.py", "expectedTests": 6},
     {"id": "CHECK-1B-ADAPTER-EVIDENCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_transport_jvm_runner.py", "expectedTests": 17},
-    {"id": "CHECK-1B-DIAGNOSTIC-STATISTICS", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_diagnostic_statistics_research.py", "expectedTests": 24},
+    {"id": "CHECK-1B-DIAGNOSTIC-STATISTICS", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_diagnostic_statistics_research.py", "expectedTests": 25},
     {"id": "CHECK-1B-ARCHITECTURE-CONTRACT", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_architecture_contract.py", "expectedTests": 7},
     {"id": "CHECK-1B-DIAGNOSTIC-HISTORY", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_diagnostic_history_research.py", "expectedTests": 15},
     {"id": "CHECK-1C-PLATFORM", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "java"], "target": "test_platform_jvm.py", "expectedTests": 1},

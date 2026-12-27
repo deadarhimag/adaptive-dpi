@@ -1,7 +1,7 @@
 """Bounded statistics and observation handoff for synthetic diagnostic fixtures."""
 
 from collections import deque
-from dataclasses import asdict, dataclass, field, replace
+from dataclasses import asdict, dataclass, field, fields, replace
 from datetime import date, timedelta
 from fractions import Fraction
 import json
@@ -48,6 +48,25 @@ def integer(value, *, minimum=0, maximum=MAX_COUNTER):
     return type(value) is int and minimum <= value <= maximum
 
 
+def _metric_definition(metric):
+    return METRICS.get(metric) if type(metric) is str else None
+
+
+def _snapshot_value(value, base):
+    if value is None or type(value) is base:
+        return value
+    if not isinstance(value, base):
+        raise ValueError("invalid series")
+    try:
+        # Снимок хранит поля, но не класс. Проверяем исходные значения до
+        # возможной нормализации в конструкторе подкласса и сохраняем его проверки.
+        result = base(**{f.name: getattr(value, f.name) for f in fields(value)})
+        replace(value)
+    except TypeError as exc:
+        raise ValueError("incompatible snapshot fields") from exc
+    return result
+
+
 @dataclass(frozen=True)
 class Series:
     metric: str
@@ -57,16 +76,33 @@ class Series:
     property: str | None = None
 
     def __post_init__(self):
-        if (self.metric not in METRICS or self.resource is not None and not isinstance(self.resource, Resource)
-                or self.profile is not None and not isinstance(self.profile, Profile)
+        if self.resource is not None and type(self.resource) is not Resource:
+            object.__setattr__(self, "resource", _snapshot_value(self.resource, Resource))
+        if self.profile is not None and type(self.profile) is not Profile:
+            object.__setattr__(self, "profile", _snapshot_value(self.profile, Profile))
+        self._validate()
+
+    def _validate(self):
+        definition = _metric_definition(self.metric)
+        if (definition is None or self.resource is not None and type(self.resource) is not Resource
+                or self.profile is not None and type(self.profile) is not Profile
                 or self.app is not None and not valid_app(self.app)):
             raise ValueError("invalid series")
-        definition = METRICS[self.metric]
-        if self.property is not None and self.property not in definition.properties:
+        if self.property is not None and (
+                type(self.property) is not str or self.property not in definition.properties):
             raise ValueError("invalid metric property")
         scope = definition.scope
         if (scope == "shared" and self.app is not None) or (scope == "individual" and self.app is None):
             raise ValueError("invalid metric scope")
+        # У базовых Resource и Profile __post_init__ только проверяет поля.
+        try:
+            if self.resource is not None:
+                Resource.__post_init__(self.resource)
+            if self.profile is not None:
+                Profile.__post_init__(self.profile)
+        except TypeError as exc:
+            raise ValueError("invalid nested series field") from exc
+        return definition
 
 
 @dataclass(frozen=True)
@@ -76,13 +112,15 @@ class Delta:
     denominator: int = 0
 
     def __post_init__(self):
+        if type(self.series) is not Series:
+            object.__setattr__(self, "series", _snapshot_value(self.series, Series))
         validate_measurement(self.series, self.value, self.denominator)
 
 
 def validate_measurement(series, value, denominator, *, legacy=False):
-    if not isinstance(series, Series) or not integer(value) or not integer(denominator):
+    if type(series) is not Series or not integer(value) or not integer(denominator):
         raise ValueError("invalid delta")
-    definition = METRICS[series.metric]
+    definition = series._validate()
     if definition.properties and series.property is None and not legacy:
         raise ValueError("missing diagnostic property")
     if (definition.ratio and value > denominator) or (not definition.ratio and denominator):
@@ -161,7 +199,6 @@ class SealedWindow:
                 or not isinstance(self.quality, Quality) or type(self.deltas) is not tuple
                 or not integer(self.quality.expected, minimum=1, maximum=4096)
                 or not integer(self.quality.observed, maximum=self.quality.expected)
-                or type(self.quality.fault) is not bool or not self.quality.reasons <= REASONS
                 or len(self.deltas) != self.quality.observed
                 or any(not isinstance(delta, Delta) for delta in self.deltas)):
             raise ValueError("invalid sealed window")
@@ -198,7 +235,10 @@ class ObservationWindow:
                  and all(integer(value, minimum=1) for value in event.observation_id)
                  and event.observation_id[0] == self.sequence
                  and isinstance(event.delta, Delta) and type(event.credible) is bool and type(event.fault) is bool
-                 and event.producer == METRICS[event.delta.series.metric].owner)
+                 and isinstance(event.delta.series, Series))
+        if valid:
+            definition = _metric_definition(event.delta.series.metric)
+            valid = definition is not None and event.producer == definition.owner
         accepted = valid and len(self._queue) < self.capacity
         if not accepted:
             self._reasons.add("queue-loss" if valid else "invalid-evidence")
@@ -242,31 +282,34 @@ class ObservationWindow:
     def seal(self):
         if self._final_extent is None or self._queue:
             raise ValueError("wait for producer boundary and drain")
+        reasons = self._reasons.copy()
         if self._coverage.degraded and not self._coverage.consumer_stopped:
-            self._reasons.add("counter-saturation")
-        self._coverage.seal(self._final_extent)
+            reasons.add("counter-saturation")
         facts = {}
         for ordinal, event in self._seen.items():
             if ordinal > self._final_extent:
-                self._reasons.add("invalid-evidence")
+                reasons.add("invalid-evidence")
             elif event is not None and event.credible:
                 series = event.delta.series
+                validate_measurement(series, event.delta.value, event.delta.denominator)
                 key = series.metric, series.property, event.observation_id
                 item = event.delta, event.fault
                 if key not in facts:
                     facts[key] = item
                 else:
-                    self._reasons.add("duplicate")
+                    reasons.add("duplicate")
                     if facts[key] != item:
-                        self._reasons.add("conflict")
+                        reasons.add("conflict")
                         facts[key] = None
         validated = [item for item in facts.values() if item is not None]
         if len(validated) != self._final_extent:
-            self._reasons.add("ordinal-gap")
+            reasons.add("ordinal-gap")
         quality = Quality(self._final_extent, len(validated), any(fault for _, fault in validated),
-                          frozenset(self._reasons))
-        return SealedWindow(self.generation, self.sequence, self.hour, quality,
-                            tuple(delta for delta, _ in validated))
+                          frozenset(reasons))
+        result = SealedWindow(self.generation, self.sequence, self.hour, quality,
+                              tuple(delta for delta, _ in validated))
+        self._coverage.seal(self._final_extent)
+        return result
 
 
 @dataclass
@@ -410,6 +453,8 @@ class Statistics:
 
     def query(self, metric, start, end, *, app=None, resource=None, profile=None, property=None):
         definition = METRICS[metric]
+        resource = _snapshot_value(resource, Resource)
+        profile = _snapshot_value(profile, Profile)
         if not integer(start) or not integer(end) or start >= end:
             raise ValueError("invalid UTC interval")
         value = denominator = 0
@@ -470,14 +515,14 @@ class Statistics:
         if len(data) > self.byte_limit:
             raise ValueError("statistics byte budget")
         path = Path(path)
-        with NamedTemporaryFile(dir=path.parent, delete=False) as file:
-            staged = Path(file.name)
-            try:
+        file = NamedTemporaryFile(dir=path.parent, delete=False)
+        staged = Path(file.name)
+        try:
+            with file:
                 file.write(data)
-                file.close()
-                staged.replace(path)
-            finally:
-                staged.unlink(missing_ok=True)
+            staged.replace(path)
+        finally:
+            staged.unlink(missing_ok=True)
 
     def restore(self, path):
         if self._last_hour is not None:
@@ -521,7 +566,7 @@ class Statistics:
                     expected_count, observed_count, fault, causes = evidence
                     if (not all(value is None or integer(value) for value in (expected_count, observed_count))
                             or expected_count is not None and observed_count is not None and observed_count > expected_count
-                            or type(fault) is not bool or type(causes) is not list or not set(causes) <= REASONS
+                            or type(causes) is not list
                             or not causes and (not expected_count or observed_count != expected_count)):
                         return False
                     quality = Quality(expected_count, observed_count, fault, frozenset(causes))

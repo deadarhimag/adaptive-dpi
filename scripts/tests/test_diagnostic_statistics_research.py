@@ -1,7 +1,9 @@
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
-from tempfile import TemporaryDirectory
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 import json
 import unittest
+from unittest.mock import patch
 
 from diagnostic_history_research import Diagnostics, Profile, Resource, Result
 from diagnostic_statistics_research import (Aggregate, Delta, Event, MAX_COUNTER, METRICS,
@@ -123,6 +125,42 @@ class ObservationHandoffTest(unittest.TestCase):
         sealed = self.link.seal()
         self.assertTrue(sealed.complete)
         self.assertEqual((sealed.conclusion, len(sealed.deltas)), ("no-fault-in-window", 2))
+        with self.assertRaisesRegex(ValueError, "already sealed"):
+            self.link.seal()
+
+        for invalid in ("missing", [], {}):
+            with self.subTest(metric=invalid):
+                link = ObservationWindow(generation=1, sequence=1, hour=10, capacity=1)
+                delta = Delta(Series("local-block"), 1)
+                item = event(1, 1, 1, delta)
+                object.__setattr__(delta.series, "metric", invalid)
+                self.assertFalse(link.offer(item))
+                link.end_input(1)
+                rejected = link.seal()
+                self.assertEqual(rejected.quality, Quality(1, 0, False, frozenset({"invalid-evidence", "ordinal-gap"})))
+                self.assertEqual((rejected.deltas, rejected.conclusion), ((), "unknown"))
+
+        # Ошибка после обнаружения повтора не должна закреплять ни причину, ни закрытие окна.
+        link = ObservationWindow(generation=1, sequence=1, hour=10, capacity=3)
+        last = Delta(Series("local-block"), 1)
+        second = event(1, 1, 2, self.delta, identity=1)
+        for item in (event(1, 1, 1, self.delta), second, event(1, 1, 3, last)):
+            self.assertTrue(link.offer(item))
+            self.assertTrue(link.consume())
+        link.end_input(3)
+        object.__setattr__(last, "value", -1)
+        with self.assertRaisesRegex(ValueError, "invalid delta"):
+            link.seal()
+        object.__setattr__(last, "value", 1)
+        object.__setattr__(second, "observation_id", (1, 2))
+        # Все измерения уже пригодны, но конструирование самого окна ещё может завершиться ошибкой.
+        link.hour = -1
+        with self.assertRaisesRegex(ValueError, "invalid sealed window"):
+            link.seal()
+        link.hour = 10
+        self.assertEqual(link.seal(), SealedWindow(1, 1, 10, Quality(3, 3, False), (self.delta, self.delta, last)))
+        with self.assertRaisesRegex(ValueError, "already sealed"):
+            link.seal()
 
     def test_duplicate_and_gap_cannot_fill_the_expected_extent(self):
         self.assertTrue(self.link.offer(self.event(2)))
@@ -211,6 +249,11 @@ class StatisticsTest(unittest.TestCase):
         self.assertEqual(stats.query("local-block", 72, 96), Aggregate(1, None, "complete"))
         self.assertEqual(stats.query("local-block", 73, 74), Aggregate(None, None, "partial"))
         self.assertFalse(stats.ingest(window(6, 100, [delta])))
+        previous = stats.query("local-block", 240, 241)
+        self.assertEqual(previous, Aggregate(1, None, "partial"))
+        self.assertEqual(previous.available_from_hour, 241)
+        self.assertEqual(previous.coverage.reasons, {"history-boundary"})
+        self.assertIsNone(stats.query("local-block", 100, 101).value)
         self.assertFalse(stats.ingest(window(6, 250, [delta])))
         self.assertTrue(stats.ingest(window(7, 250, [delta])))
         self.assertEqual(stats.query("local-block", 250, 251), Aggregate(1, None, "complete"))
@@ -235,6 +278,7 @@ class StatisticsTest(unittest.TestCase):
         stats.advance_generation(2)
         self.assertFalse(stats.ingest(old))
         self.assertTrue(stats.ingest(new))
+        self.assertEqual(stats.query("local-block", 2, 3).coverage.reasons, {"window-gap"})
         self.assertEqual(stats.query("local-block", 2, 3, profile=A), Aggregate(None, None, "partial"))
         self.assertEqual(stats.query("local-block", 2, 3, profile=B), Aggregate(2, None, "partial"))
         with TemporaryDirectory() as directory:
@@ -404,6 +448,11 @@ class StatisticsTest(unittest.TestCase):
             stored["buckets"][0][2][3] = []
             path.write_text(json.dumps(stored), encoding="utf8")
             self.assertFalse(Statistics(limit=10).restore(path))
+            for evidence in ([3, 1, 1, ["ordinal-gap"]], [3, 1, False, ["unknown"]], [3, 1, False, [[]]]):
+                with self.subTest(evidence=evidence):
+                    stored["buckets"][0][2] = evidence
+                    path.write_text(json.dumps(stored), encoding="utf8")
+                    self.assertFalse(Statistics(limit=10).restore(path))
 
     def test_invalid_direct_and_tampered_windows_cannot_advance_checkpoint(self):
         stats = Statistics(limit=10)
@@ -422,6 +471,219 @@ class StatisticsTest(unittest.TestCase):
         self.assertTrue(stats.ingest(window(1, 10, [Delta(basis, 0, 1)])))
         self.assertEqual(stats.query("transport-success", 10, 11, property="connect").value, 0)
 
+        for target, field, invalid in (
+            ("series", "metric", "missing"), ("series", "metric", []),
+            ("series", "app", "INVALID"), ("series", "app", {}),
+            ("series", "property", "unsupported"), ("series", "property", []),
+            ("series", "property", None), ("series", "resource", []), ("series", "profile", []),
+            ("resource", "authority", "invalid"), ("resource", "protocol", []), ("resource", "port", 0),
+            ("profile", "schema", True), ("profile", "family", {}), ("profile", "resolver", "unknown"),
+            ("delta", "value", -1), ("delta", "value", True), ("delta", "value", 2), ("delta", "value", []),
+            ("delta", "denominator", -1), ("delta", "denominator", 0), ("delta", "denominator", 1.0),
+            ("quality", "observed", 1), ("quality", "expected", 3), ("quality", "fault", 1),
+            ("quality", "reasons", []), ("quality", "reasons", frozenset({"unknown"})),
+            ("shared", "app", "a"), ("individual", "app", None), ("counter", "denominator", 1),
+        ):
+            with self.subTest(target=target, field=field, invalid=invalid):
+                self._check_invalid_second_record(target, field, invalid)
+
+        for shared in (True, False):
+            for nested, field, invalid in (("resource", "port", 0), ("profile", "family", [])):
+                with self.subTest(shared=shared, nested=nested):
+                    first = Delta(Series("local-block", replace(SERVICE), replace(A)), 1)
+                    second = first if shared else Delta(Series("local-block", replace(SERVICE), replace(A)), 1)
+                    sealed = window(1, 10, [first, second])
+                    target = getattr(second.series, nested)
+                    self.assertEqual(target is getattr(first.series, nested), shared)
+                    initial = getattr(target, field)
+                    stats = Statistics(limit=10)
+                    sealed.validate()
+                    # Изменение после успешной проверки должно обнаруживаться на каждой границе.
+                    object.__setattr__(target, field, invalid)
+                    with self.assertRaises(ValueError):
+                        sealed.validate()
+                    with self.assertRaises(ValueError):
+                        stats.ingest(sealed)
+                    self.assertIsNone(stats.query("local-block", 10, 11).value)
+                    object.__setattr__(target, field, initial)
+                    self.assertTrue(stats.ingest(sealed))
+                    self.assertFalse(stats.ingest(sealed))
+                    self.assertEqual(stats.query("local-block", 10, 11), Aggregate(2, None, "complete"))
+                    self.assertEqual((first.series.resource, first.series.profile), (SERVICE, A))
+                    self.assertEqual((second.series.resource, second.series.profile), (SERVICE, A))
+
+        # Подкласс может нормализовать поля при создании. Проверка не должна менять оригинал.
+        class NormalizedProfile(Profile):
+            def __post_init__(self):
+                object.__setattr__(self, "family", self.family.lower())
+                super().__post_init__()
+
+        profile = NormalizedProfile(1, "v4", "mode-a")
+        delta = Delta(Series("local-block", profile=profile), 1)
+        object.__setattr__(profile, "family", "V4")
+        replace(delta)
+        self.assertEqual(profile.family, "V4")
+
+        class NormalizedResource(Resource):
+            def __post_init__(self):
+                object.__setattr__(self, "protocol", self.protocol.lower())
+                super().__post_init__()
+
+        for field, subtype, base, attr, invalid in (
+            ("profile", NormalizedProfile, A, "family", "V4"),
+            ("resource", NormalizedResource, SERVICE, "protocol", "TCP"),
+        ):
+            with self.subTest(field=field, case="round-trip"):
+                self._check_subclass_snapshot(field, subtype, base, attr, invalid)
+            with self.subTest(field=field, case="invalid-source"):
+                source = subtype(**asdict(base))
+                object.__setattr__(source, attr, invalid)
+                with self.assertRaises(ValueError):
+                    Series("local-block", **{field: source})
+                self.assertEqual(getattr(source, attr), invalid)
+
+        @dataclass(frozen=True)
+        class ExtendedProfile(Profile):
+            extra: int = 1
+
+        @dataclass(frozen=True)
+        class ExtendedResource(Resource):
+            extra: int = 1
+
+        @dataclass(frozen=True)
+        class ExtendedSeries(Series):
+            extra: int = 1
+
+        for field, source in (("profile", ExtendedProfile(**asdict(A))),
+                              ("resource", ExtendedResource(**asdict(SERVICE)))):
+            with self.subTest(field=field, case="extra"), self.assertRaises(ValueError):
+                Series("local-block", **{field: source})
+        with self.assertRaises(ValueError):
+            Delta(ExtendedSeries("local-block"), 1)
+
+        class V4Profile(Profile):
+            def __post_init__(self):
+                super().__post_init__()
+                if self.family != "v4":
+                    raise ValueError("requires v4")
+
+        restricted = V4Profile(**asdict(A))
+        object.__setattr__(restricted, "family", "v6")
+        with self.assertRaisesRegex(ValueError, "requires v4"):
+            Series("local-block", profile=restricted)
+
+    def _check_subclass_snapshot(self, field, subtype, base, attr, invalid):
+        class CompatibleSeries(Series):
+            """Ряд без дополнительных полей."""
+
+        source = subtype(**{**asdict(base), attr: invalid})
+        self.assertEqual(getattr(source, attr), getattr(base, attr))
+        first = Delta(Series("local-block", **{field: base}), 2)
+        second = Delta(CompatibleSeries("local-block", **{field: source}), 1)
+        sealed = window(2, 10, [first, second])
+        stats = Statistics(limit=10)
+        self.assertTrue(stats.ingest(window(1, 9, [Delta(Series("network-failure"), 1)])))
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "statistics.json")
+            stats.save(path)
+            before = path.read_bytes()
+            # Подмена поля готового ряда должна отклоняться до учёта первой записи.
+            original = getattr(second.series, field)
+            object.__setattr__(source, attr, invalid)
+            object.__setattr__(second.series, field, source)
+            with self.assertRaises(ValueError):
+                stats.ingest(sealed)
+            self.assertEqual(getattr(source, attr), invalid)
+            stats.save(path)
+            self.assertEqual(path.read_bytes(), before)
+            object.__setattr__(second.series, field, original)
+            self.assertTrue(stats.ingest(sealed))
+            self.assertEqual(getattr(source, attr), invalid)
+            stats.save(path)
+            saved = path.read_bytes()
+            self.assertEqual(len(json.loads(saved)["buckets"][1][3]), 1)
+            restored = Statistics(limit=10)
+            self.assertTrue(restored.restore(path))
+            for store in (stats, restored):
+                self.assertFalse(store.ingest(sealed))
+                self.assertEqual(store.query("network-failure", 9, 10).value, 1)
+                for selector in (base, subtype(**asdict(base))):
+                    result = store.query("local-block", 10, 11, **{field: selector})
+                    self.assertEqual(result, Aggregate(3, None, "complete"))
+                    self.assertEqual(result.coverage, Quality(2, 2, False))
+                store.save(path)
+                self.assertEqual(path.read_bytes(), saved)
+
+    def _check_invalid_second_record(self, target, field, invalid):
+        resource, profile = replace(SERVICE), replace(A)
+        if target == "shared":
+            second = Delta(Series("shared-completion"), 1)
+        elif target == "individual":
+            second = Delta(Series("individual-completion", app="a"), 1)
+        elif target == "counter":
+            second = Delta(Series("local-block"), 1)
+        else:
+            second = Delta(Series("transport-success", resource, profile, property="connect"), 1, 1)
+        first = Delta(Series("local-block"), 2)
+        quality = Quality(2, 2, False)
+        supplied = SealedWindow(1, 2, 11, quality, (first, second))
+        link = ObservationWindow(generation=1, sequence=2, hour=11, capacity=2)
+        for index, delta in enumerate(supplied.deltas, 1):
+            self.assertTrue(link.offer(event(1, 2, index, delta)))
+            self.assertTrue(link.consume())
+        link.end_input(2)
+        obj = {"resource": resource, "profile": profile, "delta": second, "counter": second,
+               "quality": quality}.get(target, second.series)
+        original = getattr(obj, field)
+        object.__setattr__(obj, field, invalid)
+        with self.subTest(path="direct"), self.assertRaises(ValueError):
+            replace(supplied)
+        if target != "quality":
+            if obj is not second and not (field == "property" and invalid is None):
+                with self.subTest(path="series"), self.assertRaises(ValueError):
+                    replace(second.series)
+            with self.subTest(path="seal"), self.assertRaises(ValueError):
+                link.seal()
+            with self.subTest(path="delta"), self.assertRaises(ValueError):
+                replace(second)
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "statistics.json")
+            stats = Statistics(limit=10)
+            prior = SealedWindow(1, 1, 10, Quality(2, 1, True), (Delta(Series("network-failure"), 1),))
+            self.assertTrue(stats.ingest(prior))
+            stats.save(path)
+            before = path.read_bytes()
+            with self.subTest(path="ingest"), self.assertRaises(ValueError):
+                stats.ingest(supplied)
+            stats.save(path)
+            with self.subTest(path="checkpoint"):
+                self.assertEqual(path.read_bytes(), before)
+            if target != "quality":
+                document = json.loads(before)
+                document.update(sequence=2, hour=11)
+                rows = [[asdict(d.series), d.value, d.denominator] for d in supplied.deltas]
+                document["buckets"].append([11, 1, [2, 2, False, []], rows])
+                path.write_text(json.dumps(document), encoding="utf8")
+                recovered = Statistics(limit=10)
+                self.assertFalse(recovered.restore(path))
+                self.assertTrue(recovered.ingest(prior))
+                recovered.save(path)
+                self.assertEqual(path.read_bytes(), before)
+            object.__setattr__(obj, field, original)
+            self.assertEqual(link.seal(), supplied)
+            self.assertTrue(stats.ingest(supplied))
+            self.assertFalse(stats.ingest(supplied))
+            stats.save(path)
+            restored = Statistics(limit=10)
+            self.assertTrue(restored.restore(path))
+            self.assertFalse(restored.ingest(supplied))
+            self.assertEqual(restored.query("network-failure", 10, 11).coverage, prior.quality)
+            self.assertEqual(restored.query("local-block", 11, 12).coverage, Quality(2, 2, False))
+            self.assertEqual(restored.query("local-block", 11, 12).value, 3 if target == "counter" else 2)
+            if target != "counter":
+                self.assertEqual(restored.query(second.series.metric, 11, 12),
+                                 Aggregate(1, second.denominator or None, "complete"))
+
     def test_legacy_snapshot_marks_unknown_coverage(self):
         stats = Statistics(limit=6)
         with TemporaryDirectory() as directory:
@@ -435,6 +697,47 @@ class StatisticsTest(unittest.TestCase):
             self.assertEqual(aggregate, Aggregate(1, 1, "partial"))
             self.assertIsNone(aggregate.coverage.expected)
             self.assertIsNone(aggregate.fraction)
+            self.assertEqual(aggregate.coverage.reasons, {"legacy-unqualified"})
+            stats.save(path)
+            self.assertEqual(json.loads(path.read_bytes())["schema"], 2)
+            restored = Statistics(limit=6)
+            self.assertTrue(restored.restore(path))
+            self.assertEqual(restored.query("transport-success", 2, 3).to_wire(), aggregate.to_wire())
+            self.assertIsNone(restored.query("transport-success", 2, 3).fraction)
+
+    def test_write_failure_closes_before_cleanup_and_preserves_snapshot(self):
+        stats = Statistics(limit=8)
+        delta = Delta(Series("local-block"), 4)
+        self.assertTrue(stats.ingest(window(1, 31, [delta])))
+        with TemporaryDirectory() as directory:
+            path = Path(directory, "statistics.json")
+            stats.save(path)
+            before = path.read_bytes()
+            update = window(2, 32, [delta])
+            self.assertTrue(stats.ingest(update))
+            staged = NamedTemporaryFile(dir=directory, delete=False)
+            failure = OSError("synthetic write failure")
+            unlink = Path.unlink
+
+            def checked_unlink(target, **kwargs):
+                self.assertTrue(staged.closed)
+                return unlink(target, **kwargs)
+
+            with patch("diagnostic_statistics_research.NamedTemporaryFile", return_value=staged), \
+                    patch.object(staged, "write", side_effect=failure), patch.object(Path, "unlink", checked_unlink):
+                with self.assertRaises(OSError) as caught:
+                    stats.save(path)
+            self.assertIs(caught.exception, failure)
+            self.assertEqual(list(path.parent.iterdir()), [path])
+            self.assertEqual(path.read_bytes(), before)
+            recovered = Statistics(limit=8)
+            self.assertTrue(recovered.restore(path))
+            self.assertTrue(recovered.ingest(update))
+            stats.save(path)
+            resumed = Statistics(limit=8)
+            self.assertTrue(resumed.restore(path))
+            self.assertFalse(resumed.ingest(update))
+            self.assertEqual(resumed.query("local-block", 31, 33).value, 8)
 
     def test_restart_validation_and_separate_clear(self):
         stats = Statistics(limit=10)

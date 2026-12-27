@@ -473,7 +473,8 @@
       "StatisticsTest.test_saturation_and_window_loss_do_not_certify_a_zero",
       "StatisticsTest.test_schema_two_rejects_propertyless_known_ratio",
       "StatisticsTest.test_shared_once_individual_scoped_and_local_policy_separate",
-      "StatisticsTest.test_stale_window_is_fenced_before_next_generation_has_completed"
+      "StatisticsTest.test_stale_window_is_fenced_before_next_generation_has_completed",
+      "StatisticsTest.test_write_failure_closes_before_cleanup_and_preserves_snapshot"
     ],
     "CHECK-1B-ARCHITECTURE-CONTRACT": [
       "ArchitectureContractTest.test_actual_build_and_research_dependencies_respect_boundaries",

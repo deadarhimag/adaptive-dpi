@@ -48,25 +48,78 @@ def check_production(edges):
 
 
 KOTLIN_TOKEN = re.compile(
-    r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*[\s\S]*?\*/|[\w]+|[^\s]'
+    r'"""[\s\S]*?"""|"(?:\\.|[^"\\])*"|//[^\r\n]*|/\*[\s\S]*?\*/|'
+    r"'(?:\\.|[^'\\])'|`[^`\r\n]+`|\w+|\S"
 )
+PRODUCTION_CONFIGURATIONS = {
+    "implementation", "api", "compileOnly", "runtimeOnly",
+    "debugImplementation", "releaseImplementation",
+}
+TEST_CONFIGURATIONS = {
+    "testImplementation", "testCompileOnly", "testRuntimeOnly", "androidTestImplementation",
+    "testDebugImplementation", "testReleaseImplementation", "androidTestDebugImplementation",
+}
 
 
-def calls(source, name):
-    """Read flat calls needed by the local contract. Reject dynamic argument forms."""
-    tokens = []
+def direct_caller(tokens, openings, newlines, index, end):
+    """Только отдельное объявление в блоке dependencies или плоском фрагменте."""
+    def starts_statement(pos):
+        if pos == 0 or tokens[pos - 1] in {"{", ";"}:
+            return True
+        return pos in newlines and tokens[pos - 1] not in {".", "=", ",", "+", "-", "else"}
+
+    start = index - 2
+    if start < 0 or tokens[index - 1] != "(" or not starts_statement(start):
+        return None
+    if len(openings) == 2:
+        block = openings[0]
+        if block < 1 or tokens[block - 1:block + 1] != ["dependencies", "{"]:
+            return None
+        if not starts_statement(block - 1):
+            return None
+    elif len(openings) != 1:
+        return None
+
+    close = end + 1
+    if tokens[close:close + 1] == [","]:
+        close += 1
+    if tokens[close:close + 1] != [")"]:
+        return None
+    after = close + 1
+    if after < len(tokens) and tokens[after] not in {"}", ";"}:
+        if after not in newlines or tokens[after] in {".", "?", "{", "[", "("}:
+            return None
+    return tokens[start]
+
+
+def calls(source, name, *, with_caller=False):
+    """Выделяет плоские вызовы, по запросу возвращает также имя прямого вызова снаружи."""
+    tokens, newlines = [], set()
+    previous = 0
     for match in KOTLIN_TOKEN.finditer(source):
         token = match[0]
         if token.startswith("/*") and "/*" in token[2:]:
             raise ValueError("unsupported nested Kotlin comment")
         if not token.startswith(("//", "/*")):
+            if "\n" in source[previous:match.start()]:
+                newlines.add(len(tokens))
             tokens.append(token)
+            previous = match.end()
+    openings = []
     for index, token in enumerate(tokens[:-1]):
-        if token == "projects" and tokens[index + 1] == ".":
+        if token in {"(", "[", "{"}:
+            openings.append(index)
+        elif token in {")", "]", "}"} and openings:
+            opening = openings.pop()
+            # Перенос после условия if не отделяет его от тела ветки.
+            if token == ")" and opening > 0 and tokens[opening - 1] == "if":
+                newlines.discard(index + 1)
+        if token in ("projects", "`projects`") and tokens[index + 1] == ".":
             raise ValueError("unsupported Gradle project accessor")
-        if token == name and tokens[index + 1] == "(":
+        if token in (name, f"`{name}`") and tokens[index + 1] == "(":
             args = []
-            for part in tokens[index + 2:]:
+            for end in range(index + 2, len(tokens)):
+                part = tokens[end]
                 if part == ")":
                     break
                 if part == "(":
@@ -74,10 +127,15 @@ def calls(source, name):
                 args.append(part)
             else:
                 raise ValueError(f"unclosed {name} declaration")
-            yield "".join(args)
+            value = "".join(args)
+            if with_caller:
+                yield value, direct_caller(tokens, openings, newlines, index, end)
+            else:
+                yield value
 
 
 def gradle_edges(root=ROOT):
+    """Прямые production-декларации. Наследование и разрешение зависимостей проверяет Gradle."""
     settings = (root / "settings.gradle.kts").read_text(encoding="utf8")
     module = r'":(\w+)"'
     modules = []
@@ -89,10 +147,14 @@ def gradle_edges(root=ROOT):
     for name in modules:
         text = (root / name / "build.gradle.kts").read_text(encoding="utf8")
         edges[name] = set()
-        for args in calls(text, "project"):
+        for args, caller in calls(text, "project", with_caller=True):
             candidate = re.fullmatch(rf'(?:path=)?{module}(?:,(?:configuration=)?"[\w-]+")?,?', args)
             if not candidate:
                 raise ValueError("unsupported project arguments")
+            if caller in TEST_CONFIGURATIONS:
+                continue
+            if caller not in PRODUCTION_CONFIGURATIONS:
+                raise ValueError("unsupported project configuration")
             edges[name].add(candidate[1])
     return edges
 
@@ -163,24 +225,142 @@ class ArchitectureContractTest(unittest.TestCase):
             root = Path(directory)
             (root / "settings.gradle.kts").write_text(
                 'include(\n ":app", /* fixture */ ":engine", ":vpn", ":designsystem",\n)', encoding="utf8")
-            for name, source in {
+            sources = {
                 "app": 'implementation(project(":vpn")); implementation(project( path = ":designsystem", ))',
                 "vpn": 'api(project(\n path /* here */ = ":engine", configuration = "default"\n))',
                 "engine": '// implementation(project(":app"))\n/* project(":vpn") */\n'
-                          'val literal = """ project(":app") """',
+                          'val literal = """ project(":app") """\n'
+                          r'val escaped = "implementation(project(\":app\"))"',
                 "designsystem": "",
-            }.items():
+            }
+            for name, source in sources.items():
                 (root / name).mkdir()
                 (root / name / "build.gradle.kts").write_text(source, encoding="utf8")
-            check_production(gradle_edges(root))
-            forbidden = root / "engine" / "build.gradle.kts"
-            forbidden.write_text('implementation(project(path = ":app"))', encoding="utf8")
-            self.assertIn("app", gradle_edges(root)["engine"])
-            with self.assertRaisesRegex(ValueError, "cyclic"):
-                check_production(gradle_edges(root))
-            forbidden.write_text('implementation(project(path = target))', encoding="utf8")
-            with self.assertRaisesRegex(ValueError, "unsupported project arguments"):
-                gradle_edges(root)
+
+            def graph(module, source):
+                path = root / module / "build.gradle.kts"
+                path.write_text(source, encoding="utf8")
+                try:
+                    return gradle_edges(root)
+                finally:
+                    path.write_text(sources[module], encoding="utf8")
+
+            self.assertEqual(list(calls('include(":app")', "include")), ['":app"'])
+            self.assertEqual(list(calls(sources["app"], "project")), ['":vpn"', 'path=":designsystem",'])
+            production = gradle_edges(root)
+            self.assertEqual(production, LAYERS)
+            check_production(production)
+
+            test_block = 'dependencies {\n    testImplementation(\n        project(path = ":app")\n    )\n}'
+            with self.subTest(block="testImplementation"):
+                production = graph("engine", test_block)
+                check_production(production)
+                self.assertEqual(production, LAYERS)
+            with self.subTest(block="implementation"):
+                production = graph("engine", test_block.replace("testImplementation", "implementation"))
+                self.assertEqual(production["engine"], {"app"})
+                with self.assertRaisesRegex(ValueError, "cyclic"):
+                    check_production(production)
+
+            with self.subTest(literal="brace"):
+                self.assertEqual(graph("engine", "val brace = '{'\n" + test_block), LAYERS)
+
+            for scope in ("testImplementation", "testCompileOnly", "testRuntimeOnly",
+                          "androidTestImplementation", "testDebugImplementation",
+                          "testReleaseImplementation", "androidTestDebugImplementation"):
+                with self.subTest(test_scope=scope):
+                    production = graph("engine", f'{scope} /* test */ (\n'
+                                       '    project(path /* here */ = ":app", configuration = "default",),\n)')
+                    self.assertEqual(production, LAYERS)
+                    check_production(production)
+
+            for scope in ("implementation", "api", "compileOnly", "runtimeOnly",
+                          "debugImplementation", "releaseImplementation"):
+                with self.subTest(production_scope=scope):
+                    production = graph("designsystem", f'{scope}(project(":engine"))')
+                    self.assertEqual(production["designsystem"], {"engine"})
+                    with self.assertRaisesRegex(ValueError, "forbidden production dependency"):
+                        check_production(production)
+
+            for module, target, error in (("engine", "app", "cyclic"),
+                                          ("designsystem", "engine", "forbidden production dependency")):
+                dependency = f'implementation(project(path = ":{target}"))'
+                for test_target in (target, "vpn"):
+                    test = f'testImplementation(project(":{test_target}"))'
+                    for pair in ((test, dependency), (dependency, test)):
+                        with self.subTest(module=module, pair=pair):
+                            production = graph(module, "\n".join(pair))
+                            self.assertEqual(production[module], {target})
+                            with self.assertRaisesRegex(ValueError, error):
+                                check_production(production)
+
+            unsupported = "unsupported project configuration"
+            vpn = 'implementation(project(":vpn"))'
+            design = 'implementation(project(":designsystem"))'
+            test_only = 'testImplementation(project(":engine"))'
+            for branch in (
+                f"if (enabled) {vpn}",
+                f"if (enabled)\n        {vpn}",
+                f"if /* flag */ (\n    ready(check())\n) // branch\n    {vpn}",
+                f"if (enabled) {{ {vpn} }} else {{ other() }}",
+                f"if (enabled) other() else {vpn}",
+                f"if (enabled) other()\n    else /* fallback */\n        {vpn}",
+                f"if (enabled) {{ other() }} else {{ {vpn} }}",
+                f"if (enabled) other() else if (ready())\n        {vpn}",
+                f"{vpn}\n    if (enabled)\n        {test_only}",
+            ):
+                with self.subTest(conditional=branch):
+                    with self.assertRaisesRegex(ValueError, unsupported):
+                        graph("app", f"dependencies {{\n    {branch}\n    {design}\n}}")
+
+            block = f"dependencies {{\n    {vpn}\n    {design}\n}}"
+            for prefix in ("if (enabled) ", "if (ready()) // branch\n",
+                           "if (enabled) other() else\n", "if (enabled) { other() } else "):
+                with self.subTest(conditional_block=prefix):
+                    with self.assertRaisesRegex(ValueError, unsupported):
+                        graph("app", prefix + block)
+
+            for source in (
+                block,
+                f"dependencies {{ {vpn} // first\n    {test_only}\n    /* next */ {design} }}",
+                f"if (enabled) other()\n{block}",
+                f"dependencies {{ if (enabled) {{ other() }} else {{ fallback() }}\n    {vpn}\n    {design} }}",
+                f"dependencies {{ if (enabled) other() else fallback()\n    {vpn}\n    {design} }}",
+            ):
+                with self.subTest(standalone=source):
+                    self.assertEqual(graph("app", source), LAYERS)
+
+            for source, error in (
+                ('implementation(project(path = target))', "unsupported project arguments"),
+                ('testImplementation(project(path = target))', "unsupported project arguments"),
+                ('testImplementation(project(":$target"))', "unsupported project arguments"),
+                ('implementation(project(path = listOf(":app").single()))', "unsupported nested project arguments"),
+                ('implementation(projects.app)', "unsupported Gradle project accessor"),
+                ('testImplementation(`projects`.app)', "unsupported Gradle project accessor"),
+                ('unknown(`project`(":app"))', unsupported),
+                ('custom.dependencies { testImplementation(project(":app")) }', unsupported),
+                ('dependencies { constraints { testImplementation(project(":app")) } }', unsupported),
+                ('val d =\ntestImplementation(project(":app"))', unsupported),
+                ('testImplementation(project(":app"))\n.also {}', unsupported),
+                ('add("testImplementation", project(":app"))', unsupported),
+                ('implementation(wrapper(project(":app")))', unsupported),
+                ('implementation(testImplementation(project(":app")))', unsupported),
+                ('val dependency = project(":app")', unsupported),
+                ('val dependency = testImplementation(project(":app"))', unsupported),
+                ('custom.testImplementation(project(":app"))', unsupported),
+                ('custom { testImplementation(project(":app")) }', unsupported),
+                ('testImplementation(project(":app"), other)', unsupported),
+                ('testImplementation(project(":app")).also {}', unsupported),
+                ('testImplementation(project(":app")) { exclude(group = "a") }', unsupported),
+            ):
+                with self.subTest(unsupported=source):
+                    with self.assertRaisesRegex(ValueError, error):
+                        graph("engine", source)
+
+            for scope in ("unknownConfiguration", "customTestImplementation", "testImplementationExtra"):
+                with self.subTest(duplicate=scope):
+                    with self.assertRaisesRegex(ValueError, unsupported):
+                        graph("app", sources["app"] + f'\n{scope}(project(":vpn"))')
 
     def test_public_live_instances_have_no_mutable_registries(self):
         from diagnostic_history_research import Coverage, Diagnostics, Profile
