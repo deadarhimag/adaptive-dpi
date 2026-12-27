@@ -73,7 +73,7 @@ internal class VpnEventWriter(
     private val commands = Channel<Command>(capacity = 288)
     private val droppedInformational = AtomicLong()
     private val droppedCritical = AtomicLong()
-    private val unreadableRecords = AtomicLong()
+    private var unreadableRecords = 0L
     private val unpersistedCritical = mutableSetOf<UUID>()
     val state = current.asStateFlow()
     private var diskHistoryRead = false
@@ -82,7 +82,7 @@ internal class VpnEventWriter(
         scope.launch {
             val stored = runCatching(store::readStored)
             diskHistoryRead = stored.isSuccess
-            stored.getOrNull()?.let { unreadableRecords.set(it.unreadable.toLong()) }
+            stored.getOrNull()?.let { unreadableRecords = it.unreadable.toLong() }
             publish(VpnEventHistoryState(stored.getOrNull()?.entries.orEmpty(), true, stored.isFailure))
             for (command in commands) {
                 when (command) {
@@ -111,18 +111,17 @@ internal class VpnEventWriter(
 
     private fun reject(event: VpnJournalEvent): Boolean {
         if (event.critical) droppedCritical.incrementAndGet() else droppedInformational.incrementAndGet()
-        current.update { it.withLosses() }
+        current.update { it.withQueueLosses() }
         return false
     }
 
-    private fun VpnEventHistoryState.withLosses() = copy(
+    private fun VpnEventHistoryState.withQueueLosses() = copy(
         droppedInformational = this@VpnEventWriter.droppedInformational.get(),
         droppedCritical = this@VpnEventWriter.droppedCritical.get(),
-        unreadableRecords = this@VpnEventWriter.unreadableRecords.get(),
     )
 
     private fun publish(next: VpnEventHistoryState) {
-        current.update { next.withLosses() }
+        current.update { next.copy(unreadableRecords = unreadableRecords).withQueueLosses() }
     }
 
     suspend fun clear(): Boolean {
@@ -138,7 +137,7 @@ internal class VpnEventWriter(
     private fun append(event: VpnJournalEvent) {
         val existing = current.value.entries
         val restored = if (diskHistoryRead) emptyList() else runCatching(store::readStored).getOrNull()?.let {
-            unreadableRecords.set(it.unreadable.toLong())
+            unreadableRecords = it.unreadable.toLong()
             it.entries
         }
         if (restored == null) {
@@ -165,10 +164,10 @@ internal class VpnEventWriter(
     }
 
     private fun persist(entries: List<VpnJournalEvent>, keepOnError: Boolean = false, clearLosses: Boolean = false): Boolean {
-        val losses = if (clearLosses) 0L else unreadableRecords.get()
+        val losses = if (clearLosses) 0L else unreadableRecords
         val bounded = store.bounded(entries, losses)
         val saved = runCatching { store.write(bounded, losses) }.isSuccess
-        if (saved && clearLosses) unreadableRecords.set(0)
+        if (saved && clearLosses) unreadableRecords = 0
         val visible = if (!saved && keepOnError) current.value.entries else bounded
         if (!keepOnError) countEvictedCritical(visible)
         if (saved) unpersistedCritical.clear()

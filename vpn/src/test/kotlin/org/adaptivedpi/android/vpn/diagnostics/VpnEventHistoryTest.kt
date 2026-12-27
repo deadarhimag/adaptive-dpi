@@ -7,6 +7,13 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.adaptivedpi.android.vpn.VpnEvent
 import org.adaptivedpi.android.vpn.VpnLifecycle
 import org.adaptivedpi.android.vpn.VpnState
@@ -20,6 +27,9 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.time.OffsetDateTime
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 class VpnEventHistoryTest {
     @get:Rule val folder = TemporaryFolder()
@@ -274,6 +284,91 @@ class VpnEventHistoryTest {
 
     private suspend fun VpnEventWriter.awaitEntries(count: Int) =
         withTimeout(5_000) { state.first { it.loaded && it.entries.size >= count }.entries }
+
+    @Test
+    fun stalledConsumerDoesNotChangeQueueLossesOrReplaceTheNewestSnapshot() = runBlocking {
+        val store = VpnEventStore(File(folder.root, "events"))
+        withWriter(store) { writer ->
+            val initial = withTimeout(5_000) { writer.state.first { it.loaded } }
+            val release = CompletableDeferred<Unit>()
+            val observed = mutableListOf<VpnEventHistoryState>()
+            val stalled = launch(start = CoroutineStart.UNDISPATCHED) {
+                writer.state.collect {
+                    observed += it
+                    release.await()
+                }
+            }
+            try {
+                assertEquals(listOf(initial), observed)
+                val offered = List(300) { VpnJournalEvent.create(VpnEventType.ActivityRestored) }
+                val accepted = offered.filter(writer::record)
+                assertEquals(256, accepted.size)
+                val latest = withTimeout(5_000) {
+                    writer.state.first { it.entries.firstOrNull() == accepted.last() }
+                }
+                assertEquals(44L, latest.droppedInformational)
+                assertEquals(accepted.takeLast(128).asReversed(), latest.entries)
+                assertTrue(initial.entries.isEmpty())
+                assertEquals(0L, initial.droppedInformational)
+                assertEquals(listOf(initial), observed)
+                stalled.cancelAndJoin()
+                release.complete(Unit)
+                assertEquals(listOf(initial), observed)
+                assertEquals(latest, writer.state.first())
+            } finally {
+                stalled.cancelAndJoin()
+            }
+        }
+    }
+
+    @OptIn(kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi::class)
+    @Test
+    fun rejectedEventsCannotPublishNewDiskLossesWithTheOldHistory() = runBlocking {
+        val file = File(folder.root, "events")
+        val store = VpnEventStore(file)
+        val event = VpnJournalEvent.create(VpnEventType.Started)
+        store.write(listOf(event))
+        file.appendText("нечитаемая строка\n")
+        val diskCleared = CountDownLatch(1)
+        val allowPublication = CountDownLatch(1)
+        val flow = MutableStateFlow(VpnEventHistoryState())
+        val gated = object : MutableStateFlow<VpnEventHistoryState> by flow {
+            override fun compareAndSet(expect: VpnEventHistoryState, update: VpnEventHistoryState): Boolean {
+                if (expect.entries == listOf(event) && update.entries.isEmpty()) {
+                    diskCleared.countDown()
+                    check(allowPublication.await(5, TimeUnit.SECONDS))
+                }
+                return flow.compareAndSet(expect, update)
+            }
+        }
+        Executors.newSingleThreadExecutor().asCoroutineDispatcher().use { dispatcher ->
+            val scope = CoroutineScope(SupervisorJob() + dispatcher)
+            try {
+                val writer = VpnEventWriter(store, scope, gated)
+                val before = withTimeout(5_000) { writer.state.first { it.loaded } }
+                assertEquals(1L, before.unreadableRecords)
+                val clearing = async(start = CoroutineStart.UNDISPATCHED) { writer.clear() }
+                try {
+                    assertTrue(diskCleared.await(5, TimeUnit.SECONDS))
+                    repeat(256) { assertTrue(writer.record(VpnJournalEvent.create(VpnEventType.ActivityRestored))) }
+                    assertFalse(writer.record(VpnJournalEvent.create(VpnEventType.ActivityRestored)))
+                    val whileClearing = writer.state.value
+                    assertEquals(1L, whileClearing.droppedInformational)
+                    // При отклонении записи доступны только признаки потерь очереди.
+                    assertEquals(listOf(event), whileClearing.entries)
+                    assertEquals(1L, whileClearing.unreadableRecords)
+                } finally {
+                    allowPublication.countDown()
+                }
+                assertTrue(withTimeout(5_000) { clearing.await() })
+                assertEquals(0L, writer.state.value.unreadableRecords)
+                assertFalse(writer.state.value.entries.contains(event))
+            } finally {
+                allowPublication.countDown()
+                scope.cancel()
+            }
+        }
+    }
 
     private suspend fun CoroutineScope.withWriter(store: VpnEventStore, test: suspend (VpnEventWriter) -> Unit) {
         val scope = CoroutineScope(coroutineContext + SupervisorJob(coroutineContext[Job]))
