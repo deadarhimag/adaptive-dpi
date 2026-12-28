@@ -26,7 +26,7 @@ internal class DiagnosticCenter(
     private val crashLock = Any()
     private var collectingCrash = false
     private var historyRead = false
-    private var pendingRecoveryCleanup: (() -> Unit)? = null
+    private val pendingRecoveryCleanup = mutableListOf<() -> Unit>()
     @Volatile private var publishedErrorHistory = DiagnosticErrorReportSnapshot()
     val errorReport: DiagnosticErrorReportSnapshot
         get() {
@@ -195,17 +195,15 @@ internal class DiagnosticCenter(
             previous == null || event.code == DiagnosticCode.AppCrash && previous.code != DiagnosticCode.AppCrash
         }
         // Первой успешной записью после отказа может стать сохранение отметки оповещения или подтверждения.
-        pendingRecoveryCleanup = {
-            val crashSaved = crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }
-            if (crashSaved) {
-                synchronized(crashLock) {
-                    runCatching { if (journal.readCrash() == crash) journal.clearCrash() }
-                }
+        fun crashSaved() = crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }
+        if (crash != null) pendingRecoveryCleanup += {
+            if (crashSaved()) synchronized(crashLock) {
+                if (journal.readCrash() == crash) journal.clearCrash()
             }
-            if (interrupted != null) {
-                val transferred = if (crashCoversInterruption) crashSaved else current.value.any { it.id == interrupted.id }
-                if (transferred) clearActive(interrupted.id)
-            }
+        }
+        if (interrupted != null) pendingRecoveryCleanup += {
+            val transferred = if (crashCoversInterruption) crashSaved() else current.value.any { it.id == interrupted.id }
+            if (transferred && journal.readActive() == interrupted) journal.clearActive()
         }
         store(newEvents + current.value)
         return newEvents.map { event ->
@@ -223,8 +221,8 @@ internal class DiagnosticCenter(
         current.value = bounded
         publishErrorReport()
         if (!historyRead || runCatching { journal.write(bounded, ids) }.isFailure) return false
-        pendingRecoveryCleanup?.invoke()
-        pendingRecoveryCleanup = null
+        // Только отказавший слот повторяем при следующей успешной записи, без фоновых повторов.
+        pendingRecoveryCleanup.removeAll { cleanup -> runCatching(cleanup).isSuccess }
         return true
     }
 

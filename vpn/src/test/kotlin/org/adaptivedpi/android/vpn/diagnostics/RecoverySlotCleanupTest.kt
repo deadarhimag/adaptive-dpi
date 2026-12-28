@@ -15,7 +15,7 @@ class RecoverySlotCleanupTest {
     private val running = VpnSnapshot(VpnState.TestSessionRunning)
     private val a = UUID(0, 52)
     private val offers = mutableListOf<UUID>()
-    private val windows = System.getProperty("os.name").startsWith("Windows")
+    private val windows = System.getProperty("os.name").orEmpty().startsWith("Windows")
 
     private fun journal() = DiagnosticJournal(folder.root)
     private fun open() = DiagnosticCenter(journal(), "0.1.0", 36, "16") { offers.add(it.id) }
