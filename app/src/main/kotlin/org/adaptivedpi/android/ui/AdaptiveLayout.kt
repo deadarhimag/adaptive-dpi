@@ -149,12 +149,17 @@ internal fun PaneRow(
 @Composable
 internal fun ContentColumn(
     scroll: ScrollState,
+    maxHorizontalPadding: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()) {
         val pad = if (maxWidth < Spacing.regularPanel) Spacing.md else Spacing.xxl
         Column(
-            modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(pad),
+            modifier = Modifier.fillMaxWidth().verticalScroll(scroll)
+                .padding(
+                    horizontal = pad.coerceAtMost(maxHorizontalPadding ?: pad),
+                    vertical = pad,
+                ),
             verticalArrangement = Arrangement.spacedBy(Spacing.lg),
             content = content,
         )
@@ -168,6 +173,7 @@ internal fun InlineOrSide(
     pair: Boolean,
     pageScroll: ScrollState,
     sideScroll: ScrollState,
+    maxHorizontalPadding: Dp? = null,
     before: @Composable ColumnScope.() -> Unit,
     movable: @Composable () -> Unit,
     after: @Composable ColumnScope.() -> Unit,
@@ -178,13 +184,13 @@ internal fun InlineOrSide(
     PaneRow(
         pair = pair,
         primary = {
-            ContentColumn(pageScroll) {
+            ContentColumn(pageScroll, maxHorizontalPadding = maxHorizontalPadding) {
                 before()
                 if (!pair) move(movable)
                 after()
             }
         },
-        secondary = { ContentColumn(sideScroll) { move(movable) } },
+        secondary = { ContentColumn(sideScroll, maxHorizontalPadding = maxHorizontalPadding) { move(movable) } },
     )
 }
 
@@ -301,7 +307,7 @@ internal fun SettingsChild(
             }
         }
         Box(Modifier.weight(1f).fillMaxHeight(), contentAlignment = Alignment.TopCenter) {
-            ContentColumn(childScroll, child)
+            ContentColumn(childScroll, content = child)
         }
     }
 }

@@ -182,6 +182,7 @@ internal fun AdaptiveDpiApp(
                     pair = pair,
                     pageScroll = rememberScrollState(),
                     sideScroll = rememberScrollState(),
+                    maxHorizontalPadding = Spacing.lg,
                     before = { SectionHeading(R.string.settings, goBack) },
                     movable = { links() },
                     after = { ClearLogsPanel(clearingLogs, onClearLogs) },
