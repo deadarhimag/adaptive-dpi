@@ -121,6 +121,8 @@ class TunTransportInstrumentedTest {
                 var c1AfterStop: TransportSnapshot? = null
                 val session = "Сеанс ${index + 1}"
                 var ownsSession = false
+                var owned: UUID? = null
+                val readiness = RouteReadiness()
                 var failure: Throwable? = null
                 var activeTcp: Socket? = null
                 var activeUdp: DatagramSocket? = null
@@ -138,8 +140,9 @@ class TunTransportInstrumentedTest {
                         }
                         assertEquals("$session: контроллер не принял запуск. ${vpnDetails()}", VpnState.Starting, VpnController.state.value)
                         ownsSession = true
+                        owned = VpnController.currentSessionId
                         if (c1TraceRun != null) {
-                            c1Trace = VpnController.currentSessionId?.let {
+                            c1Trace = owned?.let {
                                 TransportTestHooks.armC1SnapshotTrace(c1TraceRun, it)
                             }
                         }
@@ -148,7 +151,7 @@ class TunTransportInstrumentedTest {
                     assertEquals("$session: ожидался EngineRunning. ${vpnDetails()}", VpnState.EngineRunning, started)
                     reportPhase("$session: движок запущен, проверяю маршрут TUN")
                     tcpObservation.stage(PhysicalTcpStage.ROUTE) {
-                        assertOnlyFixtureRoute(connectivity, ip)
+                        requireDefaultVpnRoute(connectivity, instrumentation.targetContext, ip, checkNotNull(owned), readiness)
                     }
                     var before = tcpObservation.stage<TransportSnapshot>(PhysicalTcpStage.BASELINE, {
                         physicalTcpSnapshot(tcpBaseline, VpnController.transport.value)
@@ -165,6 +168,7 @@ class TunTransportInstrumentedTest {
                     reportPublishedCounters(index + 1, "before-tcp", before)
                     exchangeAll(ip, tcpObservation, observeClientSource = { protocol, source ->
                         if (protocol == "TCP") tcpSource = source
+                        readiness.recordTcpEcho(protocol, source)
                     }) { protocol, sent, received ->
                         val after = if (protocol == "TCP") {
                             reportC1Phase("C1FixtureEcho/v1|${index + 1}|TCP|EXACT_ECHO|$sent|$received")
@@ -279,6 +283,7 @@ class TunTransportInstrumentedTest {
                                             }
                                         }
                                     }
+                                    runCatching { reportRouteReadiness("C1", index + 1, readiness) }
                                 }
                             }
                         }
@@ -301,18 +306,25 @@ class TunTransportInstrumentedTest {
             val ip = requireNotNull(ExperimentalTarget.parse(target))
             val test = TunTransportInstrumentedTest()
             val diagnostics = if (digit == '2') mutableListOf<Step2Diag>() else null
+            val routeDiagnostics = if (digit in '3'..'4') mutableListOf<RouteReadiness>() else null
             try {
-                test.runStep(digit - '0', target, ip, diagnostics)
+                test.runStep(digit - '0', target, ip, diagnostics, routeDiagnostics)
             } finally {
                 diagnostics?.forEachIndexed { index, diag ->
                     runCatching { test.reportStep2(index + 1, diag) }
+                }
+                routeDiagnostics?.forEachIndexed { index, readiness ->
+                    runCatching { test.reportRouteReadiness("step$digit", index + 1, readiness) }
                 }
             }
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun runStep(step: Int, target: String, ip: Inet4Address, diagnostics: MutableList<Step2Diag>?) {
+    private fun runStep(
+        step: Int, target: String, ip: Inet4Address, diagnostics: MutableList<Step2Diag>?,
+        routeDiagnostics: MutableList<RouteReadiness>?,
+    ) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val connectivity = checkNotNull(instrumentation.targetContext.getSystemService(ConnectivityManager::class.java))
         fun requireDirect() {
@@ -333,6 +345,8 @@ class TunTransportInstrumentedTest {
             repeat(if (step == 1) 1 else 2) { index ->
                 val label = "step$step/session${index + 1}"
                 val diag = diagnostics?.let { Step2Diag().also(it::add) }
+                val extendedReadiness = routeDiagnostics?.let { RouteReadiness().also(it::add) }
+                val readiness = diag?.readiness ?: extendedReadiness
                 var owned: UUID? = null
                 var failure: Throwable? = null
                 try {
@@ -352,17 +366,13 @@ class TunTransportInstrumentedTest {
                     assertEquals(VpnState.EngineRunning, awaitTransition(label, VpnState.Starting, VpnState.TransportStarting))
                     diag?.owned = id
                     diag?.phase = "ROUTE_32"
-                    if (diag == null) {
+                    if (readiness == null) {
                         assertOnlyFixtureRoute(connectivity, ip)
                     } else {
                         try {
-                            if (!awaitDefaultVpnRoute(connectivity, instrumentation.targetContext, ip, id, diag)) {
-                                diag.phase = "READY_TIMEOUT"
-                                error("Окно готовности default VPN истекло")
-                            }
-                        } catch (error: TimeoutCancellationException) {
-                            diag.phase = "READY_TIMEOUT"
-                            throw error
+                            requireDefaultVpnRoute(connectivity, instrumentation.targetContext, ip, id, readiness)
+                        } finally {
+                            if (readiness.outcome == "READY_TIMEOUT") diag?.phase = "READY_TIMEOUT"
                         }
                     }
                     diag?.phase = "BASELINE"
@@ -372,12 +382,7 @@ class TunTransportInstrumentedTest {
                     diag?.phase = "TCP"
                     exchangeFixture(
                         ip, maxOf(1, step - 1),
-                        observeClientSource = diag?.let { observation ->
-                            { _, source ->
-                                observation.echoVerified = true
-                                observation.source = if (source == "TUN_ADDRESS" || source == "OTHER") source else "UNKNOWN"
-                            }
-                        },
+                        observeClientSource = readiness?.let { observation -> observation::recordTcpEcho },
                         observeTcpFailure = diag?.let { observation ->
                             { stage, error ->
                                 observation.tcpFailureStage = stage
@@ -512,11 +517,7 @@ class TunTransportInstrumentedTest {
     private class Step2Diag {
         var phase = "START"
         var cleanup = "NOT_STARTED"
-        var initialReadiness: ReadinessSample? = null
-        var latestReadiness: ReadinessSample? = null
-        var firstReadyAtMs: Long? = null
-        var echoVerified = false
-        var source = "UNKNOWN"
+        val readiness = RouteReadiness()
         var tcpFailureStage: FixtureTcpStage? = null
         var tcpFailureType: String? = null
         var tcpErrno: Int? = null
@@ -533,17 +534,12 @@ class TunTransportInstrumentedTest {
             runCatching { reportC1Phase("Step2A/v1|$session|$stage|$fields") }
         }
         emit(
-            "result", "phase=${d.phase}|cleanup=${d.cleanup}|exactEcho=${d.echoVerified}|source=${d.source}|" +
+            "result", "phase=${d.phase}|cleanup=${d.cleanup}|exactEcho=${d.readiness.exactTcpEcho}|source=${d.readiness.tcpSource}|" +
                 "tcpFailureStage=${d.tcpFailureStage ?: "UNKNOWN"}|tcpFailureType=${d.tcpFailureType ?: "UNKNOWN"}|" +
                 "tcpErrno=${d.tcpErrno ?: "UNKNOWN"}|expectedSentDelta=${d.expectedSentDelta ?: "UNKNOWN"}|" +
                 "expectedReceivedDelta=${d.expectedReceivedDelta ?: "UNKNOWN"}",
         )
-        fun readiness(sample: ReadinessSample?) =
-            "${sample?.state ?: "UNKNOWN"}:${sample?.atMs ?: "UNKNOWN"}"
-        emit(
-            "readiness", "initial=${readiness(d.initialReadiness)}|last=${readiness(d.latestReadiness)}|" +
-                "firstReadyAtMs=${d.firstReadyAtMs ?: "UNKNOWN"}",
-        )
+        emit("readiness", d.readiness.fields())
         val base = d.baseline
         fun sample(stage: String, value: TransportSnapshot?, observedAtMs: Long?, sampled: Boolean) {
             val at = "observedAtMs=${observedAtMs ?: "UNKNOWN"}"
@@ -773,15 +769,63 @@ class TunTransportInstrumentedTest {
 
     private data class ReadinessSample(val state: VpnReadiness, val atMs: Long)
 
-    private fun Step2Diag.recordReadiness(state: VpnReadiness, atMs: Long = SystemClock.elapsedRealtime()) {
-        val sample = ReadinessSample(state, atMs)
-        if (initialReadiness == null) initialReadiness = sample
-        latestReadiness = sample
-        if (state == VpnReadiness.READY) firstReadyAtMs = sample.atMs
+    private class RouteReadiness {
+        private var initial: ReadinessSample? = null
+        private var latest: ReadinessSample? = null
+        private var firstReadyAtMs: Long? = null
+        var outcome = "UNKNOWN"
+        var exactTcpEcho = false
+            private set
+        var tcpSource = "UNKNOWN"
+            private set
+
+        fun record(state: VpnReadiness, atMs: Long = SystemClock.elapsedRealtime()) {
+            val sample = ReadinessSample(state, atMs)
+            if (initial == null) initial = sample
+            latest = sample
+            if (state == VpnReadiness.READY) firstReadyAtMs = sample.atMs
+        }
+
+        fun recordTcpEcho(protocol: String, source: String) {
+            if (protocol != "TCP") return
+            exactTcpEcho = true
+            tcpSource = if (source == "TUN_ADDRESS" || source == "OTHER") source else "UNKNOWN"
+        }
+
+        fun fields(): String {
+            fun format(sample: ReadinessSample?) = "${sample?.state ?: "UNKNOWN"}:${sample?.atMs ?: "UNKNOWN"}"
+            return "initial=${format(initial)}|last=${format(latest)}|firstReadyAtMs=${firstReadyAtMs ?: "UNKNOWN"}"
+        }
+    }
+
+    private fun reportRouteReadiness(method: String, session: Int, readiness: RouteReadiness) {
+        reportC1Phase(
+            "DefaultVpnReady/v1|$method|$session|outcome=${readiness.outcome}|${readiness.fields()}|" +
+                "exactTcpEcho=${readiness.exactTcpEcho}|tcpSource=${readiness.tcpSource}",
+        )
+    }
+
+    private fun requireDefaultVpnRoute(
+        connectivity: ConnectivityManager, target: Context, ip: Inet4Address, id: UUID, readiness: RouteReadiness,
+    ) {
+        val ready = try {
+            awaitDefaultVpnRoute(connectivity, target, ip, id, readiness)
+        } catch (error: TimeoutCancellationException) {
+            readiness.outcome = "READY_TIMEOUT"
+            throw error
+        } catch (error: Throwable) {
+            readiness.outcome = "ROUTE_FAILED"
+            throw error
+        }
+        if (!ready) {
+            readiness.outcome = "READY_TIMEOUT"
+            error("Окно готовности default VPN истекло")
+        }
+        readiness.outcome = "READY"
     }
 
     private fun awaitDefaultVpnRoute(
-        connectivity: ConnectivityManager, target: Context, ip: Inet4Address, id: UUID, diag: Step2Diag,
+        connectivity: ConnectivityManager, target: Context, ip: Inet4Address, id: UUID, readiness: RouteReadiness,
     ): Boolean = runBlocking {
         val deadline = SystemClock.elapsedRealtime() + TIMEOUT
         withTimeout(TIMEOUT.toLong()) {
@@ -790,16 +834,16 @@ class TunTransportInstrumentedTest {
                 val state = try {
                     defaultVpnReadiness(connectivity, target, ip, id)
                 } catch (error: AssertionError) {
-                    diag.recordReadiness(VpnReadiness.ROUTE_REJECTED)
+                    readiness.record(VpnReadiness.ROUTE_REJECTED)
                     throw error
                 }
                 val observedAt = SystemClock.elapsedRealtime()
                 if (state == VpnReadiness.READY) {
                     accepted = observedAt < deadline
-                    diag.recordReadiness(if (accepted) state else VpnReadiness.DEADLINE_EXPIRED, observedAt)
+                    readiness.record(if (accepted) state else VpnReadiness.DEADLINE_EXPIRED, observedAt)
                     break
                 }
-                diag.recordReadiness(state, observedAt)
+                readiness.record(state, observedAt)
                 delay(100)
             }
             accepted
