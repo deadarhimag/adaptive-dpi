@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">Adaptive DPI Lab</string>
+    <string name="vpn_service_name" translatable="false">@string/app_name</string>
+    <string name="vpn_stop_help">If the VPN does not stop, go to Settings → Network &amp; internet → VPN. Select Adaptive DPI Lab and tap Disconnect. If Android blocks connections without a VPN, internet access may remain unavailable.</string>
+</resources>

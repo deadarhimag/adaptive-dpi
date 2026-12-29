@@ -57,8 +57,12 @@ abstract class GenerateEnglishResources : DefaultTask() {
 
 fun Project.englishResources(variantName: String, buildType: String?) =
     tasks.register<GenerateEnglishResources>("generate${variantName.replaceFirstChar { it.uppercaseChar() }}EnglishResources") {
+        val lab = "lab".takeIf {
+            project.path == ":app" && buildType == "debug" &&
+                project.providers.gradleProperty("adaptiveDpiLab").orNull == "true"
+        }
         sourceDirectories.set(
-            listOfNotNull("main", buildType).distinct().map { layout.projectDirectory.dir("src/$it/res/values") },
+            listOfNotNull("main", buildType, lab).distinct().map { layout.projectDirectory.dir("src/$it/res/values") },
         )
         destination.set(layout.buildDirectory.dir("generated/englishResources/$variantName"))
     }

@@ -5,12 +5,12 @@
     <application>
         <provider
             android:name="org.adaptivedpi.android.SafTestProvider"
-            android:authorities="org.adaptivedpi.android.test.saf"
+            android:authorities="${probeTestPackage}.saf"
             android:exported="true"
-            android:permission="org.adaptivedpi.android.permission.TRANSPORT_PROBE" />
+            android:permission="${probePermission}" />
         <receiver
             android:name="org.adaptivedpi.android.AppTransportProbe"
             android:exported="true"
-            android:permission="org.adaptivedpi.android.permission.TRANSPORT_PROBE" />
+            android:permission="${probePermission}" />
     </application>
 </manifest>

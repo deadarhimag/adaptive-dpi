@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_stop_help">Если VPN не останавливается, откройте Настройки → Сеть и интернет → VPN. Выберите Adaptive DPI Lab и нажмите «Отключить». При системной блокировке подключений без VPN интернет может остаться недоступным.</string>
+</resources>

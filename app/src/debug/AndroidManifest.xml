@@ -3,7 +3,7 @@
     <permission android:name="${applicationId}.permission.TRANSPORT_PROBE" android:protectionLevel="signature" />
     <uses-permission android:name="${applicationId}.permission.TRANSPORT_PROBE" />
     <queries>
-        <package android:name="org.adaptivedpi.android.test" />
+        <package android:name="${probeTestPackage}" />
     </queries>
     <application>
         <activity android:name=".TransportTestActivity" android:exported="false" />

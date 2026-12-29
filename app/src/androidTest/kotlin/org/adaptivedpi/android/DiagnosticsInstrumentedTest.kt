@@ -358,7 +358,7 @@ class DiagnosticsInstrumentedTest {
             assertEquals("External attachment", handed.readText())
             assertEquals("Keep settings", settings.readText())
             val expired = DiagnosticExports.epoch - 1
-            val unused = Uri.parse("content://org.adaptivedpi.android.test.unused/old")
+            val unused = Uri.parse("content://${context.packageName}.test.unused/old")
             assertFalse(DiagnosticExports.save(synthetic, unused, "Old private preview", expired))
             assertFalse(DiagnosticExports.saveTransportJournal(synthetic, unused, listOf("Old transport"), expired))
             val next = DiagnosticExports.storePending(synthetic, "New preview")

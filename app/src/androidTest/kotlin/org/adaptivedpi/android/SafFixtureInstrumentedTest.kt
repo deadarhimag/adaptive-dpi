@@ -19,7 +19,7 @@ import java.security.MessageDigest
 
 internal class SafFixture(context: Context) {
     private val resolver = context.contentResolver
-    val uri: Uri = Uri.parse("content://org.adaptivedpi.android.test.saf/result")
+    val uri: Uri = Uri.parse("content://${context.packageName}.test.saf/result")
 
     fun reset(mode: String, expectedBytes: Int = -1, timeoutMillis: Int = 20_000): Bundle =
         checkNotNull(resolver.call(uri, "reset", mode, Bundle().apply {

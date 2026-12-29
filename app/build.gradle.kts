@@ -84,6 +84,16 @@ android {
         resValue("string", "build_number", buildNumber)
     }
 
+    val labDebug = providers.gradleProperty("adaptiveDpiLab").orNull == "true"
+    val baseId = requireNotNull(defaultConfig.applicationId)
+    buildTypes.getByName("debug") {
+        if (labDebug) applicationIdSuffix = ".lab"
+        val targetId = baseId + applicationIdSuffix.orEmpty()
+        manifestPlaceholders["probeTestPackage"] = "$targetId.test"
+        manifestPlaceholders["probePermission"] = "$targetId.permission.TRANSPORT_PROBE"
+    }
+    if (labDebug) sourceSets.getByName("debug").res.srcDir("src/lab/res")
+
     buildFeatures {
         compose = true
     }

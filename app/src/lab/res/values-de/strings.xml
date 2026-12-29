@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_stop_help">Falls sich das VPN nicht stoppen lässt, öffnen Sie Einstellungen → Netzwerk &amp; Internet → VPN. Wählen Sie Adaptive DPI Lab aus und tippen Sie auf „Trennen“. Wenn Android Verbindungen ohne VPN blockiert, kann der Internetzugang weiterhin gesperrt bleiben.</string>
+</resources>

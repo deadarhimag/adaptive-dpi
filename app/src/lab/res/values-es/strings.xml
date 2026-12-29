@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="vpn_stop_help">Si la VPN no se detiene, abra Ajustes → Redes e Internet → VPN. Seleccione Adaptive DPI Lab y pulse «Desconectar». Si el sistema bloquea las conexiones sin VPN, es posible que siga sin acceso a Internet.</string>
+</resources>
