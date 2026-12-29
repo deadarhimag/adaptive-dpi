@@ -1,7 +1,6 @@
 package org.adaptivedpi.android.vpn.diagnostics
 
 import android.app.ApplicationExitInfo
-import com.sun.nio.file.ExtendedOpenOption.NOSHARE_DELETE
 import jdk.jfr.Recording
 import jdk.jfr.consumer.RecordingFile
 import org.adaptivedpi.android.vpn.VpnState
@@ -13,6 +12,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.nio.file.Files
+import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.READ
 import java.time.Duration
@@ -24,6 +24,8 @@ class ProcessExitPublicationTest {
     @Test
     fun mixedExitBatchSurvivesDeniedReplacementAndNewOwnerRetry() {
         assumeTrue("Для отказа замены нужен Windows NOSHARE_DELETE", System.getProperty("os.name").orEmpty().startsWith("Windows"))
+        val noShareDelete = Class.forName("com.sun.nio.file.ExtendedOpenOption")
+            .getField("NOSHARE_DELETE").get(null) as OpenOption
         val now = 1_000_000L
         val version = "1.0"
         val api = 36
@@ -59,7 +61,7 @@ class ProcessExitPublicationTest {
         assertEquals(oldRows, failed.events.value)
         assertEquals(oldKeys, failedJournal.processExitIds)
 
-        Files.newByteChannel(file, READ, NOSHARE_DELETE).use {
+        Files.newByteChannel(file, READ, noShareDelete).use {
             recordReplacementFailure(staged) { failed.recordProcessExits(mixed) }
             assertArrayEquals("Готовый файл при отказе", oldBytes, Files.readAllBytes(file))
             assertEquals("Ключи у владельца после отказа", oldKeys, failedJournal.processExitIds)
