@@ -9,6 +9,7 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.system.ErrnoException
 import android.util.Log
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
@@ -294,12 +295,20 @@ class TunTransportInstrumentedTest {
             require(digit != null && digit in '0'..'4')
             val target = requireNotNull(args.getString("transportTarget"))
             val ip = requireNotNull(ExperimentalTarget.parse(target))
-            TunTransportInstrumentedTest().runStep(digit - '0', target, ip)
+            val test = TunTransportInstrumentedTest()
+            val diagnostics = if (digit == '2') mutableListOf<Step2Diag>() else null
+            try {
+                test.runStep(digit - '0', target, ip, diagnostics)
+            } finally {
+                diagnostics?.forEachIndexed { index, diag ->
+                    runCatching { test.reportStep2(index + 1, diag) }
+                }
+            }
         }
     }
 
     @Suppress("DEPRECATION")
-    private fun runStep(step: Int, target: String, ip: Inet4Address) {
+    private fun runStep(step: Int, target: String, ip: Inet4Address, diagnostics: MutableList<Step2Diag>?) {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val connectivity = checkNotNull(instrumentation.targetContext.getSystemService(ConnectivityManager::class.java))
         fun requireDirect() {
@@ -319,6 +328,7 @@ class TunTransportInstrumentedTest {
             var previous: UUID? = null
             repeat(if (step == 1) 1 else 2) { index ->
                 val label = "step$step/session${index + 1}"
+                val diag = diagnostics?.let { Step2Diag().also(it::add) }
                 var owned: UUID? = null
                 var failure: Throwable? = null
                 try {
@@ -336,20 +346,57 @@ class TunTransportInstrumentedTest {
                     check(id != previous)
                     previous = id
                     assertEquals(VpnState.EngineRunning, awaitTransition(label, VpnState.Starting, VpnState.TransportStarting))
+                    diag?.owned = id
+                    diag?.phase = "ROUTE_32"
                     assertOnlyFixtureRoute(connectivity, ip)
+                    diag?.phase = "BASELINE"
                     var before = snapshot()
+                    diag?.baseline = before
                     check(before.sessionId == id && before.running && !before.finalized)
-                    exchangeFixture(ip, maxOf(1, step - 1)) { protocol, sent, received ->
-                        before = verifyTunAdvanced(before, sent, received)
+                    diag?.phase = "TCP"
+                    exchangeFixture(
+                        ip, maxOf(1, step - 1),
+                        observeClientSource = diag?.let { observation ->
+                            { _, source ->
+                                observation.echoVerified = true
+                                observation.source = if (source == "TUN_ADDRESS" || source == "OTHER") source else "UNKNOWN"
+                            }
+                        },
+                        observeTcpFailure = diag?.let { observation ->
+                            { stage, error ->
+                                observation.tcpFailureStage = stage
+                                observation.tcpFailureType = error.javaClass.simpleName
+                                observation.tcpErrno = (error.cause as? ErrnoException)?.errno
+                            }
+                        },
+                    ) { protocol, sent, received ->
+                        before = if (diag == null) {
+                            verifyTunAdvanced(before, sent, received)
+                        } else {
+                            diag.phase = "COUNTERS"
+                            diag.expectedSentDelta = sent
+                            diag.expectedReceivedDelta = received
+                            verifyTunAdvanced(before, sent, received) { diag.last = c1CounterSample(it) }
+                        }
+                        diag?.phase = "LIVE_CHECK"
                         check(before.running && !before.finalized)
+                        diag?.phase = "PROGRESS"
                         reportProgress("$label=$protocol:$sent/$received")
+                        diag?.phase = "DONE"
                     }
                 } catch (error: Throwable) {
                     failure = error
+                    if (diag != null) {
+                        diag.failureCurrent = currentC1CounterSample()
+                        if (diag.phase == "COUNTERS" && error is TimeoutCancellationException) {
+                            diag.phase = "COUNTERS_TIMEOUT"
+                        }
+                    }
                     throw error
                 } finally {
                     owned?.let { id ->
                         try {
+                            diag?.cleanup = "STOP"
                             var requested = false
                             instrumentation.runOnMainSync {
                                 if (VpnController.currentSessionId == id) {
@@ -358,15 +405,20 @@ class TunTransportInstrumentedTest {
                                 }
                             }
                             val stopped = awaitTransition("$label Stop", VpnState.Stopping)
+                            diag?.cleanup = "ROUTE_REMOVAL"
                             awaitRouteRemoval(connectivity, ip)
+                            diag?.cleanup = "IDLE_CHECK"
                             check(requested && stopped == VpnState.Idle)
+                            diag?.cleanup = "DIRECT_CHECK"
                             requireDirect()
+                            diag?.cleanup = "FINAL_CHECK"
                             val final = snapshot()
                             check(final.sessionId == id && !final.running && final.finalized && final.connections == 0)
                             if (failure == null) {
                                 check(final.transferred)
                                 reportProgress("$label=closed")
                             }
+                            diag?.cleanup = "DONE"
                         } catch (cleanup: Throwable) {
                             if (failure == null) throw cleanup
                             if (failure !== cleanup) failure.addSuppressed(cleanup)
@@ -440,6 +492,60 @@ class TunTransportInstrumentedTest {
     }
 
     private data class C1CounterSample(val observedAtMs: Long, val snapshot: TransportSnapshot?)
+
+    private class Step2Diag {
+        var phase = "START"
+        var cleanup = "NOT_STARTED"
+        var echoVerified = false
+        var source = "UNKNOWN"
+        var tcpFailureStage: FixtureTcpStage? = null
+        var tcpFailureType: String? = null
+        var tcpErrno: Int? = null
+        var owned: UUID? = null
+        var baseline: TransportSnapshot? = null
+        var last: C1CounterSample? = null
+        var failureCurrent: C1CounterSample? = null
+        var expectedSentDelta: Int? = null
+        var expectedReceivedDelta: Int? = null
+    }
+
+    private fun reportStep2(session: Int, d: Step2Diag) {
+        fun emit(stage: String, fields: String) {
+            runCatching { reportC1Phase("Step2A/v1|$session|$stage|$fields") }
+        }
+        emit(
+            "result", "phase=${d.phase}|cleanup=${d.cleanup}|exactEcho=${d.echoVerified}|source=${d.source}|" +
+                "tcpFailureStage=${d.tcpFailureStage ?: "UNKNOWN"}|tcpFailureType=${d.tcpFailureType ?: "UNKNOWN"}|" +
+                "tcpErrno=${d.tcpErrno ?: "UNKNOWN"}|expectedSentDelta=${d.expectedSentDelta ?: "UNKNOWN"}|" +
+                "expectedReceivedDelta=${d.expectedReceivedDelta ?: "UNKNOWN"}",
+        )
+        val base = d.baseline
+        fun sample(stage: String, value: TransportSnapshot?, observedAtMs: Long?, sampled: Boolean) {
+            val at = "observedAtMs=${observedAtMs ?: "UNKNOWN"}"
+            if (value == null) {
+                emit(stage, "$at|snapshot=${if (sampled) "null" else "UNKNOWN"}")
+                return
+            }
+            val flags = if (stage == "baseline" || base == null) "" else
+                "|sameSession=${value.sessionId != null && value.sessionId == base.sessionId}|" +
+                    "tunSentDelta=${value.tunSentPackets - base.tunSentPackets}|tunReceivedDelta=${value.tunReceivedPackets - base.tunReceivedPackets}|" +
+                    "sentDelta=${value.sentBytes - base.sentBytes}|receivedDelta=${value.receivedBytes - base.receivedBytes}|" +
+                    "tunSentUp=${value.tunSentPackets > base.tunSentPackets}|tunReceivedUp=${value.tunReceivedPackets > base.tunReceivedPackets}|" +
+                    "sentExact=${d.expectedSentDelta?.let { value.sentBytes == base.sentBytes + it } ?: "UNKNOWN"}|" +
+                    "receivedExact=${d.expectedReceivedDelta?.let { value.receivedBytes == base.receivedBytes + it } ?: "UNKNOWN"}"
+            emit(
+                stage, "$at|owned=${value.sessionId != null && value.sessionId == d.owned}|" +
+                    "sent=${value.sentBytes}|received=${value.receivedBytes}|tunSent=${value.tunSentPackets}|tunReceived=${value.tunReceivedPackets}|" +
+                    "openedTcp=${value.openedTcp}|closedTcp=${value.closedTcp}|running=${value.running}|finalized=${value.finalized}$flags",
+            )
+        }
+        sample("baseline", base, null, base != null)
+        sample("last-evaluated", d.last?.snapshot, d.last?.observedAtMs, d.last != null)
+        if (d.phase != "DONE") {
+            val stage = if (d.phase == "COUNTERS_TIMEOUT") "timeout-current" else "failure-current"
+            sample(stage, d.failureCurrent?.snapshot, d.failureCurrent?.observedAtMs, d.failureCurrent != null)
+        }
+    }
 
     private data class C1CounterTimeout(
         val baseline: C1CounterSample?,
