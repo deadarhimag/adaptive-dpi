@@ -34,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.DataInputStream
+import java.io.IOException
 import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetSocketAddress
@@ -236,10 +237,14 @@ class TunTransportInstrumentedTest {
         })
     }
 
-    internal fun exchangeAll(ip: InetAddress, verified: (String, Int, Int) -> Unit) {
+    internal fun exchangeAll(
+        ip: InetAddress,
+        onTcpFailure: ((String, IOException) -> Unit)? = null,
+        verified: (String, Int, Int) -> Unit,
+    ) {
         val tcp = byteArrayOf(1, 2, 3, 4, 97)
         Socket(Proxy.NO_PROXY).use { client ->
-            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp))
+            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, onTcpFailure))
         }
         verified("TCP", tcp.size, tcp.size)
 
@@ -260,11 +265,24 @@ class TunTransportInstrumentedTest {
         verified("DNS/UDP", dns.size, dnsReply.size)
     }
 
-    private fun exchangeTcp(client: Socket, ip: InetAddress, payload: ByteArray): ByteArray {
+    private fun exchangeTcp(
+        client: Socket,
+        ip: InetAddress,
+        payload: ByteArray,
+        onFailure: ((String, IOException) -> Unit)? = null,
+    ): ByteArray {
         client.soTimeout = TIMEOUT
-        client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
-        client.getOutputStream().write(payload)
-        return ByteArray(payload.size).also { DataInputStream(client.getInputStream()).readFully(it) }
+        var phase = "tcpConnect"
+        try {
+            client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
+            phase = "tcpWrite"
+            client.getOutputStream().write(payload)
+            phase = "tcpReadFully"
+            return ByteArray(payload.size).also { DataInputStream(client.getInputStream()).readFully(it) }
+        } catch (error: IOException) {
+            onFailure?.invoke(phase, error)
+            throw error
+        }
     }
 
     private fun exchangeUdp(client: DatagramSocket, ip: InetAddress, port: Int, payload: ByteArray): ByteArray {
