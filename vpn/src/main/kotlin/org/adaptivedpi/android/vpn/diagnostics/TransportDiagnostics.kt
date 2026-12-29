@@ -24,6 +24,7 @@ import org.adaptivedpi.android.engine.flow.UdpRecord
 import org.adaptivedpi.android.vpn.HevBridge
 import org.adaptivedpi.android.vpn.VpnState
 import java.io.File
+import org.adaptivedpi.android.vpn.VpnDiagnosticCoverage
 import java.io.Writer
 import java.time.Instant
 import java.util.UUID
@@ -75,6 +76,19 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     private val flowText = AtomicReference<String?>()
     private var flowRecorder = FlowOutcomeRecorder()
     private var version = 0L
+    private val initialCoverageVersion = journal?.version
+
+    fun coverage(): VpnDiagnosticCoverage? = synchronized(countsLock) {
+        val initial = initialCoverageVersion ?: return@synchronized null
+        refresh()
+        VpnDiagnosticCoverage(
+            sinceSessionStart = initial == version,
+            native = dropped.get(TransportDropSource.NATIVE.ordinal),
+            busy = dropped.get(TransportDropSource.BUSY.ordinal),
+            limit = dropped.get(TransportDropSource.LIMIT.ordinal),
+            storage = dropped.get(TransportDropSource.STORAGE.ordinal),
+        )
+    }
     private val vpnState = AtomicReference(VpnState.Starting)
     val total get() = operations.get()
     val problems get() = synchronized(countsLock) {

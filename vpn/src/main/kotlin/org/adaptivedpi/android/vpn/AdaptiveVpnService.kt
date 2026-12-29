@@ -74,7 +74,11 @@ class AdaptiveVpnService : VpnService() {
     private val cleanupIssues = ConcurrentHashMap<CleanupStep, ExceptionKind>()
     private val slowSteps = ConcurrentHashMap<CleanupStep, Long>()
     @Volatile private var cleanupStep = CleanupStep.StartupDrain to 0L
-    private data class Released(val details: VpnCleanupDetails, val snapshot: TransportSnapshot?)
+    private data class Released(
+        val details: VpnCleanupDetails,
+        val snapshot: TransportSnapshot?,
+        val coverage: VpnDiagnosticCoverage? = null,
+    )
     private var released: Released? = null
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val shutdown = VpnShutdown(
@@ -93,6 +97,11 @@ class AdaptiveVpnService : VpnService() {
     private val connectivity by lazy { checkNotNull(getSystemService(ConnectivityManager::class.java)) }
     private var transportReadyAt = 0L
     private var transportConfirmed = false
+    private var diagnosticStartAtNanos: Long? = null
+    private var diagnosticReadyAtNanos: Long? = null
+    private var diagnosticTunInstalled: Boolean? = null
+    private var diagnosticShutdownAtNanos: Long? = null
+    private var diagnosticUserStop = false
     private var trafficConfirmed = false
     private var transportErrorReported = false
     private val refreshTransport = Runnable {
@@ -185,8 +194,9 @@ class AdaptiveVpnService : VpnService() {
     }
 
     private suspend fun startSession(id: String?, experimentalTarget: String?, applicationPackage: String?) {
-        if (id != null && VpnController.attachService(id) { finishSession() }) {
+        if (id != null && VpnController.attachService(id) { finishSession(userStop = it) }) {
             sessionId = id
+            diagnosticStartAtNanos = SystemClock.elapsedRealtimeNanos()
         }
         var failureCode = DiagnosticCode.ForegroundFailed
         try {
@@ -297,6 +307,7 @@ class AdaptiveVpnService : VpnService() {
         // выбранный пользователем между запуском службы и созданием TUN.
         if (shutdown.started) return null
         tunnel = withContext(SESSION_IO) { builder.establish() }
+        diagnosticTunInstalled = tunnel != null
         if (shutdown.started) return null // Владелец очистки дождётся выхода задачи запуска.
         if (tunnel == null) {
             transportDiagnostics?.reporter()?.record(TransportFailure(
@@ -370,6 +381,11 @@ class AdaptiveVpnService : VpnService() {
         val engine = transport ?: return
         val id = sessionId ?: return
         val trackReady = !transportConfirmed
+        val request = VpnController.pendingSessionPoll(id)
+        val startAt = diagnosticStartAtNanos
+        val readyAt = diagnosticReadyAtNanos
+        val diagnostics = transportDiagnostics
+        var sample: VpnSessionPoll? = null
         val stats = try {
             observeTransportPoll(warnAfterMillis = 5_000, onDelay = {
                 if (sessionId == id) {
@@ -378,7 +394,11 @@ class AdaptiveVpnService : VpnService() {
                 }
             }) {
                 withContext(TRANSPORT_POLL_IO) {
+                    val sampleAt = if (request != null) SystemClock.elapsedRealtimeNanos() else null
                     engine.snapshot().also {
+                        if (sampleAt != null && startAt != null && readyAt != null) {
+                            sample = VpnSessionPoll(it, startAt, readyAt, sampleAt, diagnostics?.coverage())
+                        }
                         if (it.running && trackReady && !shutdown.started) engine.stateChanged(VpnState.EngineRunning)
                     }
                 }
@@ -396,8 +416,10 @@ class AdaptiveVpnService : VpnService() {
         if (stats.running && !transportConfirmed) {
             transportConfirmed = true
             VpnController.engineConfirmed(id)
+            diagnosticReadyAtNanos = SystemClock.elapsedRealtimeNanos()
             recordTransportEvent(VpnEventType.TransportStarted)
         }
+        if (request != null) sample?.let { VpnController.finishSessionPoll(request, it) }
         if (stats.transferred && !trafficConfirmed) {
             trafficConfirmed = true
             recordTransportEvent(VpnEventType.TransportTraffic)
@@ -555,8 +577,21 @@ class AdaptiveVpnService : VpnService() {
         }
         if (!cleanupFailed) activeMarker?.let { VpnDiagnostics.endActive(it) }
         activeMarker = null
+        val diagnosticId = id.toSessionUuid()?.takeIf {
+            transportDiagnostics?.id == it && VpnController.currentSessionId == it
+        }
         VpnController.serviceEnded(id, event, code, released = !cleanupFailed)?.let { ticket ->
             VpnRevokedNotice.show(this, ticket)
+        }
+        diagnosticId?.let {
+            VpnController.publishSessionTerminal(VpnSessionTerminal(
+                it, VpnController.state.value, diagnosticShutdownAtNanos, SystemClock.elapsedRealtimeNanos(),
+                diagnosticUserStop,
+                completed.snapshot?.takeIf { snapshot -> snapshot.sessionId == it }
+                    ?.let { snapshot -> snapshot.copy(finalized = snapshot.finalized && !cleanupFailed) },
+                completed.snapshot?.finalized, diagnosticTunInstalled, cleanup.tunClosed, code,
+                cleanupFailed || cleanup.issues.isNotEmpty(), completed.coverage,
+            ))
         }
         if (cleanupFailed || cleanup.issues.isNotEmpty()) {
             reportCleanup(DiagnosticCode.VpnCleanupFailed, id, snapshot.copy(state = VpnController.state.value), cleanup,
@@ -569,11 +604,16 @@ class AdaptiveVpnService : VpnService() {
         event: VpnEvent = VpnEvent.ServiceDestroyed,
         code: DiagnosticCode? = null,
         error: Throwable? = null,
+        userStop: Boolean = false,
     ) {
         if (shutdown.started) return
         termination = event
         terminationCode = code
         stopStartedAt = SystemClock.elapsedRealtime()
+        if (diagnosticShutdownAtNanos == null) {
+            diagnosticShutdownAtNanos = SystemClock.elapsedRealtimeNanos()
+            diagnosticUserStop = userStop
+        }
         transport?.stopAcceptingNewConnections()
         cleanupStage(CleanupStep.StartupDrain)
         if (code != null) {
@@ -674,6 +714,7 @@ class AdaptiveVpnService : VpnService() {
                 runningTransport?.cleanupDetails(elapsed, recordedIssues())
                     ?: VpnCleanupDetails(id, elapsed, tunClosed, null, null, null, null, null, recordedIssues()),
                 runningTransport?.stoppedSnapshot(last),
+                transportDiagnostics?.coverage(),
             )
         }
         released = resources

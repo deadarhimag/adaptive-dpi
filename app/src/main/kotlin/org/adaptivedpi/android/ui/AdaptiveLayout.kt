@@ -66,11 +66,13 @@ internal fun fitsPair(remaining: Dp, fontScale: Float): Boolean =
 internal fun WindowFrame(
     screen: Screen,
     navigate: (Screen) -> Unit,
+    topBar: @Composable () -> Unit = {},
     body: @Composable BoxScope.(canPair: Boolean) -> Unit,
 ) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val rail = useRail(maxWidth, maxHeight)
         Scaffold(
+            topBar = topBar,
             bottomBar = {
                 if (!rail) NavigationBar {
                     for (item in navigationItems) {

@@ -6,6 +6,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -106,6 +107,7 @@ internal fun AdaptiveDpiApp(
     phoneLocale: Locale? = null,
     activityDialogOpen: Boolean = false,
     logsEpoch: Long = 0,
+    onSessionExport: (() -> Unit)? = null,
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -134,7 +136,17 @@ internal fun AdaptiveDpiApp(
         .takeUnless { clearingLogs }
     val blocked = event != null || activityDialogOpen
     CompositionLocalProvider(LocalDialogBlocked provides blocked) {
-        WindowFrame(screen, navigate = navigate) { pair ->
+        WindowFrame(screen, navigate = navigate, topBar = {
+            if (screen == Screen.Diagnostics && onSessionExport != null) {
+                TextButton(
+                    onClick = onSessionExport,
+                    enabled = !blocked && !clearingLogs,
+                    modifier = Modifier.statusBarsPadding(),
+                ) {
+                    Text(stringResource(R.string.session_export_title))
+                }
+            }
+        }) { pair ->
             val links: @Composable () -> Unit = {
                 SettingsScreen(
                     themeMode = themeMode,

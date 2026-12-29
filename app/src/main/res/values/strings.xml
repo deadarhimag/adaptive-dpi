@@ -98,6 +98,16 @@
     <string name="diagnostic_save_failed_export">Could not save the report</string>
     <string name="diagnostic_missing">The report is no longer available</string>
     <string name="diagnostic_export_all">Export diagnostics</string>
+    <string name="session_export_title">Export VPN session</string>
+    <string name="session_export_help">Capture a baseline while VPN is ready. Capture after echo before stopping VPN.</string>
+    <string name="session_export_wait">Waiting for the next transport sample…</string>
+    <string name="session_export_baseline">Capture baseline</string>
+    <string name="session_export_after_echo">Capture after echo</string>
+    <string name="session_export_captured">%1$s · recorded</string>
+    <string name="session_export_capture_missing">%1$s · sample unavailable</string>
+    <string name="session_export_no_terminal">Session completion has not been observed.</string>
+    <string name="session_export_terminal">Session completion recorded.</string>
+    <string name="session_export_reset">Select current session again</string>
     <string name="theme_save_failed">Could not confirm that the theme was saved</string>
     <string name="vpn_journal_title">VPN event log</string>
     <string name="vpn_journal_empty">No VPN events yet</string>

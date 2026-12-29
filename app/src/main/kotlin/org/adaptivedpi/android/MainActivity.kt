@@ -53,6 +53,7 @@ import org.adaptivedpi.android.ui.AppearanceUi
 import org.adaptivedpi.android.ui.DiagnosticExportDialog
 import org.adaptivedpi.android.ui.LocalAppearance
 import org.adaptivedpi.android.ui.ScrollableWindow
+import org.adaptivedpi.android.ui.VpnSessionExportDialog
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.ui.withResourceLocale
 import org.adaptivedpi.android.vpn.VpnAvailability
@@ -80,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingTransportApplication: String? = null
     private var preparingReportId: String? = null
     private val snapshotPreparation by lazy { ViewModelProvider(this)[DiagnosticSnapshotPreparation::class.java] }
+    private val sessionExport by lazy { ViewModelProvider(this)[VpnSessionExportViewModel::class.java] }
     private val diagnosticRequest = mutableStateOf<UUID?>(null)
 
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -188,6 +190,7 @@ class MainActivity : AppCompatActivity() {
                 LaunchedEffect(vpnState, resourcesBlocked) { refreshVpnAvailability() }
                 val switchOpen = pendingVpnSwitch.value != null && vpnState.canStart && !resourcesBlocked
                 val retryId = snapshotPreparation.retry.value
+                val sessionDialog = remember(DiagnosticExports.visibleEpoch.longValue) { mutableStateOf(false) }
                 CompositionLocalProvider(LocalAppearance provides AppearanceUi(appearance, appearanceSettings)) {
                     AdaptiveDpiApp(
                         vpnState = vpnState,
@@ -223,7 +226,29 @@ class MainActivity : AppCompatActivity() {
                         onNotificationSettings = ::openNotificationSettings,
                         onFollowPhoneLanguage = ::followPhoneLanguage,
                         phoneLocale = phoneLocale,
-                        activityDialogOpen = switchOpen || retryId != null,
+                        activityDialogOpen = switchOpen || retryId != null || sessionDialog.value,
+                        onSessionExport = {
+                            sessionExport.selectCurrentSession()
+                            sessionDialog.value = true
+                        },
+                    )
+                }
+                if (sessionDialog.value && !switchOpen && retryId == null && !snapshotPreparation.clearingLogs.value) {
+                    val report by sessionExport.report.collectAsStateWithLifecycle()
+                    val pending by sessionExport.pending.collectAsStateWithLifecycle()
+                    VpnSessionExportDialog(
+                        report = report,
+                        pending = pending,
+                        onCapture = sessionExport::capture,
+                        onReset = {
+                            sessionExport.clear()
+                            sessionExport.selectCurrentSession()
+                        },
+                        onDismiss = { sessionDialog.value = false },
+                        onSave = { selected ->
+                            sessionDialog.value = false
+                            saveVpnSessionReport(selected)
+                        },
                     )
                 }
                 val feedback = snapshotPreparation.feedback.value
@@ -434,6 +459,16 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveCombinedReport(report: String) = saveSnapshot(report, DiagnosticExports.COMBINED_FILE_NAME)
 
+    private fun saveVpnSessionReport(report: VpnSessionExportReport) {
+        val epoch = DiagnosticExports.epoch
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.Default) { report.text() }
+            lifecycle.withResumed {
+                if (epoch == DiagnosticExports.epoch) saveSnapshot(text, "adaptive-dpi-vpn-session.txt")
+            }
+        }
+    }
+
     private fun saveSnapshot(report: String, fileName: String) {
         if (!snapshotPreparation.exportOutput.isAvailable(safBusy())) return
         val name = "${UUID.randomUUID()}.txt"
@@ -618,6 +653,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun clearLogs() {
+        sessionExport.clear()
         preparingReportId = null
         diagnosticRequest.value = null
         snapshotPreparation.clearLogs(applicationContext)
