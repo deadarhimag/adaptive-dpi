@@ -18,6 +18,7 @@ emulator_pid=
 fixture_pid=
 extended_log_pid=
 extended_filter_pid=
+extended_verifier_failed=false
 tls_dir=
 consent_in_progress=false
 blackhole_installed=false
@@ -116,13 +117,24 @@ capture_vpn_journal() {
 }
 
 cleanup() {
-  local status=$? log_status=0 filter_status=0 log_stop=already_exited
+  local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation
   if [[ -n "$extended_log_pid" ]]; then
     if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
     wait "$extended_log_pid" || log_status=$?
     wait "$extended_filter_pid" || filter_status=$?
     printf 'stop=%s\nexit=%s\nfilter=%s\n' "$log_stop" "$log_status" "$filter_status" \
       > "$log_dir/extended-live-log-status.txt" || true
+    if (( status != 0 )) && $extended_verifier_failed &&
+        [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true &&
+          "$log_stop" == requested && "$filter_status" == 0 &&
+          ( "$log_status" == 0 || "$log_status" == 143 ) ]]; then
+      # Только итог из фиксированных полей. Ошибка диагностики не меняет исход прогона.
+      if annotation=$(python3 .github/scripts/verify-extended-transport-results.py \
+          --failure-annotation "$log_dir/extended-live.log" "$log_dir/extended-instrumentation.log" 2>/dev/null) &&
+          [[ -n "$annotation" ]]; then
+        printf '::error title=Extended::%s\n' "$annotation" >&2 || true
+      fi
+    fi
   fi
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
@@ -327,7 +339,11 @@ if [[ "$mode" == --extended ]]; then
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
   python3 .github/scripts/verify-extended-transport-results.py \
-    "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json"
+    "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
+    status=$?
+    extended_verifier_failed=true
+    exit "$status"
+  }
   sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
   grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AdaptiveTun:I '*:S' \
