@@ -10,6 +10,7 @@ import org.adaptivedpi.android.engine.TransportSite
 import org.adaptivedpi.android.engine.TransportSubsystem
 import org.adaptivedpi.android.vpn.VpnState
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.InputStream
@@ -162,7 +163,7 @@ internal class TransportLogStore(
         val length = current?.let { file(it.slot).length() } ?: 0L
         val target = when {
             current == null -> rotate()
-            length == 0L && confirmedEmpty(file(current.slot)) -> {
+            length == 0L && (confirmedMissing(file(current.slot)) || confirmedEmpty(file(current.slot))) -> {
                 segments.removeLast()
                 recent.removeAll { it.first == current.slot }
                 markIndexIncomplete()
@@ -249,7 +250,15 @@ internal class TransportLogStore(
     }
 
     private fun scan(segment: Segment, visit: (TransportLogEntry) -> Unit) {
-        file(segment.slot).inputStream().buffered().use { stream ->
+        val path = file(segment.slot)
+        val input = try {
+            path.inputStream()
+        } catch (error: FileNotFoundException) {
+            if (!confirmedMissing(path)) throw error
+            markSegmentMissing(path)
+            return
+        }
+        input.buffered().use { stream ->
             val buffer = ByteArray(MAX_LINE_BYTES)
             line(stream, buffer)
             while (true) {
