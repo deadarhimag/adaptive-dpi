@@ -10,6 +10,7 @@ import android.system.Os
 import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -41,11 +42,13 @@ import java.net.SocketException
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutionException
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReferenceArray
 
 class ExtendedTunTransportInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -80,7 +83,12 @@ class ExtendedTunTransportInstrumentedTest {
                 repeat(SAMPLES) { sample ->
                     val scheduled = started + sample * 250L
                     delay((scheduled - SystemClock.elapsedRealtime()).coerceAtLeast(0))
-                    output.writeInt(sample)
+                    try {
+                        output.writeInt(sample)
+                    } catch (error: IOException) {
+                        Log.e(TAG, "tcpUpload phase=writeInt failedOrdinal=${sample + 1} completedWrites=$sample")
+                        throw error
+                    }
                 }
             }
             val elapsed = SystemClock.elapsedRealtime() - started
@@ -218,11 +226,13 @@ class ExtendedTunTransportInstrumentedTest {
             val pool = Executors.newFixedThreadPool(4)
             try {
                 stopWhileUdpResponseIsWaiting(activity)
-                repeat(2) { exerciseSession(activity, pool, exchangesPerWorker = 1) }
+                repeat(2) { iteration ->
+                    exerciseSession(activity, pool, exchangesPerWorker = 1, counterCheck = "warmup/${iteration + 1}")
+                }
                 val baseline = resources()
                 assertEquals(0, baseline.transportThreads)
-                repeat(10) {
-                    exerciseSession(activity, pool, exchangesPerWorker = 3)
+                repeat(10) { iteration ->
+                    exerciseSession(activity, pool, exchangesPerWorker = 3, counterCheck = "measured/${iteration + 1}")
                     awaitCondition(5_000) {
                         val now = resources()
                         now.transportThreads == 0 && now.sockets <= baseline.sockets + 1 &&
@@ -272,27 +282,57 @@ class ExtendedTunTransportInstrumentedTest {
     }
 
     private fun exerciseSession(
-        activity: ActivityScenario<TransportTestActivity>, pool: ExecutorService, exchangesPerWorker: Int,
+        activity: ActivityScenario<TransportTestActivity>,
+        pool: ExecutorService,
+        exchangesPerWorker: Int,
+        counterCheck: String,
     ) {
         start(activity)
         try {
             val before = snapshot()
-            val workloads = List(4) {
+            val workerCount = 4
+            val tcpFailures = if (counterCheck.startsWith("measured/")) {
+                AtomicReferenceArray<TcpWorkerFailure>(workerCount)
+            } else {
+                null
+            }
+            val workloads = List(workerCount) { worker ->
                 pool.submit<Pair<Int, Int>> {
                     var sent = 0
                     var received = 0
-                    repeat(exchangesPerWorker) {
-                        fixture.exchangeAll(ip) { _, up, down -> sent += up; received += down }
+                    repeat(exchangesPerWorker) { exchange ->
+                        val onTcpFailure: ((String, IOException) -> Unit)? = tcpFailures?.let { failures ->
+                            { phase: String, error: IOException ->
+                                failures.set(worker, TcpWorkerFailure(phase, exchange + 1, error))
+                            }
+                        }
+                        fixture.exchangeAll(ip, onTcpFailure) { _, up, down -> sent += up; received += down }
                     }
                     sent to received
                 }
             }
-            val totals = workloads.map { it.get(15, TimeUnit.SECONDS) }
-            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second })
+            val totals = workloads.mapIndexed { worker, future ->
+                try {
+                    future.get(15, TimeUnit.SECONDS)
+                } catch (error: ExecutionException) {
+                    val failure = tcpFailures?.get(worker)
+                    if (failure != null && error.cause === failure.error) {
+                        Log.e(
+                            TAG,
+                            "repeatedSessions phase=${failure.phase} iteration=$counterCheck " +
+                                "worker=${worker + 1} exchange=${failure.exchange}",
+                        )
+                    }
+                    throw error
+                }
+            }
+            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second }, counterCheck)
         } finally {
             stop()
         }
     }
+
+    private data class TcpWorkerFailure(val phase: String, val exchange: Int, val error: IOException)
 
     private fun raceStopWithTcp(port: Int, holdPreparation: Boolean) {
         val before = snapshot()
@@ -425,12 +465,38 @@ class ExtendedTunTransportInstrumentedTest {
         }
     }
 
-    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int) {
-        awaitSnapshot {
-            it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
-                it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
-                it.receivedBytes == before.receivedBytes + received
+    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int, counterCheck: String? = null) {
+        var lastSnapshot: TransportSnapshot? = null
+        try {
+            awaitSnapshot {
+                if (counterCheck != null) lastSnapshot = it
+                it.sessionId == before.sessionId && it.tunSentPackets > before.tunSentPackets &&
+                    it.tunReceivedPackets > before.tunReceivedPackets && it.sentBytes == before.sentBytes + sent &&
+                    it.receivedBytes == before.receivedBytes + received
+            }
+        } catch (error: TimeoutCancellationException) {
+            if (counterCheck != null) logCounterTimeout(counterCheck, before, lastSnapshot, sent, received)
+            throw error
         }
+    }
+
+    private fun logCounterTimeout(
+        counterCheck: String, before: TransportSnapshot, last: TransportSnapshot?, sent: Int, received: Int,
+    ) {
+        val expectedSent = before.sentBytes + sent
+        val expectedReceived = before.receivedBytes + received
+        val evidence = if (last == null) {
+            "snapshot=none"
+        } else {
+            // Report each comparison on the same saved snapshot, even after a short-circuited predicate.
+            "snapshot=examined sameSession=${last.sessionId == before.sessionId}" +
+                " beforeSessionKnown=${before.sessionId != null} lastSessionKnown=${last.sessionId != null}" +
+                " tunSent=${last.tunSentPackets}>${before.tunSentPackets}:${last.tunSentPackets > before.tunSentPackets}" +
+                " tunReceived=${last.tunReceivedPackets}>${before.tunReceivedPackets}:${last.tunReceivedPackets > before.tunReceivedPackets}" +
+                " payloadSent=${last.sentBytes}==${expectedSent}:${last.sentBytes == expectedSent}" +
+                " payloadReceived=${last.receivedBytes}==${expectedReceived}:${last.receivedBytes == expectedReceived}"
+        }
+        Log.e(TAG, "repeatedSessions phase=verifyCounters iteration=$counterCheck $evidence")
     }
 
     private fun snapshot() = checkNotNull(VpnController.transport.value)
