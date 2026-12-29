@@ -3,6 +3,7 @@ package org.adaptivedpi.android.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -38,6 +39,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
@@ -165,14 +167,19 @@ internal fun AdaptiveDpiApp(
                     )
                 }
 
-                Screen.Settings -> ScreenContent(R.string.settings) {
-                    SettingsScreen(
-                        themeMode,
-                        onThemeChange,
-                        onNotificationSettings,
-                        onDeveloper = { screen = Screen.Developer },
-                        onAbout = { screen = Screen.About },
-                    )
+                Screen.Settings -> BoxWithConstraints(
+                    modifier = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth(),
+                ) {
+                    val horizontalPadding = if (maxWidth < 360.dp) Spacing.md else Spacing.lg
+                    ScreenContent(R.string.settings, horizontalPadding = horizontalPadding) {
+                        SettingsScreen(
+                            themeMode,
+                            onThemeChange,
+                            onNotificationSettings,
+                            onDeveloper = { screen = Screen.Developer },
+                            onAbout = { screen = Screen.About },
+                        )
+                    }
                 }
 
                 Screen.Developer -> ScreenContent(
@@ -234,6 +241,7 @@ private fun ScreenContent(
     title: Int,
     onBack: (() -> Unit)? = null,
     backLabel: Int = R.string.back_to_home,
+    horizontalPadding: Dp = Spacing.xxl,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Column(
@@ -241,7 +249,7 @@ private fun ScreenContent(
             .widthIn(max = Spacing.contentMaxWidth)
             .fillMaxWidth()
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = Spacing.xxl, vertical = Spacing.xxl),
+            .padding(horizontal = horizontalPadding, vertical = Spacing.xxl),
         verticalArrangement = Arrangement.spacedBy(Spacing.lg),
     ) {
         if (onBack != null) {
