@@ -1,6 +1,7 @@
 package org.adaptivedpi.android
 
 import android.app.Activity
+import android.content.Context
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.NetworkCapabilities
@@ -8,18 +9,21 @@ import android.net.RouteInfo
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import android.os.Process
 import android.os.SystemClock
 import android.system.ErrnoException
 import android.util.Log
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import org.adaptivedpi.android.vpn.C1SnapshotTrace
@@ -348,7 +352,19 @@ class TunTransportInstrumentedTest {
                     assertEquals(VpnState.EngineRunning, awaitTransition(label, VpnState.Starting, VpnState.TransportStarting))
                     diag?.owned = id
                     diag?.phase = "ROUTE_32"
-                    assertOnlyFixtureRoute(connectivity, ip)
+                    if (diag == null) {
+                        assertOnlyFixtureRoute(connectivity, ip)
+                    } else {
+                        try {
+                            if (!awaitDefaultVpnRoute(connectivity, instrumentation.targetContext, ip, id, diag)) {
+                                diag.phase = "READY_TIMEOUT"
+                                error("Окно готовности default VPN истекло")
+                            }
+                        } catch (error: TimeoutCancellationException) {
+                            diag.phase = "READY_TIMEOUT"
+                            throw error
+                        }
+                    }
                     diag?.phase = "BASELINE"
                     var before = snapshot()
                     diag?.baseline = before
@@ -496,6 +512,9 @@ class TunTransportInstrumentedTest {
     private class Step2Diag {
         var phase = "START"
         var cleanup = "NOT_STARTED"
+        var initialReadiness: ReadinessSample? = null
+        var latestReadiness: ReadinessSample? = null
+        var firstReadyAtMs: Long? = null
         var echoVerified = false
         var source = "UNKNOWN"
         var tcpFailureStage: FixtureTcpStage? = null
@@ -518,6 +537,12 @@ class TunTransportInstrumentedTest {
                 "tcpFailureStage=${d.tcpFailureStage ?: "UNKNOWN"}|tcpFailureType=${d.tcpFailureType ?: "UNKNOWN"}|" +
                 "tcpErrno=${d.tcpErrno ?: "UNKNOWN"}|expectedSentDelta=${d.expectedSentDelta ?: "UNKNOWN"}|" +
                 "expectedReceivedDelta=${d.expectedReceivedDelta ?: "UNKNOWN"}",
+        )
+        fun readiness(sample: ReadinessSample?) =
+            "${sample?.state ?: "UNKNOWN"}:${sample?.atMs ?: "UNKNOWN"}"
+        emit(
+            "readiness", "initial=${readiness(d.initialReadiness)}|last=${readiness(d.latestReadiness)}|" +
+                "firstReadyAtMs=${d.firstReadyAtMs ?: "UNKNOWN"}",
         )
         val base = d.baseline
         fun sample(stage: String, value: TransportSnapshot?, observedAtMs: Long?, sampled: Boolean) {
@@ -724,6 +749,11 @@ class TunTransportInstrumentedTest {
 
     internal fun assertOnlyFixtureRouteIfPresent(connectivity: ConnectivityManager, ip: InetAddress): Boolean {
         val link = findVpnRoute(connectivity, ip) ?: return false
+        assertFixtureRoutes(link, ip)
+        return true
+    }
+
+    private fun assertFixtureRoutes(link: LinkProperties, ip: InetAddress) {
         val routes = link.routes.filter {
             Build.VERSION.SDK_INT < 33 || it.type == RouteInfo.RTN_UNICAST
         }
@@ -733,7 +763,77 @@ class TunTransportInstrumentedTest {
             address is Inet4Address && it.destination.prefixLength == 32 &&
                 (address == ip || address.address.contentEquals(byteArrayOf(192.toByte(), 0, 2, 1)))
         })
-        return true
+    }
+
+    private enum class VpnReadiness {
+        NO_VISIBLE_ROUTE, ROUTE_REJECTED, UID_MISMATCH, OWNER_UNSUPPORTED, PROCESS_BOUND, ACTIVE_UNAVAILABLE,
+        CAPABILITIES_UNAVAILABLE, ACTIVE_NOT_VPN, OWNER_UNCONFIRMED, LINK_UNAVAILABLE,
+        DEFAULT_ROUTE_MISSING, SESSION_UNCONFIRMED, ACTIVE_CHANGED, DEADLINE_EXPIRED, READY,
+    }
+
+    private data class ReadinessSample(val state: VpnReadiness, val atMs: Long)
+
+    private fun Step2Diag.recordReadiness(state: VpnReadiness, atMs: Long = SystemClock.elapsedRealtime()) {
+        val sample = ReadinessSample(state, atMs)
+        if (initialReadiness == null) initialReadiness = sample
+        latestReadiness = sample
+        if (state == VpnReadiness.READY) firstReadyAtMs = sample.atMs
+    }
+
+    private fun awaitDefaultVpnRoute(
+        connectivity: ConnectivityManager, target: Context, ip: Inet4Address, id: UUID, diag: Step2Diag,
+    ): Boolean = runBlocking {
+        val deadline = SystemClock.elapsedRealtime() + TIMEOUT
+        withTimeout(TIMEOUT.toLong()) {
+            var accepted: Boolean
+            while (true) {
+                val state = try {
+                    defaultVpnReadiness(connectivity, target, ip, id)
+                } catch (error: AssertionError) {
+                    diag.recordReadiness(VpnReadiness.ROUTE_REJECTED)
+                    throw error
+                }
+                val observedAt = SystemClock.elapsedRealtime()
+                if (state == VpnReadiness.READY) {
+                    accepted = observedAt < deadline
+                    diag.recordReadiness(if (accepted) state else VpnReadiness.DEADLINE_EXPIRED, observedAt)
+                    break
+                }
+                diag.recordReadiness(state, observedAt)
+                delay(100)
+            }
+            accepted
+        }
+    }
+
+    private suspend fun defaultVpnReadiness(
+        connectivity: ConnectivityManager, target: Context, ip: Inet4Address, id: UUID,
+    ): VpnReadiness {
+        if (!assertOnlyFixtureRouteIfPresent(connectivity, ip)) return VpnReadiness.NO_VISIBLE_ROUTE
+        val uid = Process.myUid()
+        if (uid != target.applicationInfo.uid) return VpnReadiness.UID_MISMATCH
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return VpnReadiness.OWNER_UNSUPPORTED
+        if (connectivity.boundNetworkForProcess != null) return VpnReadiness.PROCESS_BOUND
+        val active = connectivity.activeNetwork ?: return VpnReadiness.ACTIVE_UNAVAILABLE
+        val capabilities = connectivity.getNetworkCapabilities(active) ?: return VpnReadiness.CAPABILITIES_UNAVAILABLE
+        if (!capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return VpnReadiness.ACTIVE_NOT_VPN
+        if (capabilities.ownerUid != uid) return VpnReadiness.OWNER_UNCONFIRMED
+        val link = connectivity.getLinkProperties(active) ?: return VpnReadiness.LINK_UNAVAILABLE
+        if (link.routes.none {
+            it.destination.address == ip && it.destination.prefixLength == 32 &&
+                (Build.VERSION.SDK_INT < 33 || it.type == RouteInfo.RTN_UNICAST)
+        }) return VpnReadiness.DEFAULT_ROUTE_MISSING
+        assertFixtureRoutes(link, ip)
+
+        // Идентификатор жизненного цикла читается только в главном потоке.
+        val sameSession = withContext(Dispatchers.Main.immediate) {
+            val live = VpnController.transport.value
+            VpnController.state.value == VpnState.EngineRunning && VpnController.currentSessionId == id &&
+                live != null && live.sessionId == id && live.running && !live.finalized
+        }
+        if (!sameSession) return VpnReadiness.SESSION_UNCONFIRMED
+        if (connectivity.boundNetworkForProcess != null) return VpnReadiness.PROCESS_BOUND
+        return if (connectivity.activeNetwork == active) VpnReadiness.READY else VpnReadiness.ACTIVE_CHANGED
     }
 
     private fun awaitRouteRemoval(connectivity: ConnectivityManager, ip: InetAddress) = runBlocking {
