@@ -22,12 +22,17 @@ import java.util.zip.CRC32
 
 internal data class JournalBytes(val value: Long, val complete: Boolean)
 
-internal fun measureJournalBytes(directory: File): JournalBytes? {
+internal fun measureJournalBytes(
+    directory: File,
+    indexedSegments: Set<File> = emptySet(),
+    onMissingIndexedSegment: (File) -> Unit = {},
+): JournalBytes? {
     val files = try {
         directory.listFiles()
     } catch (_: SecurityException) {
         null
     } ?: return null
+    val unmeasuredSegments = indexedSegments.toMutableSet()
     var sum = 0L
     var measured = 0
     for (file in files) {
@@ -42,9 +47,30 @@ internal fun measureJournalBytes(directory: File): JournalBytes? {
         if (size > Long.MAX_VALUE - sum) return null
         sum += size
         measured++
+        unmeasuredSegments.remove(file)
     }
-    if (measured == 0 && files.isNotEmpty()) return null
-    return JournalBytes(sum, measured == files.size)
+    val hasUnmeasuredSegments = unmeasuredSegments.isNotEmpty()
+    // Неполное перечисление и ошибка чтения атрибутов не доказывают потерю сегмента.
+    for (file in unmeasuredSegments) {
+        if (confirmedMissing(file)) onMissingIndexedSegment(file)
+    }
+    if (measured == 0 && (files.isNotEmpty() || hasUnmeasuredSegments)) return null
+    return JournalBytes(sum, measured == files.size && !hasUnmeasuredSegments)
+}
+
+private fun confirmedMissing(file: File): Boolean = try {
+    Files.notExists(file.toPath())
+} catch (_: SecurityException) {
+    false
+}
+
+private fun confirmedEmpty(file: File): Boolean = try {
+    val attributes = Files.readAttributes(file.toPath(), BasicFileAttributes::class.java)
+    attributes.isRegularFile && attributes.size() == 0L
+} catch (_: IOException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 /** Обращения к хранилищу сериализованы. Сетевые потоки его не вызывают. */
@@ -53,7 +79,13 @@ internal class TransportLogStore(
     private val segmentBytes: Int = MAX_SEGMENT_BYTES,
     private val visibleLimit: Int = TransportJournal.VISIBLE_LIMIT,
 ) {
-    private data class Segment(val slot: Int, val generation: Long, var count: Int = 0, var appendable: Boolean = true)
+    private data class Segment(
+        val slot: Int,
+        val generation: Long,
+        var count: Int = 0,
+        var appendable: Boolean = true,
+        var missing: Boolean = false,
+    )
     private val segments = ArrayDeque<Segment>()
     private val recent = ArrayDeque<Pair<Int, TransportLogEntry>>()
     private val summaryFile = File(directory, "transport-summary")
@@ -61,8 +93,16 @@ internal class TransportLogStore(
         private set
     var indexComplete = true
         private set
-    fun measureBytes(): JournalBytes? = measureJournalBytes(directory)
     val bytes: Long get() = checkNotNull(measureBytes()?.takeIf { it.complete }).value
+
+    fun measureBytes(): JournalBytes? = measureJournalBytes(
+        directory, segments.mapTo(mutableSetOf()) { file(it.slot) }, ::markSegmentMissing,
+    )
+
+    private fun markSegmentMissing(missing: File) {
+        segments.first { file(it.slot) == missing }.missing = true
+        markIndexIncomplete()
+    }
 
     private fun markIndexIncomplete() {
         indexComplete = false
@@ -112,10 +152,25 @@ internal class TransportLogStore(
     fun append(entry: TransportLogEntry) {
         val data = (encode(entry) + "\n").toByteArray(Charsets.UTF_8)
         require(data.size <= MAX_LINE_BYTES)
+        // Пока новых записей нет, потерянный сегмент учитывается как неизмеренный.
+        if (segments.any(Segment::missing)) {
+            val lostSlots = segments.filter(Segment::missing).mapTo(mutableSetOf(), Segment::slot)
+            segments.removeAll(Segment::missing)
+            recent.removeAll { it.first in lostSlots }
+        }
         val current = segments.lastOrNull()
-        val target = if (current == null || !current.appendable || file(current.slot).length() + data.size > segmentBytes) {
-            rotate()
-        } else current
+        val length = current?.let { file(it.slot).length() } ?: 0L
+        val target = when {
+            current == null -> rotate()
+            length == 0L && confirmedEmpty(file(current.slot)) -> {
+                segments.removeLast()
+                recent.removeAll { it.first == current.slot }
+                markIndexIncomplete()
+                rotate()
+            }
+            !current.appendable || length + data.size > segmentBytes -> rotate()
+            else -> current
+        }
         try {
             FileOutputStream(file(target.slot), true).use { it.write(data) }
             target.count++
@@ -128,7 +183,14 @@ internal class TransportLogStore(
     }
 
     fun forEachEntry(visit: (TransportLogEntry) -> Unit) {
-        for (segment in segments) scan(segment, visit)
+        for (segment in segments) {
+            var readRecords = 0
+            scan(segment) { entry ->
+                readRecords++
+                visit(entry)
+            }
+            if (readRecords < segment.count) markIndexIncomplete()
+        }
     }
 
     fun saveSummary(summary: TransportSessionSummary) {
