@@ -446,10 +446,10 @@ def daily_analysis(members):
 
 
 def analyze_group(group_id, members, planned, has_plan):
-    group_issues = [reason("incomparable", f"mixed_group.{field}")
-                    for field in CONTEXT_FIELDS if len({obs[field] for obs in members}) > 1]
     controlled = [obs for obs in members if obs["scenario"] != "daily"]
     daily = [obs for obs in members if obs["scenario"] == "daily"]
+    group_issues = [reason("incomparable", f"mixed_group.{field}")
+                    for field in CONTEXT_FIELDS if len({obs[field] for obs in controlled}) > 1]
     if len({obs["interval"]["duration_s"] for obs in controlled}) > 1:
         group_issues.append(reason("incomparable", "mixed_group.interval.duration_s"))
     repeats = defaultdict(dict)

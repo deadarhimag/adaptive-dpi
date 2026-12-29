@@ -379,3 +379,84 @@ class PlannedEnergyEvidenceTest(unittest.TestCase):
                     self.assertIsNone(per_volume)
                 else:
                     self.assertEqual((per_volume["n"], per_volume["mean"]), (2, volume_delta))
+
+    def test_cli_keeps_controlled_pairs_when_daily_observation_shares_group(self):
+        orders = ("ABC", "CBA")
+        controlled = repeat(1, orders[0]) + repeat(2, orders[1])
+        plan = {"series": [{"series_id": "sample-series", "groups": [{
+            "group_id": "controlled", "duration_s": 60,
+            "repeats": [{"repeat": number, "sequence": list(order)} for number, order in enumerate(orders, 1)],
+        }]}]}
+
+        day = observation(3, "C", "C", 70, duration=86400, units=("pp",), group="controlled")
+        day["scenario"] = "daily"
+        day["interval"].update(start_s=10000, end_s=96400)
+        episode = {"start_s": 16000, "end_s": 59200, "screen_on": False, "charging": False,
+                   "context": "synthetic-long-background-cycle", "attribution": "app_hypothesis"}
+        day["daily"] = {"weak_signal_s": 36000, "coverage": [{"start_s": 10000, "end_s": 95200}],
+                        "missing_reason": "synthetic-recorder-stopped", "episodes": [episode]}
+
+        with TemporaryDirectory() as temp:
+            root = Path(temp)
+            plan_path = root / "plan.json"
+            plan_path.write_text(json.dumps(plan), encoding="utf-8")
+            reports = []
+            for name, windows in (("baseline", controlled), ("mixed", [*controlled, day])):
+                input_path = root / f"{name}.json"
+                input_path.write_text(json.dumps(series(windows)), encoding="utf-8")
+                output = root / name
+                process = subprocess.run([sys.executable, "-B", "-X", "utf8", str(ENERGY / "energy_analysis.py"),
+                                          "analyze", str(input_path), "--plan", str(plan_path),
+                                          "--output", str(output)], capture_output=True)
+                self.assertEqual(process.returncode, 0, process.stderr.decode("utf-8", errors="replace"))
+                reports.append((json.loads((output / "report.json").read_text(encoding="utf-8")),
+                                (output / "report.md").read_text(encoding="utf-8")))
+
+        (baseline_report, baseline_md), (combined_report, combined_md) = reports
+        before, = baseline_report["series"][0]["groups"]
+        after, = combined_report["series"][0]["groups"]
+        self.assertIsNone(before["daily"])
+        self.assertEqual((before["observation_count"], after["observation_count"]), (6, 7))
+        self.assertEqual(after["scenarios"], ["daily", "idle"])
+        self.assertEqual(after["daily"]["comparisons"], [])
+        recorded, = after["daily"]["days"]
+        self.assertEqual(recorded["observation_id"], day["observation_id"])
+        self.assertEqual(recorded["episodes"], [dict(episode, duration_s=43200, gap_since_prior_activity_s=None)])
+        self.assertEqual(recorded["observed_episode_union_s"], 43200)
+        self.assertEqual(recorded["activity_intervals_s"], [[16000, 59200]])
+        self.assertEqual(recorded["attribution"], "unconfirmed")
+        self.assertIs(recorded["coverage_complete"], False)
+        self.assertEqual(recorded["coverage_s"], 85200)
+        self.assertEqual(recorded["coverage_gaps_s"], [[95200, 96400]])
+        self.assertEqual(recorded["coverage_reason"], day["daily"]["missing_reason"])
+        self.assertIs(recorded["absence_applies_to_observed_intervals_only"], True)
+        self.assertIn("наблюдаемая активность 43200 с, покрытие неполное (85200 с), эпизодов 1.", combined_md)
+        self.assertIn("[95200, 96400)", combined_md)
+
+        channel, = before["controlled"]
+        contrasts = channel["comparisons"]
+        self.assertEqual(set(contrasts), {"B-A", "C-B", "C-A"})
+        for name, contrast in contrasts.items():
+            self.assertEqual((contrast["planned_pairs"], contrast["eligible_planned_pairs"],
+                              contrast["eligible_pairs"]), (2, 2, 2), name)
+            self.assertEqual(contrast["summary"]["mean"], 6 if name == "C-A" else 3, name)
+            self.assertEqual(contrast["effect"]["status"], "same_direction_repeated_in_series", name)
+        acceptance = {"threshold": "absent", "assessment": "not_performed", "conclusion": "insufficient_basis"}
+        self.assertEqual(baseline_report["product_acceptance"], acceptance)
+        self.assertEqual(combined_report["product_acceptance"], acceptance)
+        self.assertEqual([entry for entry in after["observations"] if entry["observation_id"] != day["observation_id"]],
+                         before["observations"])
+        self.assertEqual((before["controlled_repeat_count"], after["controlled_repeat_count"]), (2, 2),
+                         "daily counted as a controlled repeat")
+        self.assertEqual(after["window_roster"], before["window_roster"])
+
+        mixed_channel, = after["controlled"]
+        mixed_pair_counts = {name: contrast["eligible_pairs"] for name, contrast in mixed_channel["comparisons"].items()}
+        self.assertEqual(mixed_pair_counts, {"B-A": 2, "C-B": 2, "C-A": 2}, after["reasons"])
+        self.assertEqual(after["controlled"], before["controlled"])
+        for field in ("group_id", "planned_duration_s", "reasons", "product_acceptance"):
+            self.assertEqual(after[field], before[field], field)
+        heading = "Канал "
+        before_section = baseline_md[baseline_md.index(heading):].strip()
+        after_section = combined_md[combined_md.index(heading):combined_md.index("- " + day["observation_id"])].strip()
+        self.assertEqual(before_section, after_section)
