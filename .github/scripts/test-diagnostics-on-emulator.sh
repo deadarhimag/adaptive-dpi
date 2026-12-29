@@ -16,6 +16,8 @@ mkdir -p "$log_dir"
 emulator_log="$log_dir/emulator.log"
 emulator_pid=
 fixture_pid=
+extended_log_pid=
+extended_filter_pid=
 tls_dir=
 consent_in_progress=false
 blackhole_installed=false
@@ -114,7 +116,14 @@ capture_vpn_journal() {
 }
 
 cleanup() {
-  local status=$?
+  local status=$? log_status=0 filter_status=0 log_stop=already_exited
+  if [[ -n "$extended_log_pid" ]]; then
+    if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
+    wait "$extended_log_pid" || log_status=$?
+    wait "$extended_filter_pid" || filter_status=$?
+    printf 'stop=%s\nexit=%s\nfilter=%s\n' "$log_stop" "$log_status" "$filter_status" \
+      > "$log_dir/extended-live-log-status.txt" || true
+  fi
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
     if [[ -n "$emulator_pid" ]]; then
@@ -123,7 +132,7 @@ cleanup() {
       fi
       timeout 10s "$adb" devices -l > "$log_dir/adb-devices.txt" 2>&1 || true
       timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v threadtime \
-        TunTransportTest:I AppTransportTest:I ExtendedTunTest:I VpnLifecycleTest:I AdaptiveHev:I AdaptiveTun:I Vpn:I AndroidRuntime:E TestRunner:I '*:S' \
+        TunTransportTest:I AppTransportTest:I VpnLifecycleTest:I AdaptiveHev:I AdaptiveTun:I Vpn:I AndroidRuntime:E TestRunner:I '*:S' \
         > "$log_dir/android.log" 2>&1 || true
       timeout 10s "$adb" -s "$serial" logcat -b main -d -v threadtime RelayWaitDiag:I '*:S' \
         > "$log_dir/relay-wait.log" 2>&1 || true
@@ -289,6 +298,29 @@ if [[ "$mode" == --extended ]]; then
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
+  # Сохраняем только структурированные маркеры отказа. Raw logcat и stderr не выгружаются.
+  exec {extended_log_fd}> >(LC_ALL=C awk '
+    BEGIN {
+      n = "[0-9]{1,19}"
+      b = "(true|false)"
+      iteration = "(warmup|measured)/" n
+      upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
+      exchange = "^repeatedSessions phase=(tcpConnect|tcpWrite|tcpReadFully) iteration=" iteration " worker=" n " exchange=" n "$"
+      prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
+      counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
+        " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
+        " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
+    }
+    $0 ~ upload || $0 ~ exchange || $0 ~ (prefix "none$") || $0 ~ counters {
+      if (++accepted <= 1024) { print; fflush() }
+    }
+    END { if (accepted > 1024) exit 3 }
+  ' > "$log_dir/extended-live.log" 2>/dev/null)
+  extended_filter_pid=$!
+  timeout -k 3s 550s "$adb" -s "$serial" logcat -b main -T 200 -v raw \
+    ExtendedTunTest:E '*:S' >&"$extended_log_fd" 2>/dev/null &
+  extended_log_pid=$!
+  exec {extended_log_fd}>&-
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e transportTarget 10.0.2.2 \
@@ -298,7 +330,7 @@ if [[ "$mode" == --extended ]]; then
     "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json"
   sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
   grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
-  timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief ExtendedTunTest:I AdaptiveTun:I '*:S' \
+  timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AdaptiveTun:I '*:S' \
     > "$log_dir/extended-android.log" || true
   check_app_anr
   exit 0
