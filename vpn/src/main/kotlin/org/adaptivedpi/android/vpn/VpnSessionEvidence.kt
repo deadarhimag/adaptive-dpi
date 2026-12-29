@@ -18,6 +18,7 @@ data class VpnSessionPoll(
     val engineReadyAtNanos: Long,
     val sampledAtNanos: Long,
     val coverage: VpnDiagnosticCoverage?,
+    val baselineFailures: VpnBaselineFailures? = null,
 )
 
 data class VpnSessionTerminal(

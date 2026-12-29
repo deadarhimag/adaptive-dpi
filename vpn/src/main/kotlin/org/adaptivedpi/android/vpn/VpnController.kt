@@ -33,16 +33,26 @@ object VpnController {
     private val terminal = MutableStateFlow<VpnSessionTerminal?>(null)
     val sessionTerminal = terminal.asStateFlow()
 
-    internal class PollRequest(val sessionId: UUID, val requestedAtNanos: Long) {
+    internal class PollRequest(
+        val sessionId: UUID,
+        val requestedAtNanos: Long,
+        val includeBaselineFailures: Boolean,
+    ) {
         val result = CompletableDeferred<VpnSessionPoll>()
+
+        fun accepts(sample: VpnSessionPoll, activeId: UUID?, state: VpnState): Boolean =
+            activeId == sessionId && state == VpnState.EngineRunning &&
+                sample.snapshot.sessionId == sessionId && sample.snapshot.running &&
+                sample.sampledAtNanos > requestedAtNanos &&
+                (sample.baselineFailures == null || includeBaselineFailures && sample.baselineFailures.sessionId == sessionId)
     }
 
     private var pollRequest: PollRequest? = null
 
     /** Main. Ждём обычный опрос, начатый после запроса, без дополнительного обращения к движку. */
-    suspend fun captureSessionPoll(id: UUID, requestedAtNanos: Long): VpnSessionPoll? {
+    suspend fun captureSessionPoll(id: UUID, requestedAtNanos: Long, includeBaselineFailures: Boolean): VpnSessionPoll? {
         if (pollRequest != null || !canReadSession(id)) return null
-        val request = PollRequest(id, requestedAtNanos)
+        val request = PollRequest(id, requestedAtNanos, includeBaselineFailures)
         pollRequest = request
         return try {
             withTimeoutOrNull(7_000) { request.result.await() }?.takeIf { canReadSession(id) }
@@ -57,10 +67,9 @@ object VpnController {
         pollRequest?.takeIf { it.sessionId == id.toSessionUuid() }
 
     internal fun finishSessionPoll(request: PollRequest, sample: VpnSessionPoll) {
-        if (pollRequest === request && canReadSession(request.sessionId) &&
-            sample.snapshot.sessionId == request.sessionId && sample.snapshot.running &&
-            sample.sampledAtNanos > request.requestedAtNanos
-        ) request.result.complete(sample)
+        if (pollRequest === request && request.accepts(sample, currentSessionId, state.value)) {
+            request.result.complete(sample)
+        }
     }
 
     internal fun publishSessionTerminal(value: VpnSessionTerminal) {

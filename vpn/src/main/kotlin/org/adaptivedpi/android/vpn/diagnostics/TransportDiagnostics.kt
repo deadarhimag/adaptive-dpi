@@ -25,6 +25,8 @@ import org.adaptivedpi.android.vpn.HevBridge
 import org.adaptivedpi.android.vpn.VpnState
 import java.io.File
 import org.adaptivedpi.android.vpn.VpnDiagnosticCoverage
+import org.adaptivedpi.android.vpn.VpnBaselineFailureAccounting
+import org.adaptivedpi.android.vpn.VpnBaselineFailures
 import java.io.Writer
 import java.time.Instant
 import java.util.UUID
@@ -77,6 +79,15 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     private var flowRecorder = FlowOutcomeRecorder()
     private var version = 0L
     private val initialCoverageVersion = journal?.version
+    private val baseline = VpnBaselineFailureAccounting(id, initialCoverageVersion)
+
+    fun baselineFailures(): VpnBaselineFailures = synchronized(countsLock) {
+        baseline.snapshot(operations.get(), journal?.version ?: version)
+    }
+
+    fun invalidateBaseline(version: Long) = synchronized(countsLock) {
+        baseline.invalidate(version)
+    }
 
     fun coverage(): VpnDiagnosticCoverage? = synchronized(countsLock) {
         val initial = initialCoverageVersion ?: return@synchronized null
@@ -108,6 +119,7 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
             if (nativeEpoch != null && journal != null && nativeEpoch != journal.nativeEpoch) return
             refresh()
             incrementCounts(failure.category, end, count)
+            baseline.record(failure, count, version)
             journal?.let {
                 merge(count - 1)
                 it.offer(this, state, failure, first, end, count, version)
@@ -119,6 +131,7 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
         if (nativeEpoch != null && journal != null && nativeEpoch != journal.nativeEpoch) return@synchronized
         refresh()
         incrementCounts(category, end, count)
+        baseline.recordNativeLoss(category, count, version)
         drop(TransportDropSource.NATIVE, count)
         journal?.requestFlush()
     }
@@ -175,7 +188,10 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     fun drop(source: TransportDropSource, count: Long) { dropped.addAndGet(source.ordinal, count) }
 
     fun finish() {
-        if (finished.compareAndSet(false, true)) journal?.completed(this)
+        if (finished.compareAndSet(false, true)) {
+            synchronized(countsLock) { baseline.finish() }
+            journal?.completed(this)
+        }
     }
 
     fun summary(): TransportSessionSummary = synchronized(countsLock) {
@@ -308,15 +324,18 @@ internal class TransportJournal(
     suspend fun clear(): Boolean = exportIo.withLock {
         io.withLock {
             val directory = ensureStore()
+            var clearedSession: TransportSessionDiagnostics? = null
             val native = synchronized(nativeLock) {
                 pendingLock.withThreadLock {
                     val reset = if (selected.get() == null) true else runCatching(resetNative).onSuccess { nativeEpoch = it }.isSuccess
                     flowGeneration.advance()
+                    clearedSession = selected.get()
                     pending.clear()
                     completed.set(null)
                     reset
                 }
             }
+            clearedSession?.invalidateBaseline(version)
             lastCompletedSession = null
             lastCompletedSummary = null
             val disk = store?.clear() == true

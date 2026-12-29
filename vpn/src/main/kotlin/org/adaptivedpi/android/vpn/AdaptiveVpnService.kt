@@ -397,7 +397,8 @@ class AdaptiveVpnService : VpnService() {
                     val sampleAt = if (request != null) SystemClock.elapsedRealtimeNanos() else null
                     engine.snapshot().also {
                         if (sampleAt != null && startAt != null && readyAt != null) {
-                            sample = VpnSessionPoll(it, startAt, readyAt, sampleAt, diagnostics?.coverage())
+                            val failures = if (request?.includeBaselineFailures == true) diagnostics?.baselineFailures() else null
+                            sample = VpnSessionPoll(it, startAt, readyAt, sampleAt, diagnostics?.coverage(), failures)
                         }
                         if (it.running && trackReady && !shutdown.started) engine.stateChanged(VpnState.EngineRunning)
                     }

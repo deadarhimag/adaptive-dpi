@@ -1,6 +1,7 @@
 package org.adaptivedpi.android
 
 import org.adaptivedpi.android.vpn.TransportSnapshot
+import org.adaptivedpi.android.vpn.VpnBaselineFailures
 import org.adaptivedpi.android.vpn.VpnDiagnosticCoverage
 import org.adaptivedpi.android.vpn.VpnSessionPoll
 import org.adaptivedpi.android.vpn.VpnSessionTerminal
@@ -58,7 +59,7 @@ internal data class VpnSessionExportReport(
         val shutdownAt = ended?.shutdownStartedAtNanos
         val stopped = ended?.snapshot?.takeIf { it.sessionId == sessionId }
         val balanced = stopped?.let { it.openedTcp == it.closedTcp && it.openedUdp == it.closedUdp }
-        appendLine("adaptive-dpi-vpn-session/1")
+        appendLine("adaptive-dpi-vpn-session/2")
         field("sessionId", sessionId)
         val stageGaps = listOfNotNull(
             if (baseline?.sample == null) "BASELINE" else null,
@@ -101,11 +102,31 @@ internal data class VpnSessionExportReport(
         field("$label.sampleStartedElapsedNanos", sample?.sampledAtNanos)
         field("$label.serviceStartedElapsedNanos", sample?.serviceStartedAtNanos)
         field("$label.engineReadyElapsedNanos", sample?.engineReadyAtNanos)
-        snapshot(label, sample?.snapshot)
+        val baseline = label == "baseline"
+        val failures = sample?.baselineFailures?.takeIf { it.sessionId == sessionId && baseline }
+        snapshot(label, sample?.snapshot, failures)
+        if (baseline) baselineFailures(failures)
         coverage(label, sample?.coverage)
     }
 
-    private fun StringBuilder.snapshot(label: String, snapshot: TransportSnapshot?) {
+    private fun StringBuilder.baselineFailures(failures: VpnBaselineFailures?) {
+        field("baseline.failures.status", failures?.status ?: "UNAVAILABLE")
+        field("baseline.failures.nativeIngressCompleteness", null)
+        field("baseline.failures.knownNativeDetailLoss", failures?.knownNativeDetailLoss)
+        field("baseline.failures.localDetailLoss", failures?.localDetailLoss)
+        failures?.rows?.forEachIndexed { index, row ->
+            val prefix = "baseline.failures.${index + 1}"
+            field("$prefix.subsystem", row.subsystem)
+            field("$prefix.operation", row.operation)
+            field("$prefix.protocol", row.protocol)
+            field("$prefix.category", row.category)
+            field("$prefix.code", row.code)
+            field("$prefix.errno", row.errno)
+            field("$prefix.events", row.events)
+        }
+    }
+
+    private fun StringBuilder.snapshot(label: String, snapshot: TransportSnapshot?, failures: VpnBaselineFailures?) {
         field("$label.running", snapshot?.running)
         field("$label.finalized", snapshot?.finalized)
         field("$label.tunPacketsSent", snapshot?.tunSentPackets)
@@ -113,7 +134,7 @@ internal data class VpnSessionExportReport(
         field("$label.payloadBytesSent", snapshot?.sentBytes)
         field("$label.payloadBytesReceived", snapshot?.receivedBytes)
         field("$label.active", snapshot?.connections)
-        field("$label.recordedErrors", snapshot?.errors)
+        field("$label.recordedErrors", if (failures != null) failures.recordedErrors else snapshot?.errors)
         connections(label, snapshot)
     }
 

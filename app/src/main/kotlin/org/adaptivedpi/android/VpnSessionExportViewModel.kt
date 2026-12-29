@@ -46,7 +46,10 @@ internal class VpnSessionExportViewModel : ViewModel() {
         capture = viewModelScope.launch {
             try {
                 val sample = if (wasReady && idAtRequest == selected.sessionId) {
-                    VpnController.captureSessionPoll(selected.sessionId, requestedAt)
+                    VpnController.captureSessionPoll(
+                        selected.sessionId, requestedAt,
+                        includeBaselineFailures = point == SessionCapturePoint.Baseline,
+                    )
                 } else null
                 val id = if (idAtRequest == selected.sessionId) VpnController.currentSessionId else idAtRequest
                 currentReport.value = currentReport.value?.withCapture(point, id, requestedAt, sample, wasReady)
