@@ -1,8 +1,6 @@
 package org.adaptivedpi.android.vpn.diagnostics
 
 import android.app.ApplicationExitInfo
-import jdk.jfr.Recording
-import jdk.jfr.consumer.RecordingFile
 import org.adaptivedpi.android.vpn.VpnState
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -16,6 +14,7 @@ import java.nio.file.OpenOption
 import java.nio.file.Path
 import java.nio.file.StandardOpenOption.READ
 import java.time.Duration
+import java.time.Instant
 
 class ProcessExitPublicationTest {
     @get:Rule
@@ -100,29 +99,52 @@ class ProcessExitPublicationTest {
 
     private fun recordReplacementFailure(staged: Path, write: () -> Unit) {
         val trace = temporary.root.toPath().resolve("j04.jfr")
-        Recording().use { recording ->
-            recording.enable("jdk.FileWrite").withThreshold(Duration.ZERO)
-            recording.enable("jdk.JavaExceptionThrow").withStackTrace()
-            recording.start()
+        // Android-компилятор не видит модуль jdk.jfr. Здесь тест уже выполняется на Windows JVM.
+        val recordingType = Class.forName("jdk.jfr.Recording")
+        val enable = recordingType.getMethod("enable", String::class.java)
+        val settingsType = enable.returnType
+        (recordingType.getConstructor().newInstance() as AutoCloseable).use { recording ->
+            settingsType.getMethod("withThreshold", Duration::class.java)
+                .invoke(enable.invoke(recording, "jdk.FileWrite"), Duration.ZERO)
+            settingsType.getMethod("withStackTrace")
+                .invoke(enable.invoke(recording, "jdk.JavaExceptionThrow"))
+            recordingType.getMethod("start").invoke(recording)
             write()
-            recording.stop()
-            recording.dump(trace)
+            recording.jfr("stop")
+            recordingType.getMethod("dump", Path::class.java).invoke(recording, trace)
         }
         System.getProperty("j04.trace")?.let { Files.copy(trace, Path.of(it)) }
-        val events = RecordingFile.readAllEvents(trace)
+        val readAllEvents = Class.forName("jdk.jfr.consumer.RecordingFile").getMethod("readAllEvents", Path::class.java)
+        val events = (readAllEvents.invoke(null, trace) as List<*>).map { checkNotNull(it) }
+        val eventClass = Class.forName("jdk.jfr.consumer.RecordedEvent")
+        val getClass = eventClass.getMethod("getClass", String::class.java)
+        val getString = eventClass.getMethod("getString", String::class.java)
+        val getLong = eventClass.getMethod("getLong", String::class.java)
+
         val moveFailure = events.single { event ->
-            event.eventType.name == "jdk.JavaExceptionThrow" &&
-                event.getClass("thrownClass").name == "java.nio.file.AccessDeniedException" &&
-                event.stackTrace.frames.any { it.method.type.name == "java.nio.file.Files" && it.method.name == "move" } &&
-                event.stackTrace.frames.any { it.method.name == "writeDiagnosticFile" } &&
-                event.stackTrace.frames.any { it.method.name == "recordProcessExits" }
+            if (event.jfr("getEventType").jfr("getName") != "jdk.JavaExceptionThrow" ||
+                getClass.invoke(event, "thrownClass").jfr("getName") != "java.nio.file.AccessDeniedException"
+            ) return@single false
+
+            val frames = event.jfr("getStackTrace").jfr("getFrames") as List<*>
+            val methods = frames.map { checkNotNull(it).jfr("getMethod") }
+            methods.any { it.jfr("getType").jfr("getName") == "java.nio.file.Files" && it.jfr("getName") == "move" } &&
+                methods.any { it.jfr("getName") == "writeDiagnosticFile" } &&
+                methods.any { it.jfr("getName") == "recordProcessExits" }
         }
         val stagedWrite = events.single { event ->
-            event.eventType.name == "jdk.FileWrite" && event.getString("path") == staged.toString() &&
-                event.thread.javaThreadId == moveFailure.thread.javaThreadId &&
-                event.getLong("bytesWritten") > 0 && event.endTime <= moveFailure.startTime
+            event.jfr("getEventType").jfr("getName") == "jdk.FileWrite" &&
+                getString.invoke(event, "path") == staged.toString() &&
+                event.jfr("getThread").jfr("getJavaThreadId") == moveFailure.jfr("getThread").jfr("getJavaThreadId") &&
+                (getLong.invoke(event, "bytesWritten") as Long) > 0 &&
+                (event.jfr("getEndTime") as Instant) <= (moveFailure.jfr("getStartTime") as Instant)
         }
-        println("J04 injection: ${stagedWrite.getLong("bytesWritten")} bytes written to journal.tmp before " +
-            "Files.move failed with ${moveFailure.getClass("thrownClass").name}")
+        println("J04 injection: ${getLong.invoke(stagedWrite, "bytesWritten")} bytes written to journal.tmp before " +
+            "Files.move failed with ${getClass.invoke(moveFailure, "thrownClass").jfr("getName")}")
+    }
+
+    private fun Any?.jfr(method: String): Any {
+        val target = checkNotNull(this)
+        return checkNotNull(target.javaClass.getMethod(method).invoke(target))
     }
 }
