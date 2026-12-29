@@ -20,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.StringWriter
 import java.io.Writer
 import java.net.SocketException
@@ -32,6 +33,49 @@ class TransportJournalTest {
     @get:Rule val temporary = TemporaryFolder()
     private val site = TransportSite(TransportSubsystem.UDP, TransportOperation.RECEIVE)
     private val timeout = TransportFailure(site, TransportCategory.TIMEOUT)
+
+
+    @Test
+    fun appendAfterRemovalBeforeMeasurementRetainsNewRecord() = runBlocking {
+        exerciseRemovalBeforeMeasurement(append = true)
+    }
+
+    @Test
+    fun directExportAfterRemovalIncludesWarning() = runBlocking {
+        exerciseRemovalBeforeMeasurement(append = false)
+    }
+
+    private suspend fun exerciseRemovalBeforeMeasurement(append: Boolean) {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            journal.flush()
+            val old = journal.state.value.entries.single()
+            assertTrue(journal.state.value.indexComplete)
+            java.nio.file.Files.delete(File(directory, "transport-log-0").toPath())
+
+            val expected = if (append) {
+                session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+                journal.flush()
+                journal.state.value.entries.single().text()
+            } else null
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+            assertFalse(old.text() in lines)
+            if (expected != null) assertEquals(1, lines.count { it == expected })
+            assertFalse(journal.state.value.indexComplete)
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun missingIndexedSegmentIsNotPublishedAsMeasuredZero() = runBlocking {
