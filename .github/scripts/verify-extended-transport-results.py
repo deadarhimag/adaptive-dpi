@@ -204,6 +204,15 @@ def counter_comparisons(marker):
     if fields["sameSession"] != "true":
         return iteration + " counterSnapshot=other-session"
 
+    growth = []
+    for key in ("tunSent", "tunReceived"):
+        values, reported = fields[key].split(":")
+        actual, baseline = map(int, values.split(">"))
+        grew = actual > baseline
+        if grew != (reported == "true"):
+            return ""
+        growth.append(f"{key}Grew={'true' if grew else 'false'}")
+
     relations = []
     for key in ("payloadSent", "payloadReceived"):
         values, equality = fields[key].split(":")
@@ -217,7 +226,7 @@ def counter_comparisons(marker):
         else:
             relation = "equal"
         relations.append(f"{key}Relation={relation}")
-    return iteration + " counterSnapshot=baseline-session " + " ".join(relations)
+    return iteration + " counterSnapshot=baseline-session " + " ".join(growth + relations)
 
 
 def tcp_connect_evidence(trace, marker):
@@ -239,7 +248,7 @@ def tcp_connect_evidence(trace, marker):
     first_project = next((index for index, frame in enumerate(frames)
                           if frame.startswith("\tat org.adaptivedpi.android.")), 0)
     if (first_project < 1
-            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:601)"
+            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:622)"
             or not re.fullmatch(r"\tat java\.util\.concurrent\.FutureTask\.get\(FutureTask\.java:[1-9][0-9]*\)",
                                 frames[first_project - 1])):
         return None
@@ -249,7 +258,7 @@ def tcp_connect_evidence(trace, marker):
         r"(?:: [^\n]*)?\n((?:\tat [^\n]+\n)+)",
         cause,
     )
-    connect_frame = "\tat org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:318)"
+    connect_frame = "\tat org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:329)"
     if cause_match is None or next((frame for frame in cause_match[2].splitlines()
                                     if frame.startswith("\tat org.adaptivedpi.android.")), None) != connect_frame:
         return None

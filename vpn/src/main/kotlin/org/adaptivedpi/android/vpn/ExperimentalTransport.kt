@@ -118,7 +118,12 @@ internal class ExperimentalTransport(
         try {
             requirePreviousTransportReleased()
             outbound.updateNetwork(VpnOutboundSocketPolicy(service, network))
-            relay = HevLoopbackRelay(outbound, target, sessionLimit, failures, flowRecorder, onFailure)
+            relay = HevLoopbackRelay(
+                outbound, target, sessionLimit, failures, flowRecorder,
+                target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) },
+                TransportTestHooks.repeatedRelayObserver(diagnostics.id), onFailure,
+            )
+            target?.let { TransportTestHooks.repeatedRelayReady(diagnostics.id, it, relay.port) }
         } catch (error: Throwable) {
             runCatching(outbound::close).exceptionOrNull()?.let(error::addSuppressed)
             runCatching { check(HevBridge.release(token)) }.exceptionOrNull()?.let(error::addSuppressed)

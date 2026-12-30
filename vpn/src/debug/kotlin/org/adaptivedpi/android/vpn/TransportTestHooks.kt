@@ -31,6 +31,10 @@ import java.util.concurrent.atomic.AtomicReference
 
 /** Синхронизация инструментальных тестов внутри debug-процесса. */
 object TransportTestHooks {
+    internal fun repeatedRelayObserver(session: UUID) = RepeatedOriginHooks.observer(session)
+    internal fun repeatedRelayReady(session: UUID, fixture: InetAddress, port: Int) =
+        RepeatedOriginHooks.ready(session, fixture, port)
+
     init { System.loadLibrary("adaptive-hev") }
 
     @Volatile var afterTcpPrepare: ((Socket) -> Unit)? = null
@@ -127,8 +131,12 @@ object TransportTestHooks {
 
     private val tcpPrepareTrace = AtomicReference<TcpPrepareTrace?>()
 
-    fun observeTcpPrepare(session: UUID, endpoint: InetSocketAddress): TcpPrepareTrace =
-        TcpPrepareTrace(session, endpoint).also { tcpPrepareTrace.compareAndSet(null, it) }
+    fun observeTcpPrepare(session: UUID, endpoint: InetSocketAddress): TcpPrepareTrace {
+        val trace = TcpPrepareTrace(session, endpoint)
+        if (!tcpPrepareTrace.compareAndSet(null, trace)) trace.registrationBusy()
+        return trace
+    }
+
 
     fun endTcpPrepareObservation(trace: TcpPrepareTrace) {
         tcpPrepareTrace.compareAndSet(trace, null)
@@ -136,6 +144,9 @@ object TransportTestHooks {
 
     internal fun tcpPrepareObserver(session: UUID): (InetSocketAddress) -> ((Socket) -> Unit)? =
         { endpoint -> tcpPrepareTrace.get()?.begin(session, endpoint) }
+
+    internal fun tcpRequestObserver(session: UUID): (InetSocketAddress) -> Unit =
+        { endpoint -> tcpPrepareTrace.get()?.noteRequest(session, endpoint) }
 
     internal fun tcpPrepareStage(socket: Socket, stage: TcpPrepareStage) {
         val trace = tcpPrepareTrace.get() ?: return

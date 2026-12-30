@@ -10,7 +10,11 @@ import java.util.UUID
 
 @Suppress("NOTHING_TO_INLINE", "UNUSED_PARAMETER")
 internal object TransportTestHooks {
+    internal fun repeatedRelayObserver(session: java.util.UUID): org.adaptivedpi.android.engine.RepeatedRelayObserver? = null
+    internal fun repeatedRelayReady(session: java.util.UUID, fixture: java.net.InetAddress, port: Int) = Unit
+
     inline fun tcpPrepareObserver(session: UUID): ((InetSocketAddress) -> ((Socket) -> Unit)?)? = null
+    inline fun tcpRequestObserver(session: UUID): ((InetSocketAddress) -> Unit)? = null
     inline fun tcpPrepareStage(socket: Socket, stage: TcpPrepareStage) = Unit
 
     inline fun outboundSocketClose(): (Closeable) -> Unit = Closeable::close

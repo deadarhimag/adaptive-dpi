@@ -49,6 +49,14 @@ extended_annotation_checkout_matches() {
     [[ "$(git rev-parse HEAD 2>/dev/null)" == "$GITHUB_SHA" ]]
 }
 
+repeated_origin_checkout_matches() {
+  local head_sha
+  [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true &&
+    "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+    head_sha=$(git rev-parse HEAD 2>/dev/null) &&
+    [[ "$head_sha" == "$GITHUB_SHA" ]]
+}
+
 extended_startup_fail() {
   extended_startup_failure=$1
   shift
@@ -237,24 +245,55 @@ cleanup() {
       printf '%s\n' "$connect_category_line" >&2 || true
     fi
   fi
+  if (( status != 0 )) && $extended_invocation_started && $extended_verifier_failed &&
+      repeated_origin_checkout_matches && [[ "${repeated_origin_slot:-}" =~ ^[0-9a-f]{32}$ ]]; then
+    if [[ "$log_stop" == requested && "$filter_status" == 0 &&
+          ( "$log_status" == 0 || "$log_status" == 143 ) ]]; then
+      local repeated_origin_value
+      repeated_origin_value=$(python3 -B .github/scripts/project-repeated-origin.py \
+          "$log_dir/extended-instrumentation.log" "$log_dir/extended-live.log" \
+          "$adb" "$serial" "$repeated_origin_slot" 2>/dev/null) || repeated_origin_value=
+      case "$repeated_origin_value" in
+        complete|unknown) printf 'Extended repeated origin=%s\n' "$repeated_origin_value" || true ;;
+      esac
+    fi
+  fi
   # Snapshot the flushed fixture milestones before either process is stopped.
+  local pair_ready=false
   if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
       [[ "$mode" == --extended && "$log_stop" == requested &&
         ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
-    local pair_head pair_line
-    if $tcp_read_pair_enabled && [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
-        pair_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$pair_head" == "$GITHUB_SHA" ]] &&
-        [[ "$annotation" == 'method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpReadFully' ]]; then
+    pair_ready=true
+  fi
+  local pair_head
+  if (( status != 0 )) && $extended_verifier_failed &&
+      [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      pair_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$pair_head" == "$GITHUB_SHA" ]] &&
+      [[ "$annotation" == 'method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpReadFully' ]]; then
+    local pair_line pair_status=gate-not-produced
+    if $pair_ready && $tcp_read_pair_enabled; then
+      pair_status=reducer-rejected
       local pair_pattern='^Extended TCP read pair=same-exchange clientOutcome=(eof|timeout|socket|io) fixtureProgress=(request-observed|reply-written fixtureLocalReply=complete|handler-finished fixtureLocalReply=(none|partial|complete) handlerOutcome=(eof|timeout|reset|io|other))$'
       if pair_line=$(python3 .github/scripts/project-extended-tcp-read.py \
-          "$tcp_read_pair_dir/client.log" "$fixture_log" --pair-json "$tcp_read_pair_dir/pair.json" 2>/dev/null) &&
-          [[ "$pair_line" =~ $pair_pattern ]]; then
-        printf '%s\n' "$pair_line" || true
+          "$tcp_read_pair_dir/client.log" "$fixture_log" --pair-json "$tcp_read_pair_dir/pair.json" 2>/dev/null); then
+        case "$pair_line" in
+          'Extended TCP read pairStatus=client-unconfirmed') pair_status=client-unconfirmed ;;
+          'Extended TCP read pairStatus=fixture-unconfirmed') pair_status=fixture-unconfirmed ;;
+          *)
+            if [[ "$pair_line" =~ $pair_pattern ]]; then
+              printf '%s\n' "$pair_line" || true
+              pair_status=
+            fi
+            ;;
+        esac
       fi
-    else
-      python3 .github/scripts/project-extended-tcp-read.py \
-        "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
     fi
+    if [[ -n "$pair_status" ]]; then
+      printf 'Extended TCP read pairStatus=%s\n' "$pair_status" || true
+    fi
+  elif $pair_ready; then
+    python3 .github/scripts/project-extended-tcp-read.py \
+      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
   if (( status != 0 )) && [[ "$mode" != --d01 ]]; then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
@@ -305,7 +344,7 @@ cleanup() {
     rm -rf -- "$d01_dir"
   fi
   if [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
+    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port"
     rmdir -- "$tls_dir"
   fi
   if [[ "$mode" == --extended && -n "${D01_HANDOFF:-}" ]]; then
@@ -459,8 +498,16 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
-if [[ "$mode" == --extended || "$mode" == --d01 ]]; then fixture_args+=(--extended); fi
-if [[ "$mode" == --d01 ]]; then fixture_args+=(--d01-peer-evidence "$d01_dir/peer.log"); fi
+case "$mode" in
+  --extended) fixture_args+=(--extended --held-tcp-port-file "$tls_dir/held-tcp-port") ;;
+  --d01) fixture_args+=(--d01-peer-evidence "$d01_dir/peer.log") ;;
+esac
+repeated_origin_args=()
+if [[ "$mode" == --extended && "${ADAPTIVE_REPEATED_ORIGIN:-}" == 1 ]]; then
+  repeated_origin_slot=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+  repeated_origin_args=(-e repeatedOrigin true -e repeatedOriginSlot "$repeated_origin_slot")
+  fixture_args+=(--repeated-origin)
+fi
 python3 scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
   --https-certificate "$tls_dir/cert.pem" --https-key "$tls_dir/key.pem" > "$fixture_log" 2>&1 &
 fixture_pid=$!
@@ -526,6 +573,17 @@ if [[ "$mode" == --d01 ]]; then
   exit 0
 fi
 if [[ "$mode" == --extended ]]; then
+  # Файл принадлежит этому запуску. Стенд удерживает сокет до конца теста.
+  held_port_file="$tls_dir/held-tcp-port"
+  if [[ ! -r "$held_port_file" ]] ||
+      ! IFS= read -r held_tcp_port < "$held_port_file" ||
+      [[ ! "$held_tcp_port" =~ ^[1-9][0-9]{0,4}$ ]] ||
+      ! (( held_tcp_port >= 1024 && held_tcp_port <= 65535 &&
+        (held_tcp_port < 39052 || held_tcp_port > 39058) )) ||
+      ! cmp -s -- "$held_port_file" <(printf '%s\n' "$held_tcp_port") ||
+      ! kill -0 "$fixture_pid" 2>/dev/null; then
+    fail "Стенд не подтвердил порт сценария held TCP."
+  fi
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
@@ -585,6 +643,8 @@ if [[ "$mode" == --extended ]]; then
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
+    "${repeated_origin_args[@]}" \
+    -e heldTcpPort "$held_tcp_port" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"

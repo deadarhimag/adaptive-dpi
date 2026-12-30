@@ -121,6 +121,7 @@ private fun stopUdpJournalMarker(entries: List<String>, dropped: Boolean, storag
 private class PreflightReceiverWaitEvidence(message: String) : Exception(message, null, false, false)
 
 private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
+private class PrepareIngressEvidence(message: String) : Exception(message, null, false, false)
 
 private class UdpStopJournalEvidence(projected: Boolean) :
     Exception(if (projected) "projection=projected" else "projection=rejected", null, false, false)
@@ -232,11 +233,17 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 55_000)
     fun stopClosesTcpHeldInPrepareBeforeServerAccepts() {
+        val configuredPort = InstrumentationRegistry.getArguments().getString("heldTcpPort")
+        val heldPort = if (configuredPort == null) PREPARE_TCP else {
+            checkNotNull(configuredPort.toIntOrNull()?.takeIf {
+                it in 1024..65_535 && it !in 39_052..39_058 && it.toString() == configuredPort
+            }) { "Стенд передал недопустимый порт сценария held TCP." }
+        }
         val acceptedBefore = acceptedByFixture()
         val session = withSession { session ->
-            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, PREPARE_TCP))
+            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, heldPort))
             try {
-                raceStopWithTcp(PREPARE_TCP, holdPreparation = true, trace = trace)
+                raceStopWithTcp(heldPort, holdPreparation = true, trace = trace)
                 session
             } finally {
                 TransportTestHooks.endTcpPrepareObservation(trace)
@@ -548,10 +555,22 @@ class ExtendedTunTransportInstrumentedTest {
         counterCheck: String,
         firstTcpReadAttempt: Int?,
     ) {
-        start(activity, timeoutIteration = counterCheck)
+        val originSession = start(activity, timeoutIteration = counterCheck)
+        val args = InstrumentationRegistry.getArguments()
+        val originSlot = args.getString("repeatedOriginSlot")?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+        val requestedOrigin = args.getString("repeatedOrigin") == "true" && originSlot != null
+        val firstOrdinal = if (counterCheck.startsWith("warmup/")) {
+            TCP_WORKERS * (counterCheck.substringAfter('/').toInt() - 1)
+        } else {
+            TCP_WORKERS * (TCP_WARMUP_SESSIONS + exchangesPerWorker * (counterCheck.substringAfter('/').toInt() - 1))
+        }
+        var originArmed = false
         var counterTimeout: CounterTimeoutFinalization? = null
         try {
             val before = snapshot()
+            originArmed = requestedOrigin && before.sessionId == originSession && runCatching {
+                org.adaptivedpi.android.vpn.RepeatedOriginHooks.begin(originSession, firstOrdinal until firstOrdinal + TCP_WORKERS * exchangesPerWorker)
+            }.getOrDefault(false)
             val measured = counterCheck.startsWith("measured/")
             val tcpFailures = AtomicReferenceArray<TcpWorkerFailure>(TCP_WORKERS)
             val workerFailures = AtomicReferenceArray<RepeatedWorkerFailure>(TCP_WORKERS)
@@ -569,7 +588,9 @@ class ExtendedTunTransportInstrumentedTest {
                         var area: RepeatedWorkerArea? = RepeatedWorkerArea.TCP
                         var udpReceiveReported = false
                         try {
-                            fixture.exchangeAll(ip, onTcpFailure, tcpReadAttempt = tcpReadAttempt, onUdpReceiveTimeout = { kind ->
+                            fixture.exchangeAll(ip, onTcpFailure, tcpReadAttempt = tcpReadAttempt,
+                                originOrdinal = (firstOrdinal + worker * exchangesPerWorker + exchange).takeIf { originArmed },
+                                onUdpReceiveTimeout = { kind ->
                                 udpReceiveReported = true
                                 Log.e(
                                     TAG,
@@ -606,14 +627,12 @@ class ExtendedTunTransportInstrumentedTest {
                         if (failure.phase == "tcpConnect") {
                             recordTcpConnectFailure(error, failure.error, "scenario=repeatedSessions $exchange")
                         }
-                        if (measured) {
-                            runCatching {
-                                Log.e(
-                                    TAG,
-                                    "repeatedSessions phase=${failure.phase} iteration=$counterCheck " +
-                                        "worker=${worker + 1} exchange=${failure.exchange}",
-                                )
-                            }
+                        runCatching {
+                            Log.e(
+                                TAG,
+                                "repeatedSessions phase=${failure.phase} iteration=$counterCheck " +
+                                    "worker=${worker + 1} exchange=${failure.exchange}",
+                            )
                         }
                         if (firstTcpReadAttempt != null && failure.phase == "tcpReadFully") {
                             val attempt = firstTcpReadAttempt + worker * exchangesPerWorker + failure.exchange - 1
@@ -637,7 +656,25 @@ class ExtendedTunTransportInstrumentedTest {
                 counterTimeout = it
             }
         } finally {
-            stop(timeoutIteration = counterCheck, afterFinalized = counterTimeout?.let { it::attach })
+            try {
+                stop(timeoutIteration = counterCheck, afterFinalized = { final ->
+                    counterTimeout?.attach(final)
+                    val complete = originArmed && runCatching {
+                        org.adaptivedpi.android.vpn.RepeatedOriginHooks.finish(originSession, final.sessionId == originSession)
+                    }.getOrDefault(false)
+                    if (requestedOrigin && final.sessionId == originSession &&
+                        counterTimeout?.belongsTo(originSession) == true) runCatching {
+                        val context = InstrumentationRegistry.getInstrumentation().targetContext
+                        val status = java.io.File(context.filesDir, "repeated-origin-$originSlot")
+                        if (!status.createNewFile()) return@runCatching
+                        status.outputStream().use {
+                            it.write(if (complete) "complete\n".toByteArray() else "unknown\n".toByteArray())
+                        }
+                    }
+                })
+            } finally {
+                if (originArmed) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.finish(originSession, false) }
+            }
         }
     }
 
@@ -708,10 +745,17 @@ class ExtendedTunTransportInstrumentedTest {
                 prepared.get(6, TimeUnit.SECONDS)
             } catch (error: TimeoutException) {
                 val mode = if (holdPreparation) "held" else "blocking"
+                val dialAtTimeout = dialState.get()
                 if (trace != null) {
-                    runCatching { error.addSuppressed(PrepareWaitEvidence("relayStage=${trace.stage()}")) }
+                    runCatching {
+                        val (stage, ingress) = trace.snapshot()
+                        error.addSuppressed(PrepareWaitEvidence("relayStage=$stage"))
+                        if (stage == "UNOBSERVED") {
+                            error.addSuppressed(PrepareIngressEvidence("ingress=$ingress dial=$dialAtTimeout"))
+                        }
+                    }
                 }
-                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}") }
+                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=$dialAtTimeout") }
                 throw error
             }
             if (!holdPreparation) {
@@ -1017,6 +1061,8 @@ private class CounterTimeoutFinalization(
     private val expectedSent: Long,
     private val expectedReceived: Long,
 ) {
+    fun belongsTo(owner: UUID): Boolean = session == owner
+
     fun attach(final: TransportSnapshot) {
         if (final.sessionId != session) return
         val sent = relation(final.sentBytes, expectedSent)
