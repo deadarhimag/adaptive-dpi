@@ -7,6 +7,7 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import android.system.ErrnoException
 import android.system.Os
+import android.system.OsConstants
 import android.util.Log
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
@@ -39,6 +40,7 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -166,7 +168,9 @@ class ExtendedTunTransportInstrumentedTest {
     fun fullyIdleTcpClosesThroughTunAndReleasesTheConnection() {
         val session = withSession { session ->
             val before = snapshot()
-            connect(LONG_TCP, readTimeout = 80_000).use { socket ->
+            connect(LONG_TCP, readTimeout = 80_000, onConnectFailure = { error ->
+                recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp")
+            }).use { socket ->
                 socket.getOutputStream().write('I'.code)
                 assertEquals('I'.code, socket.getInputStream().read())
                 verifyCounters(before, 1, 1)
@@ -576,12 +580,22 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun acceptedByFixture() = connect(COUNTER).use { DataInputStream(it.getInputStream()).readInt() }
 
-    private fun connect(port: Int, readTimeout: Int = 8_000) = Socket(Proxy.NO_PROXY).apply {
+    private fun connect(
+        port: Int,
+        readTimeout: Int = 8_000,
+        onConnectFailure: ((IOException) -> Unit)? = null,
+    ) = Socket(Proxy.NO_PROXY).apply {
         try {
             soTimeout = readTimeout
-            connect(InetSocketAddress(ip, port), 5_000)
+            val address = InetSocketAddress(ip, port)
+            try {
+                connect(address, 5_000)
+            } catch (error: IOException) {
+                onConnectFailure?.invoke(error)
+                throw error
+            }
         } catch (error: IOException) {
-            close()
+            runCatching { close() }
             throw error
         }
     }
@@ -649,3 +663,29 @@ class ExtendedTunTransportInstrumentedTest {
         const val SAMPLES = 281
     }
 }
+
+private fun recordTcpConnectFailure(failure: Throwable, error: IOException, context: String) {
+    runCatching {
+        val errno = generateSequence<Throwable>(error) { it.cause }
+            .take(8)
+            .filterIsInstance<ErrnoException>()
+            .firstOrNull()
+        val category = when (errno?.errno) {
+            OsConstants.ECONNREFUSED -> "ECONNREFUSED"
+            OsConstants.ECONNRESET -> "ECONNRESET"
+            OsConstants.ECONNABORTED -> "ECONNABORTED"
+            OsConstants.ETIMEDOUT -> "ETIMEDOUT"
+            OsConstants.ENETUNREACH -> "ENETUNREACH"
+            OsConstants.EHOSTUNREACH -> "EHOSTUNREACH"
+            OsConstants.EADDRNOTAVAIL -> "EADDRNOTAVAIL"
+            OsConstants.EACCES -> "EACCES"
+            OsConstants.EPERM -> "EPERM"
+            null -> if (error is SocketTimeoutException) "java-timeout" else "unknown"
+            else -> "other-errno"
+        }
+        // Keep the evidence with the reported failure, even if live logcat misses the event.
+        failure.addSuppressed(TcpConnectEvidence("$context category=$category"))
+    }
+}
+
+private class TcpConnectEvidence(message: String) : Exception(message, null, false, false)
