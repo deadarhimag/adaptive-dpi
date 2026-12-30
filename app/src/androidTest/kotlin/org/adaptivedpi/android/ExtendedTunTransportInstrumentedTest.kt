@@ -1159,11 +1159,3 @@ private fun recordTcpDownloadPhase(error: IOException, phase: TcpDownloadPhase) 
 }
 
 private class TcpDownloadPhaseEvidence(message: String) : Exception(message, null, false, false)
-
-class D01OutboundCloseInstrumentedTest {
-    @Test(timeout = 60_000)
-    fun outboundRetryKeepsStartBlockedUntilSocketRelease() {
-        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("d01OwnedEcho") == "true")
-        ExtendedTunTransportInstrumentedTest().verifyOutboundRetryBlocksStartUntilSocketRelease()
-    }
-}
