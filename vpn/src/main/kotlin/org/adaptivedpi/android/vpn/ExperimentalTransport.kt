@@ -92,7 +92,10 @@ internal class ExperimentalTransport(
     private val failures = diagnostics.reporter()
     private val observer = NativeTransportObserver(diagnostics)
     private val drainLock = ReentrantLock()
-    private val outbound = OutboundTransport(maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures)
+    private val outbound = OutboundTransport(
+        maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures,
+        observeTcpPrepare = target?.let { TransportTestHooks.tcpPrepareObserver(diagnostics.id) },
+    )
     private val flowRecorder = FlowOutcomeRecorder()
     private val relay: HevLoopbackRelay
     private var worker: Thread? = null
@@ -113,7 +116,10 @@ internal class ExperimentalTransport(
         try {
             requirePreviousTransportReleased()
             outbound.updateNetwork(VpnOutboundSocketPolicy(service, network))
-            relay = HevLoopbackRelay(outbound, target, sessionLimit, failures, flowRecorder, onFailure)
+            relay = HevLoopbackRelay(
+                outbound, target, sessionLimit, failures, flowRecorder,
+                target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) }, onFailure,
+            )
         } catch (error: Throwable) {
             runCatching(outbound::close).exceptionOrNull()?.let(error::addSuppressed)
             runCatching { check(HevBridge.release(token)) }.exceptionOrNull()?.let(error::addSuppressed)

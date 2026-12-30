@@ -26,7 +26,11 @@ internal class DiagnosticJournal(
     @Volatile private var historyLosses = 0L
     var processExitIds: List<UUID> = emptyList()
         private set
-    val unreadableRecords: Long get() = listOf(historyLosses, crash.losses, active.losses)
+    val recoveryReadFailed get() = crash.readFailed || active.readFailed
+    val unreadableHistoryRecords get() = historyLosses
+    val unreadableRecords get() = unreadableRecordsWithHistory(historyLosses)
+
+    fun unreadableRecordsWithHistory(history: Long): Long = listOf(history, crash.losses, active.losses)
         .fold(0L) { total, loss -> total + loss.coerceAtMost(Long.MAX_VALUE - total) }
 
     init {
@@ -78,15 +82,18 @@ internal class DiagnosticJournal(
         return elapsed < maxAgeMillis
     }
 
-    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds) {
+    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds): List<DiagnosticEvent> {
         val header = diagnosticLossHeader(historyLosses) + exitIdsHeader(exitIds)
-        writeFile(journal, header, bounded(events, exitIds))
+        val retained = bounded(events, exitIds)
+        writeFile(journal, header, retained)
         processExitIds = exitIds
+        return retained
     }
 
     fun writeCrash(event: DiagnosticEvent) = crash.replace(event)
     fun markActive(event: DiagnosticEvent) = active.replace(event)
-    fun clearCrash() = crash.replace(null)
+    fun clearCrashIfUnchanged(expected: DiagnosticEvent) = crash.clearIfUnchanged(expected)
+    fun clearActiveIfUnchanged(expected: DiagnosticEvent) = active.clearIfUnchanged(expected)
     fun clearActive() = active.replace(null)
 
     private fun exitIdsHeader(ids: List<UUID>) = if (ids.isEmpty()) "" else "$EXIT_IDS_PREFIX${ids.joinToString(",")}\n"
@@ -119,20 +126,37 @@ internal class DiagnosticJournal(
         private val file = File(directory, name)
         @Volatile var losses = 0L
             private set
+        @Volatile var readFailed = false
+            private set
 
         @Synchronized
         fun read(accept: (DiagnosticEvent) -> Boolean = { true }): DiagnosticEvent? {
-            val rows = readEvents(file)
+            val rows = readRows()
             val entry = rows.entries.firstOrNull()?.takeIf(accept)
-            losses = rows.losses
             if (rows.damaged || rows.entries.isNotEmpty() && entry == null) runCatching { write(entry) }
             return entry
         }
 
         @Synchronized
         fun replace(event: DiagnosticEvent?) {
-            losses = readEvents(file).losses
+            readRows()
             write(event)
+        }
+
+        // Сверка и очистка используют тот же монитор, что и запись новой метки.
+        @Synchronized
+        fun clearIfUnchanged(expected: DiagnosticEvent) {
+            if (readRows().entries.firstOrNull() == expected) write(null)
+        }
+
+        private fun readRows(): DiagnosticLines<DiagnosticEvent> = try {
+            readEvents(file).also {
+                losses = it.losses
+                readFailed = false
+            }
+        } catch (error: Exception) {
+            readFailed = true
+            throw error
         }
 
         private fun write(event: DiagnosticEvent?) {

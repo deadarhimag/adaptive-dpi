@@ -1,0 +1,195 @@
+[
+  {
+    "id": "T04-TCP-01",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-TCP-01","protocol":"TCP"},
+      "events": [
+        {"id":"c-fixture","kind":"cover","clock":"host","tick":100,"after":["handoff"],"layer":"FIXTURE"},
+        {"id":"relay","kind":"expire","clock":"android","tick":60,"after":[],"timer":"RELAY_TCP_IDLE"},
+        {"id":"hev","kind":"expire","clock":"android","tick":65,"after":[],"timer":"HEV_TCP_IO"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":69,"after":[],"layer":"RELAY"},
+        {"id":"c-hev","kind":"cover","clock":"android","tick":69,"after":[],"layer":"HEV"},
+        {"id":"handoff","kind":"witness","clock":"host","tick":99,"after":["relay"],"code":"HANDOFF"},
+        {"id":"s","kind":"stop","clock":"android","tick":80,"after":[]}
+      ]
+    },
+    "expected": {"status":"FIRST","reason":"ORDER_AND_COVERAGE","first":{"event":"relay","timer":"RELAY_TCP_IDLE","layer":"RELAY"},"after_stop":[],"pre_stop_minima":["relay"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-TCP-02",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-TCP-02","protocol":"TCP"},
+      "events": [
+        {"id":"relay","kind":"expire","clock":"android","tick":20,"after":[],"timer":"RELAY_TCP_IDLE"},
+        {"id":"hev","kind":"expire","clock":"native","tick":20,"after":[],"timer":"HEV_TCP_IO"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":30,"after":[],"layer":"RELAY"},
+        {"id":"c-hev","kind":"cover","clock":"native","tick":40,"after":[],"layer":"HEV"},
+        {"id":"c-fixture","kind":"cover","clock":"host","tick":40,"after":["hev","relay"],"layer":"FIXTURE"},
+        {"id":"s","kind":"stop","clock":"operator","tick":30,"after":["c-relay","c-hev","c-fixture"]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"EXPIRIES_UNORDERED","first":null,"after_stop":[],"pre_stop_minima":["hev","relay"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-TCP-03",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-TCP-03","protocol":"TCP"},
+      "events": [
+        {"id":"relay","kind":"expire","clock":"android","tick":60,"after":[],"timer":"RELAY_TCP_IDLE"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":65,"after":[],"layer":"RELAY"},
+        {"id":"c-fixture","kind":"cover","clock":"host","tick":9,"after":["relay"],"layer":"FIXTURE"},
+        {"id":"s","kind":"stop","clock":"android","tick":70,"after":[]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"OBSERVATION_GAP","first":null,"after_stop":[],"pre_stop_minima":["relay"],"unordered_to_stop":[],"missing_coverage":["HEV"]}
+  },
+  {
+    "id": "T04-TCP-04",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-TCP-04","protocol":"TCP"},
+      "events": [
+        {"id":"hev","kind":"expire","clock":"native","tick":1,"after":["s"],"timer":"HEV_TCP_IO"},
+        {"id":"read","kind":"witness","clock":"android","tick":9,"after":[],"code":"TIMEOUT"},
+        {"id":"s","kind":"stop","clock":"android","tick":10,"after":[]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"NO_PRE_STOP_EXPIRY","first":null,"after_stop":["hev"],"pre_stop_minima":[],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-TCP-05",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-TCP-05","protocol":"TCP"},
+      "events": [
+        {"id":"fixture","kind":"expire","clock":"host","tick":2,"after":[],"timer":"FIXTURE_TCP_IO"},
+        {"id":"relay","kind":"expire","clock":"android","tick":1,"after":["fixture"],"timer":"RELAY_TCP_IDLE"},
+        {"id":"c-fixture","kind":"cover","clock":"host","tick":3,"after":[],"layer":"FIXTURE"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":3,"after":[],"layer":"RELAY"},
+        {"id":"c-hev","kind":"cover","clock":"android","tick":3,"after":[],"layer":"HEV"},
+        {"id":"s","kind":"stop","clock":"android","tick":4,"after":[]}
+      ]
+    },
+    "expected": {"status":"FIRST","reason":"ORDER_AND_COVERAGE","first":{"event":"fixture","timer":"FIXTURE_TCP_IO","layer":"FIXTURE"},"after_stop":[],"pre_stop_minima":["fixture"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-TCP-06",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-TCP-06","protocol":"TCP"},
+      "events": [
+        {"id":"relay","kind":"expire","clock":"android","tick":60,"after":[],"timer":"RELAY_TCP_IDLE"},
+        {"id":"eof","kind":"witness","clock":"host","tick":68,"after":[],"code":"EOF"},
+        {"id":"common","kind":"witness","clock":"native","tick":60,"after":[],"code":"TIMEOUT"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":65,"after":[],"layer":"RELAY"},
+        {"id":"c-hev","kind":"cover","clock":"android","tick":66,"after":[],"layer":"HEV"},
+        {"id":"s","kind":"stop","clock":"android","tick":70,"after":[]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"OBSERVATION_GAP","first":null,"after_stop":[],"pre_stop_minima":["relay"],"unordered_to_stop":[],"missing_coverage":["FIXTURE"]}
+  },
+  {
+    "id": "T04-UDP-01",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-01","protocol":"UDP"},
+      "events": [
+        {"id":"retry","kind":"witness","clock":"android","tick":10,"after":[],"code":"UDP_RECEIVE_RETRY"},
+        {"id":"hev","kind":"expire","clock":"native","tick":120,"after":[],"timer":"HEV_UDP_IO"},
+        {"id":"relay","kind":"expire","clock":"android","tick":60,"after":["hev"],"timer":"RELAY_UDP_IDLE"},
+        {"id":"c-hev","kind":"cover","clock":"native","tick":121,"after":[],"layer":"HEV"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":61,"after":[],"layer":"RELAY"},
+        {"id":"s","kind":"stop","clock":"android","tick":80,"after":[]}
+      ]
+    },
+    "expected": {"status":"FIRST","reason":"ORDER_AND_COVERAGE","first":{"event":"hev","timer":"HEV_UDP_IO","layer":"HEV"},"after_stop":[],"pre_stop_minima":["hev"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-UDP-02",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-02","protocol":"UDP"},
+      "events": [
+        {"id":"hev","kind":"expire","clock":"native","tick":50,"after":[],"timer":"HEV_UDP_IO"},
+        {"id":"relay","kind":"expire","clock":"android","tick":120,"after":[],"timer":"RELAY_UDP_IDLE"},
+        {"id":"c-hev","kind":"cover","clock":"native","tick":70,"after":[],"layer":"HEV"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":121,"after":[],"layer":"RELAY"},
+        {"id":"s","kind":"stop","clock":"operator","tick":1,"after":["c-hev","c-relay"]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"EXPIRIES_UNORDERED","first":null,"after_stop":[],"pre_stop_minima":["hev","relay"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-UDP-03",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-03","protocol":"UDP"},
+      "events": [
+        {"id":"relay","kind":"expire","clock":"android","tick":60,"after":[],"timer":"RELAY_UDP_IDLE"},
+        {"id":"c-hev","kind":"cover","clock":"android","tick":65,"after":[],"layer":"HEV"},
+        {"id":"gap-hev","kind":"gap","clock":"native","tick":90,"after":[],"layer":"HEV"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":65,"after":[],"layer":"RELAY"},
+        {"id":"s","kind":"stop","clock":"android","tick":70,"after":[]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"OBSERVATION_GAP","first":null,"after_stop":[],"pre_stop_minima":["relay"],"unordered_to_stop":[],"missing_coverage":["HEV"]}
+  },
+  {
+    "id": "T04-UDP-04",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-04","protocol":"UDP"},
+      "events": [
+        {"id":"frame","kind":"expire","clock":"android","tick":50,"after":[],"timer":"RELAY_UDP_FRAME"},
+        {"id":"c-hev","kind":"cover","clock":"android","tick":51,"after":[],"layer":"HEV"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":52,"after":[],"layer":"RELAY"},
+        {"id":"late","kind":"expire","clock":"native","tick":10,"after":["s"],"timer":"HEV_UDP_IO"},
+        {"id":"s","kind":"stop","clock":"android","tick":61,"after":[]}
+      ]
+    },
+    "expected": {"status":"FIRST","reason":"ORDER_AND_COVERAGE","first":{"event":"frame","timer":"RELAY_UDP_FRAME","layer":"RELAY"},"after_stop":["late"],"pre_stop_minima":["frame"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-UDP-05",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-05","protocol":"UDP"},
+      "events": [
+        {"id":"hev","kind":"expire","clock":"native","tick":20,"after":[],"timer":"HEV_UDP_IO"},
+        {"id":"s","kind":"stop","clock":"android","tick":10,"after":[]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"STOP_ORDER_UNKNOWN","first":null,"after_stop":[],"pre_stop_minima":[],"unordered_to_stop":["hev"],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-UDP-06",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-06","protocol":"UDP"},
+      "events": [
+        {"id":"hev","kind":"expire","clock":"android","tick":20,"after":[],"timer":"HEV_UDP_IO"},
+        {"id":"relay","kind":"expire","clock":"android","tick":20,"after":[],"timer":"RELAY_UDP_IDLE"},
+        {"id":"s","kind":"stop","clock":"android","tick":30,"after":[]}
+      ]
+    },
+    "expected": {"status":"UNKNOWN","reason":"EXPIRIES_UNORDERED","first":null,"after_stop":[],"pre_stop_minima":["hev","relay"],"unordered_to_stop":[],"missing_coverage":[]}
+  },
+  {
+    "id": "T04-UDP-07",
+    "trace": {
+      "schema": "t04-trace-v1",
+      "scope": {"run":"T04-synthetic","generation":"GEN-A","flow":"T04-UDP-07","protocol":"UDP"},
+      "events": [
+        {"id":"relay","kind":"expire","clock":"android","tick":50,"after":[],"timer":"RELAY_UDP_IDLE"},
+        {"id":"c-relay","kind":"cover","clock":"android","tick":52,"after":[],"layer":"RELAY"},
+        {"id":"c-hev","kind":"cover","clock":"android","tick":51,"after":[],"layer":"HEV"},
+        {"id":"gap-hev","kind":"gap","clock":"android","tick":53,"after":[],"layer":"HEV"},
+        {"id":"s","kind":"stop","clock":"android","tick":60,"after":[]}
+      ]
+    },
+    "expected": {"status":"FIRST","reason":"ORDER_AND_COVERAGE","first":{"event":"relay","timer":"RELAY_UDP_IDLE","layer":"RELAY"},"after_stop":[],"pre_stop_minima":["relay"],"unordered_to_stop":[],"missing_coverage":[]}
+  }
+]
