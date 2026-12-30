@@ -114,8 +114,9 @@ def read_protocol(text, suite=SUITE, tests=TESTS):
         successes != [expected_summary] or any("FAILURES!!!" in line for line in summary)
     ):
         raise ValueError("Итог runner противоречит статусам тестов")
-    elapsed = next((match[1] for line in summary if (match := re.fullmatch(r"Time: (\d+(?:\.\d+)?)", line))), None)
-    return completed, elapsed
+    # Runner's localized Time line has no reliable unit/locale provenance.
+    # An absent XML time represents a duration we could not establish.
+    return completed, None
 
 
 # Только для публичной аннотации. Обычная проверка протокола остаётся прежней.
