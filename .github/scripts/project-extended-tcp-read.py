@@ -111,10 +111,6 @@ if __name__ == "__main__":
         line = job_line(report)
         if line is not None:
             print(line)
-        elif report["relation"] == "client-unconfirmed":
-            print("Extended TCP read pairStatus=client-unconfirmed")
-        elif report["relation"] == "fixture-unconfirmed":
-            print("Extended TCP read pairStatus=fixture-unconfirmed")
     else:
         client_path, fixture_path = map(Path, sys.argv[1:])
         print(json.dumps(project(client_path, fixture_path), sort_keys=True))
