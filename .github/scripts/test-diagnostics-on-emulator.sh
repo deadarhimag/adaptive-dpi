@@ -147,7 +147,7 @@ capture_vpn_journal() {
 }
 
 confirm_d01_teardown() {
-  local original_status=$1 pid attempt running
+  local original_status=$1 pid attempt running adb_result
   d01_teardown_stage=producer-scope
   [[ "$serial" == emulator-5556 && ! -e "$D01_HANDOFF/extended-teardown" ]] || return 1
   d01_teardown_stage=owned-processes
@@ -162,10 +162,15 @@ confirm_d01_teardown() {
     [[ $'\n'$running$'\n' != *$'\n'"$pid"$'\n'* ]] && ! kill -0 "$pid" 2>/dev/null || return 1
     wait "$pid" 2>/dev/null || true
   done
-  d01_teardown_stage=$(bash .github/scripts/check-d01-runner-idle.sh) || return 1
+  adb_result=$(bash .github/scripts/check-d01-runner-idle.sh --wait-for-extended-serial) || {
+    d01_teardown_stage=$adb_result
+    return 1
+  }
+  d01_teardown_stage=adb-invalid
+  [[ "$adb_result" == adb-absent || "$adb_result" == adb-disappeared ]] || return 1
   d01_teardown_stage=receipt-write
   printf '%s\n' "serial=$serial" "emulatorPid=${emulator_pid:-none}" \
-    "fixturePid=${fixture_pid:-none}" "extendedExit=$original_status" > "$D01_HANDOFF/extended-teardown.partial" &&
+    "fixturePid=${fixture_pid:-none}" "extendedExit=$original_status" "adb=$adb_result" > "$D01_HANDOFF/extended-teardown.partial" &&
     mv -- "$D01_HANDOFF/extended-teardown.partial" "$D01_HANDOFF/extended-teardown"
 }
 
@@ -265,7 +270,7 @@ cleanup() {
     local d01_teardown_stage=unavailable
     if ! confirm_d01_teardown "$status" 2>/dev/null; then
       case "$d01_teardown_stage" in
-        producer-scope|owned-processes|adb-serial|syn-rule|listeners|receipt-write)
+        producer-scope|owned-processes|adb-query|adb-invalid|adb-serial-device|adb-serial-offline|adb-serial-other|syn-rule|listeners|receipt-write)
           { printf '%s\n' "$d01_teardown_stage" > "$D01_HANDOFF/extended-teardown-stage"; } 2>/dev/null || true
           ;;
       esac
