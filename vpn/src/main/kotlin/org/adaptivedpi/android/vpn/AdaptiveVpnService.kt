@@ -513,6 +513,9 @@ class AdaptiveVpnService : VpnService() {
             slowSteps = slowSteps.toMap(),
         )
         val cleanupFailed = cleanup.incomplete
+        if (result.isSuccess && closingTransport != null) {
+            TransportTestHooks.recordS1TerminalCleanup(id, cleanup)
+        }
         val failedDuringStop = termination == VpnEvent.ServiceFailed && VpnController.state.value == VpnState.Stopping
         val event = when {
             cleanupFailed -> VpnEvent.CleanupFailed

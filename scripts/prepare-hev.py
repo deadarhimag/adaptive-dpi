@@ -35,6 +35,13 @@ def write_generated(name, text):
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def repeated_origin_hooks(text, pairs):
+    text = '#include "repeated-origin-hooks.h"\n' + text
+    for anchor, call in pairs:
+        text = replace_at(text, anchor, call + "\n" + anchor)
+    return text
+
+
 def main():
     HEV.mkdir(parents=True, exist_ok=True)
     if not (HEV / ".git").exists():
@@ -73,6 +80,21 @@ def main():
         "        adaptive_transport_fault (ADAPTIVE_TUN_WRITE, (int)s, s < 0 ? errno : 0);",
     )
     write_generated("hev-socks5-tunnel-atomic.c", text)
+    write_generated("repeated-origin-tunnel.c", repeated_origin_hooks(text, (
+        ("    hev_socks5_session_set_task (HEV_SOCKS5_SESSION (udp), task);",
+         "    probe_udp_pcb (udp, &pcb->remote_ip, pcb->remote_port, addr, port);"),
+        ("    hev_socks5_session_set_task (HEV_SOCKS5_SESSION (tcp), task);",
+         "    probe_tcp_pcb (tcp, &pcb->remote_ip, pcb->remote_port, &pcb->local_ip, pcb->local_port);"),
+        ("    hev_object_unref (HEV_OBJECT (s));", "    probe_retire (s);"),
+    )))
+    for filename, anchor, call in (
+        ("hev-socks5-session-udp.c", "    self->frames++;",
+         "    probe_udp_frame (self, addr, port, &pcb->local_ip, pcb->local_port);"),
+        ("hev-socks5-session.c", "    if (srv->user && srv->pass) {",
+         "    probe_connected (self, HEV_SOCKS5 (self)->fd);"),
+    ):
+        source = (HEV / "src" / filename).read_text(encoding="utf-8")
+        write_generated("repeated-origin-" + filename, repeated_origin_hooks(source, ((anchor, call),)))
 
     # -1 — errno от read/readv. -2 возвращает yielder при остановке цикла.
     text = (HEV / "src" / "hev-tunnel-linux.c").read_text(encoding="utf-8")

@@ -1,11 +1,10 @@
 package org.adaptivedpi.android.vpn.diagnostics
 
 import org.adaptivedpi.android.vpn.VpnState
+import org.adaptivedpi.android.vpn.storage.writeAtomicFile
 import java.io.File
-import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -241,18 +240,4 @@ internal fun <T> readDiagnosticLines(
     return DiagnosticLines(entries, losses, damaged)
 }
 
-internal fun writeDiagnosticFile(file: File, bytes: ByteArray) {
-    val directory = checkNotNull(file.parentFile)
-    Files.createDirectories(directory.toPath())
-    // У каждого файла свой временный слот для атомарной замены.
-    val temporary = File(directory, "${file.name}.tmp")
-    try {
-        FileOutputStream(temporary).use {
-            it.write(bytes)
-            it.fd.sync()
-        }
-        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    } finally {
-        Files.deleteIfExists(temporary.toPath())
-    }
-}
+internal fun writeDiagnosticFile(file: File, bytes: ByteArray) = writeAtomicFile(file, bytes)

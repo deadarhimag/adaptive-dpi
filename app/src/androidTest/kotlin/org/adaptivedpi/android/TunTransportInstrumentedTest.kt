@@ -12,6 +12,7 @@ import android.util.Log
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -107,7 +108,9 @@ class TunTransportInstrumentedTest {
         ActivityScenario.launch(TransportTestActivity::class.java).use { scenario ->
             prepareVpn(scenario, arguments.getString("waitForVpnConsent") == "true")
             reportPhase("Проверка маршрута и доступности стенда до VPN")
-            awaitRouteRemoval(connectivity, ip)
+            observeBasicTunAwait(BasicTunAwait.BEFORE_VPN_ROUTE_REMOVAL, 0) {
+                awaitRouteRemoval(connectivity, ip)
+            }
             exchangeAll(ip) { protocol, sent, received ->
                 Log.i(TAG, "Стенд доступен до VPN: $protocol $sent/$received байт")
             }
@@ -132,11 +135,21 @@ class TunTransportInstrumentedTest {
                     val started = awaitTransition("$session: запуск", VpnState.Starting, VpnState.TransportStarting)
                     assertEquals("$session: ожидался EngineRunning. ${vpnDetails()}", VpnState.EngineRunning, started)
                     reportPhase("$session: движок запущен, проверяю маршрут TUN")
-                    assertOnlyFixtureRoute(connectivity, ip)
+                    observeBasicTunAwait(BasicTunAwait.ROUTE_INSTALL, index + 1) {
+                        assertOnlyFixtureRoute(connectivity, ip)
+                    }
                     var before = snapshot()
                     assertTrue(before.running)
                     exchangeAll(ip) { protocol, sent, received ->
-                        val after = verifyTunAdvanced(before, sent, received)
+                        val stage = when (protocol) {
+                            "TCP" -> BasicTunAwait.TCP_COUNTERS
+                            "UDP" -> BasicTunAwait.UDP_ECHO_COUNTERS
+                            "DNS/UDP" -> BasicTunAwait.DNS_UDP_COUNTERS
+                            else -> BasicTunAwait.OTHER_COUNTERS
+                        }
+                        val after = observeBasicTunAwait(stage, index + 1) {
+                            verifyTunAdvanced(before, sent, received)
+                        }
                         Log.i(TAG, "Сеанс ${index + 1}: $protocol $sent/$received байт, TUN " +
                             "+${after.tunSentPackets - before.tunSentPackets}/+${after.tunReceivedPackets - before.tunReceivedPackets}")
                         reportProgress("session${index + 1}=$protocol:$sent/$received")
@@ -147,12 +160,14 @@ class TunTransportInstrumentedTest {
                     val udp = DatagramSocket().also { activeUdp = it }
                     assertArrayEquals(byteArrayOf(71), exchangeTcp(tcp, ip, byteArrayOf(71)))
                     assertArrayEquals(byteArrayOf(72), exchangeUdp(udp, ip, 39_052, byteArrayOf(72)))
-                    runBlocking {
-                        withTimeout(TIMEOUT.toLong()) {
-                            VpnController.transport.first { current ->
-                                current != null && current.openedTcp > before.openedTcp &&
-                                    current.openedUdp > before.openedUdp && current.openedTcp > current.closedTcp &&
-                                    current.openedUdp > current.closedUdp
+                    observeBasicTunAwait(BasicTunAwait.CONNECTIONS_OPEN, index + 1) {
+                        runBlocking {
+                            withTimeout(TIMEOUT.toLong()) {
+                                VpnController.transport.first { current ->
+                                    current != null && current.openedTcp > before.openedTcp &&
+                                        current.openedUdp > before.openedUdp && current.openedTcp > current.closedTcp &&
+                                        current.openedUdp > current.closedUdp
+                                }
                             }
                         }
                     }
@@ -167,7 +182,9 @@ class TunTransportInstrumentedTest {
                             reportPhase("$session: запрашиваю остановку")
                             instrumentation.runOnMainSync { VpnController.stop() }
                             val stopped = awaitTransition("$session: остановка", VpnState.Stopping)
-                            awaitRouteRemoval(connectivity, ip)
+                            observeBasicTunAwait(BasicTunAwait.AFTER_STOP_ROUTE_REMOVAL, index + 1) {
+                                awaitRouteRemoval(connectivity, ip)
+                            }
                             if (failure == null) {
                                 assertEquals("$session: не завершён штатно. ${vpnDetails()}", VpnState.Idle, stopped)
                                 val final = snapshot()
@@ -249,29 +266,36 @@ class TunTransportInstrumentedTest {
         onTcpFailure: ((String, IOException) -> Unit)? = null,
         onUdpReceiveTimeout: ((UdpExchange) -> Unit)? = null,
         tcpReadAttempt: Int? = null,
+        originOrdinal: Int? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
-        val tcp = if (tcpReadAttempt == null) {
+        val tcp = if (originOrdinal != null) org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("TCP", false, originOrdinal) else if (tcpReadAttempt == null) {
             byteArrayOf(1, 2, 3, 4, 97)
         } else {
             // TCR1 and the ordinal occupy the same five bytes as the untagged echo.
             byteArrayOf(0x54, 0x43, 0x52, 0x31, tcpReadAttempt.toByte())
         }
         Socket(Proxy.NO_PROXY).use { client ->
-            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, onTcpFailure))
+            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, onTcpFailure) {
+                if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.connected(client, "TCP", originOrdinal) }
+            })
+            if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.verified(client); org.adaptivedpi.android.vpn.RepeatedOriginHooks.closed(client) }
         }
         verified("TCP", tcp.size, tcp.size)
 
-        val udp = byteArrayOf(5, 4, 3, 2, -14)
+        val udp = originOrdinal?.let { org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("UDP", false, it) } ?: byteArrayOf(5, 4, 3, 2, -14)
         DatagramSocket().use { client ->
-            val reply = exchangeUdp(client, ip, 39_052, udp) {
+            val reply = exchangeUdp(client, ip, 39_052, udp, afterConnect = {
+                if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.connected(client, "UDP", originOrdinal) }
+            }) {
                 onUdpReceiveTimeout?.invoke(UdpExchange.UDP_ECHO)
             }
             assertArrayEquals("UDP echo", udp, reply)
+            if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.verified(client); org.adaptivedpi.android.vpn.RepeatedOriginHooks.closed(client) }
         }
         verified("UDP", udp.size, udp.size)
 
-        val dns = byteArrayOf(
+        val dns = originOrdinal?.let { org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("DNS", false, it) } ?: byteArrayOf(
             0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
             7, 101, 120, 97, 109, 112, 108, 101, 4, 116, 101, 115, 116, 0, 0, 1, 0, 1,
         )
@@ -281,10 +305,13 @@ class TunTransportInstrumentedTest {
             this[7] = 1
         } + byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192.toByte(), 0, 2, 45)
         DatagramSocket().use { client ->
-            val reply = exchangeUdp(client, ip, 39_053, dns) {
+            val reply = exchangeUdp(client, ip, 39_053, dns, afterConnect = {
+                if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.connected(client, "DNS", originOrdinal) }
+            }) {
                 onUdpReceiveTimeout?.invoke(UdpExchange.DNS_UDP)
             }
             assertArrayEquals("DNS A через UDP", dnsReply, reply)
+            if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.verified(client); org.adaptivedpi.android.vpn.RepeatedOriginHooks.closed(client) }
         }
         verified("DNS/UDP", dns.size, dnsReply.size)
     }
@@ -294,11 +321,13 @@ class TunTransportInstrumentedTest {
         ip: InetAddress,
         payload: ByteArray,
         onFailure: ((String, IOException) -> Unit)? = null,
+        afterConnect: () -> Unit = {},
     ): ByteArray {
         client.soTimeout = TIMEOUT
         var phase = "tcpConnect"
         try {
             client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
+            afterConnect()
             phase = "tcpWrite"
             client.getOutputStream().write(payload)
             phase = "tcpReadFully"
@@ -314,10 +343,12 @@ class TunTransportInstrumentedTest {
         ip: InetAddress,
         port: Int,
         payload: ByteArray,
+        afterConnect: () -> Unit = {},
         onReceiveTimeout: (() -> Unit)? = null,
     ): ByteArray {
         client.soTimeout = TIMEOUT
         client.connect(InetSocketAddress(ip, port))
+        afterConnect()
         client.send(DatagramPacket(payload, payload.size))
         val packet = DatagramPacket(ByteArray(512), 512)
         try {
@@ -395,3 +426,27 @@ class TunTransportInstrumentedTest {
         const val TAG = "TunTransportTest"
     }
 }
+
+private enum class BasicTunAwait {
+    BEFORE_VPN_ROUTE_REMOVAL,
+    ROUTE_INSTALL,
+    TCP_COUNTERS,
+    UDP_ECHO_COUNTERS,
+    DNS_UDP_COUNTERS,
+    OTHER_COUNTERS,
+    CONNECTIONS_OPEN,
+    AFTER_STOP_ROUTE_REMOVAL,
+}
+
+private inline fun <T> observeBasicTunAwait(stage: BasicTunAwait, session: Int, block: () -> T): T {
+    try {
+        return block()
+    } catch (error: TimeoutCancellationException) {
+        // Keep the original timeout and its stack. This diagnostic carries only the test stage.
+        runCatching { error.addSuppressed(BasicTunAwaitEvidence(stage, session)) }
+        throw error
+    }
+}
+
+private class BasicTunAwaitEvidence(stage: BasicTunAwait, session: Int) :
+    Exception("stage=${stage.name} session=$session", null, false, false)
