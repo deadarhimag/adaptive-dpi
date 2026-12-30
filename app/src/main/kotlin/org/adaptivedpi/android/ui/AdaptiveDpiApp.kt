@@ -446,7 +446,8 @@ private fun DiagnosticsScreen(vpnState: VpnState, transport: TransportSnapshot?,
             Text(
                 stringResource(
                     R.string.vpn_transport_counters, transport.tunSentPackets, transport.tunReceivedPackets,
-                    transport.sentBytes, transport.receivedBytes, transport.connections, transport.errors,
+                    transport.sentBytes, transport.receivedBytes, transport.connections,
+                    transport.errorsCountPrefix, transport.errors,
                 ),
             )
         }
