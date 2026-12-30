@@ -305,7 +305,7 @@ if [[ "$mode" == --extended ]]; then
       b = "(true|false)"
       iteration = "(warmup|measured)/" n
       upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
-      exchange = "^repeatedSessions phase=(tcpConnect|tcpWrite|tcpReadFully) iteration=" iteration " worker=" n " exchange=" n "$"
+      exchange = "^repeatedSessions (phase=(tcpConnect|tcpWrite|tcpReadFully)|phase=udpReceive kind=(UDP_ECHO|DNS_UDP)) iteration=" iteration " worker=" n " exchange=" n "$"
       prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
       counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \

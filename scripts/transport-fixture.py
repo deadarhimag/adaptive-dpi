@@ -72,12 +72,42 @@ class TcpEcho(socketserver.BaseRequestHandler):
             observation.record("finish", failure)
 
 
+class UdpReplyEvidence:
+    def __init__(self, kind):
+        self.kind = kind
+        self.seen = set()
+
+    def record(self, outcome):
+        # Каждый UDPServer обрабатывает запросы последовательно. Одной записи
+        # каждого исхода на сервер достаточно для наблюдения за весь запуск.
+        if outcome in self.seen:
+            return
+        self.seen.add(outcome)
+        try:
+            print(f"UDP_REPLY kind={self.kind} outcome={outcome} sameExchange=UNKNOWN", flush=True)
+        except Exception:
+            # Отказ вывода не должен менять результат sendto.
+            pass
+
+
+def send_udp_reply(handler, sock, reply):
+    evidence = getattr(handler.server, "udp_reply_evidence", None)
+    try:
+        sent = sock.sendto(reply, handler.client_address)
+    except OSError:
+        if evidence is not None:
+            evidence.record("SEND_ERROR")
+        raise
+    if evidence is not None and sent == len(reply):
+        evidence.record("OS_ACCEPTED")
+
+
 class UdpEcho(socketserver.BaseRequestHandler):
     def handle(self):
         data, sock = self.request
         if data == b"adaptive-udp-large":
             data = bytes(index % 256 for index in range(1400))
-        sock.sendto(data, self.client_address)
+        send_udp_reply(self, sock, data)
         print(f"UDP echo: {len(data)} bytes", flush=True)
 
 
@@ -85,7 +115,7 @@ class DnsFixture(socketserver.BaseRequestHandler):
     def handle(self):
         data, sock = self.request
         if data == QUERY:
-            sock.sendto(ANSWER, self.client_address)
+            send_udp_reply(self, sock, ANSWER)
             print(f"DNS/UDP: {len(data)}/{len(ANSWER)} bytes", flush=True)
 
 
@@ -193,6 +223,8 @@ def main():
         if args.https_certificate:
             servers.append(start_https(address, args.https_certificate, args.https_key))
         if args.extended:
+            udp.udp_reply_evidence = UdpReplyEvidence("UDP_ECHO")
+            dns.udp_reply_evidence = UdpReplyEvidence("DNS_UDP")
             servers.append(LongTcpServer((address, 39055)))
             counter = socketserver.ThreadingTCPServer((address, 39057), FixtureCounter)
             counter.long_tcp = servers[-1]

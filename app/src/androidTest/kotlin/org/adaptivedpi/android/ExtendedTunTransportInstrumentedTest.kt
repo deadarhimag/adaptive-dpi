@@ -306,7 +306,13 @@ class ExtendedTunTransportInstrumentedTest {
                                 failures.set(worker, TcpWorkerFailure(phase, exchange + 1, error))
                             }
                         }
-                        fixture.exchangeAll(ip, onTcpFailure) { _, up, down -> sent += up; received += down }
+                        fixture.exchangeAll(ip, onTcpFailure, onUdpReceiveTimeout = { kind ->
+                            Log.e(
+                                TAG,
+                                "repeatedSessions phase=udpReceive kind=${kind.name} iteration=$counterCheck " +
+                                    "worker=${worker + 1} exchange=${exchange + 1}",
+                            )
+                        }) { _, up, down -> sent += up; received += down }
                     }
                     sent to received
                 }
