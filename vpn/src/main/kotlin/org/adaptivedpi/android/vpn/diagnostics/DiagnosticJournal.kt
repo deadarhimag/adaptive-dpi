@@ -82,15 +82,18 @@ internal class DiagnosticJournal(
         return elapsed < maxAgeMillis
     }
 
-    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds) {
+    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds): List<DiagnosticEvent> {
         val header = diagnosticLossHeader(historyLosses) + exitIdsHeader(exitIds)
-        writeFile(journal, header, bounded(events, exitIds))
+        val retained = bounded(events, exitIds)
+        writeFile(journal, header, retained)
         processExitIds = exitIds
+        return retained
     }
 
     fun writeCrash(event: DiagnosticEvent) = crash.replace(event)
     fun markActive(event: DiagnosticEvent) = active.replace(event)
-    fun clearCrash() = crash.replace(null)
+    fun clearCrashIfUnchanged(expected: DiagnosticEvent) = crash.clearIfUnchanged(expected)
+    fun clearActiveIfUnchanged(expected: DiagnosticEvent) = active.clearIfUnchanged(expected)
     fun clearActive() = active.replace(null)
 
     private fun exitIdsHeader(ids: List<UUID>) = if (ids.isEmpty()) "" else "$EXIT_IDS_PREFIX${ids.joinToString(",")}\n"
@@ -138,6 +141,12 @@ internal class DiagnosticJournal(
         fun replace(event: DiagnosticEvent?) {
             readRows()
             write(event)
+        }
+
+        // Сверка и очистка используют тот же монитор, что и запись новой метки.
+        @Synchronized
+        fun clearIfUnchanged(expected: DiagnosticEvent) {
+            if (readRows().entries.firstOrNull() == expected) write(null)
         }
 
         private fun readRows(): DiagnosticLines<DiagnosticEvent> = try {
