@@ -200,6 +200,15 @@ def counter_comparisons(marker):
     if fields["sameSession"] != "true":
         return iteration + " counterSnapshot=other-session"
 
+    growth = []
+    for key in ("tunSent", "tunReceived"):
+        values, reported = fields[key].split(":")
+        actual, baseline = map(int, values.split(">"))
+        grew = actual > baseline
+        if grew != (reported == "true"):
+            return ""
+        growth.append(f"{key}Grew={'true' if grew else 'false'}")
+
     relations = []
     for key in ("payloadSent", "payloadReceived"):
         values, equality = fields[key].split(":")
@@ -213,7 +222,7 @@ def counter_comparisons(marker):
         else:
             relation = "equal"
         relations.append(f"{key}Relation={relation}")
-    return iteration + " counterSnapshot=baseline-session " + " ".join(relations)
+    return iteration + " counterSnapshot=baseline-session " + " ".join(growth + relations)
 
 
 def failure_annotation(instrumentation, filtered_log):
