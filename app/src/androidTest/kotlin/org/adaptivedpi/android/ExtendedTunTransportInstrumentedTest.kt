@@ -135,14 +135,22 @@ class ExtendedTunTransportInstrumentedTest {
     @Test(timeout = 120_000)
     fun tcpDownloadSurvivesSeventySecondsThroughTun() = withSession {
         val before = snapshot()
-        connect(LONG_TCP).use { socket ->
-            socket.getOutputStream().write('D'.code)
+        connect(LONG_TCP, onConnectFailure = { error ->
+            recordTcpDownloadPhase(error, TcpDownloadPhase.connect)
+        }).use { socket ->
+            try {
+                socket.getOutputStream().write('D'.code)
+            } catch (error: IOException) {
+                recordTcpDownloadPhase(error, TcpDownloadPhase.commandWrite)
+                throw error
+            }
             val started = SystemClock.elapsedRealtime()
             val input = DataInputStream(socket.getInputStream())
             repeat(SAMPLES) { sample ->
                 val value = try {
                     input.readInt()
                 } catch (error: IOException) {
+                    recordTcpDownloadPhase(error, TcpDownloadPhase.readInt)
                     runCatching {
                         val kind = when (error) {
                             is EOFException -> "eof"
@@ -1028,6 +1036,14 @@ private class FinalCounterPayloadEvidence(message: String) : Exception(message, 
 private class TcpConnectEvidence(message: String) : Exception(message, null, false, false)
 
 private class FullyIdleTcpTimeoutEvidence(message: String) : Exception(message, null, false, false)
+
+private enum class TcpDownloadPhase { connect, commandWrite, readInt }
+
+private fun recordTcpDownloadPhase(error: IOException, phase: TcpDownloadPhase) {
+    runCatching { error.addSuppressed(TcpDownloadPhaseEvidence("phase=${phase.name}")) }
+}
+
+private class TcpDownloadPhaseEvidence(message: String) : Exception(message, null, false, false)
 
 class D01OutboundCloseInstrumentedTest {
     @Test(timeout = 60_000)

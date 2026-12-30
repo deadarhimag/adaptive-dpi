@@ -239,7 +239,7 @@ def tcp_connect_evidence(trace, marker):
     first_project = next((index for index, frame in enumerate(frames)
                           if frame.startswith("\tat org.adaptivedpi.android.")), 0)
     if (first_project < 1
-            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:593)"
+            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:601)"
             or not re.fullmatch(r"\tat java\.util\.concurrent\.FutureTask\.get\(FutureTask\.java:[1-9][0-9]*\)",
                                 frames[first_project - 1])):
         return None
