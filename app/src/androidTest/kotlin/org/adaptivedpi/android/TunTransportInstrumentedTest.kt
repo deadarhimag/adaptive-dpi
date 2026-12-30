@@ -66,7 +66,11 @@ class TunTransportInstrumentedTest {
                 assertOnlyFixtureRoute(connectivity, address)
                 val before = snapshot()
                 runBlocking {
-                    assertTrue("Контрольный запрос должен подтвердить содержимое", TransportTestHooks.checkFixtureResource(address, cert, false))
+                    val failure = TransportTestHooks.fixtureControlFailure(address, cert)
+                    assertTrue(
+                        "Контрольный запрос должен подтвердить содержимое" + (failure?.let { ": $it" } ?: ""),
+                        failure == null,
+                    )
                     val control = withTimeout(TIMEOUT.toLong()) {
                         VpnController.transport.first {
                             it != null && it.openedTcp > before.openedTcp && it.tunReceivedPackets > before.tunReceivedPackets
