@@ -125,7 +125,7 @@ TRACE = (
 )
 
 
-def has_framed_failure(text, completed, failed_method):
+def has_framed_result(text, completed, failed_method, *, match_summary_trace=False):
     # am -r печатает поля Bundle по порядку ключей. Произвольный stream
     # или stack не может служить границей следующего статуса.
     suite = re.escape(SUITE)
@@ -149,12 +149,39 @@ def has_framed_failure(text, completed, failed_method):
         else:
             stream = r"INSTRUMENTATION_STATUS: stream=\.\n"
         parts.append(header + stream + footer + rf"{status}\n")
-    parts.append(
-        r"INSTRUMENTATION_RESULT: stream=\n{1,3}Time: [0-9]+(?:[.,][0-9]+)?\n"
-        rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n{TRACE}\n"
-        rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n{{2,4}}INSTRUMENTATION_CODE: -1\n"
-    )
+    parts.append(r"INSTRUMENTATION_RESULT: stream=\n{1,3}Time: [0-9]+(?:[.,][0-9]+)?\n")
+    if failed_method is None:
+        parts.append(rf"\n{{0,2}}OK \({len(TESTS)} tests\)\n")
+    else:
+        summary_trace = r"(?P=trace)" if match_summary_trace else TRACE
+        parts.append(
+            rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n{summary_trace}\n"
+            rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n"
+        )
+    parts.append(r"\n{1,3}INSTRUMENTATION_CODE: -1\n")
     return re.fullmatch("".join(parts), text) is not None
+
+
+def has_framed_failure(text, completed, failed_method):
+    return has_framed_result(text, completed, failed_method)
+
+
+def long_dial_qualification(instrumentation, witness):
+    limit = 256 * 1024
+    with instrumentation.open("rb") as source:
+        raw = source.read(limit + 1)
+    if len(raw) > limit or re.search(rb"::|##\[|[\x00-\x08\x0b-\x1f\x7f]", raw):
+        return False
+    text = raw.decode("utf-8")
+    completed, _ = read_protocol(text)
+    method = "fullyIdleTcpClosesThroughTunAndReleasesTheConnection"
+    if completed.get(method) != 0 or any(status not in (0, -2) for status in completed.values()):
+        return False
+    failed = [test for test, status in completed.items() if status == -2]
+    if len(failed) > 1 or not has_framed_result(text, completed, next(iter(failed), None), match_summary_trace=True):
+        return False
+    with witness.open("rb") as source:
+        return source.read(64) == b"socketCreated\n"
 
 
 def marker_stage(marker, failed_method):
@@ -200,6 +227,15 @@ def counter_comparisons(marker):
     if fields["sameSession"] != "true":
         return iteration + " counterSnapshot=other-session"
 
+    growth = []
+    for key in ("tunSent", "tunReceived"):
+        values, reported = fields[key].split(":")
+        actual, baseline = map(int, values.split(">"))
+        grew = actual > baseline
+        if grew != (reported == "true"):
+            return ""
+        growth.append(f"{key}Grew={'true' if grew else 'false'}")
+
     relations = []
     for key in ("payloadSent", "payloadReceived"):
         values, equality = fields[key].split(":")
@@ -213,7 +249,7 @@ def counter_comparisons(marker):
         else:
             relation = "equal"
         relations.append(f"{key}Relation={relation}")
-    return iteration + " counterSnapshot=baseline-session " + " ".join(relations)
+    return iteration + " counterSnapshot=baseline-session " + " ".join(growth + relations)
 
 
 def failure_annotation(instrumentation, filtered_log):
@@ -279,10 +315,20 @@ def main():
     mode.add_argument("--saf-fixture", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
     mode.add_argument("--failure-annotation", type=Path, metavar="FILTERED_LOG")
+    mode.add_argument("--long-dial-witness", type=Path, metavar="FILTERED_LOG")
     parser.add_argument("instrumentation", type=Path)
     parser.add_argument("junit", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.long_dial_witness is not None:
+        if args.junit is not None or args.output is not None:
+            parser.error("Для long dial нужны только протокол и отфильтрованный маркер")
+        try:
+            if long_dial_qualification(args.instrumentation, args.long_dial_witness):
+                print("Extended long dial qualification=socketCreated")
+        except (OSError, ValueError):
+            pass
+        return
     if args.failure_annotation is not None:
         if args.junit is not None or args.output is not None:
             parser.error("Для аннотации нужны только протокол и отфильтрованный журнал")

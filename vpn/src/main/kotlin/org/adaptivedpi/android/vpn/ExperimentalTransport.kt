@@ -118,7 +118,9 @@ internal class ExperimentalTransport(
             outbound.updateNetwork(VpnOutboundSocketPolicy(service, network))
             relay = HevLoopbackRelay(
                 outbound, target, sessionLimit, failures, flowRecorder,
-                target?.let { TransportTestHooks.longTcpAdmissionObserver(diagnostics.id) }, onFailure,
+                observeTcpRequest = target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) },
+                observeTcpAdmission = target?.let { TransportTestHooks.longTcpAdmissionObserver(diagnostics.id) },
+                onListenerFailure = onFailure,
             )
         } catch (error: Throwable) {
             runCatching(outbound::close).exceptionOrNull()?.let(error::addSuppressed)

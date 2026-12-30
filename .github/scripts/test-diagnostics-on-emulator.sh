@@ -17,6 +17,8 @@ emulator_log="$log_dir/emulator.log"
 emulator_pid=
 fixture_pid=
 extended_log_pid=
+long_dial_dir=
+long_dial_pipeline_completed=false
 tcp_read_pair_dir=
 tcp_read_pair_enabled=false
 extended_filter_pid=
@@ -164,6 +166,20 @@ cleanup() {
           --failure-annotation "$log_dir/extended-live.log" "$log_dir/extended-instrumentation.log" 2>/dev/null) || annotation=
     fi
   fi
+  if [[ -n "$long_dial_dir" ]]; then
+    local long_dial_head long_dial_result
+    if $long_dial_pipeline_completed &&
+        [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
+          "$log_stop" == requested && "$filter_status" == 0 && ( "$log_status" == 0 || "$log_status" == 143 ) ]] &&
+        long_dial_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$long_dial_head" == "$GITHUB_SHA" ]] &&
+        long_dial_result=$(python3 .github/scripts/verify-extended-transport-results.py \
+          --long-dial-witness "$long_dial_dir/witness" "$log_dir/extended-instrumentation.log" 2>/dev/null) &&
+        [[ "$long_dial_result" == 'Extended long dial qualification=socketCreated' ]]; then
+      printf '%s\n' "$long_dial_result" || true
+    fi
+    rm -f -- "$long_dial_dir/witness" || true
+    rmdir -- "$long_dial_dir" || true
+  fi
   if [[ -z "$annotation" ]] && (( status != 0 )) && extended_annotation_checkout_matches; then
     if ! $extended_invocation_started && [[ -z "$extended_log_pid" && ! -e "$log_dir/extended-instrumentation.log" ]]; then
       case "$extended_startup_failure" in
@@ -180,23 +196,41 @@ cleanup() {
     printf '::error title=Extended::%s\n' "$annotation" >&2 || true
   fi
   # Snapshot the flushed fixture milestones before either process is stopped.
+  local pair_ready=false
   if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
       [[ "$mode" == --extended && "$log_stop" == requested &&
         ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
-    local pair_head pair_line
-    if $tcp_read_pair_enabled && [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
-        pair_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$pair_head" == "$GITHUB_SHA" ]] &&
-        [[ "$annotation" == 'method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpReadFully' ]]; then
+    pair_ready=true
+  fi
+  local pair_head
+  if (( status != 0 )) && $extended_verifier_failed &&
+      [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      pair_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$pair_head" == "$GITHUB_SHA" ]] &&
+      [[ "$annotation" == 'method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpReadFully' ]]; then
+    local pair_line pair_status=gate-not-produced
+    if $pair_ready && $tcp_read_pair_enabled; then
+      pair_status=reducer-rejected
       local pair_pattern='^Extended TCP read pair=same-exchange clientOutcome=(eof|timeout|socket|io) fixtureProgress=(request-observed|reply-written fixtureLocalReply=complete|handler-finished fixtureLocalReply=(none|partial|complete) handlerOutcome=(eof|timeout|reset|io|other))$'
       if pair_line=$(python3 .github/scripts/project-extended-tcp-read.py \
-          "$tcp_read_pair_dir/client.log" "$fixture_log" --pair-json "$tcp_read_pair_dir/pair.json" 2>/dev/null) &&
-          [[ "$pair_line" =~ $pair_pattern ]]; then
-        printf '%s\n' "$pair_line" || true
+          "$tcp_read_pair_dir/client.log" "$fixture_log" --pair-json "$tcp_read_pair_dir/pair.json" 2>/dev/null); then
+        case "$pair_line" in
+          'Extended TCP read pairStatus=client-unconfirmed') pair_status=client-unconfirmed ;;
+          'Extended TCP read pairStatus=fixture-unconfirmed') pair_status=fixture-unconfirmed ;;
+          *)
+            if [[ "$pair_line" =~ $pair_pattern ]]; then
+              printf '%s\n' "$pair_line" || true
+              pair_status=
+            fi
+            ;;
+        esac
       fi
-    else
-      python3 .github/scripts/project-extended-tcp-read.py \
-        "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
     fi
+    if [[ -n "$pair_status" ]]; then
+      printf 'Extended TCP read pairStatus=%s\n' "$pair_status" || true
+    fi
+  elif $pair_ready; then
+    python3 .github/scripts/project-extended-tcp-read.py \
+      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
@@ -230,7 +264,7 @@ cleanup() {
     sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
   fi
   if [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
+    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port"
     rmdir -- "$tls_dir"
   fi
 }
@@ -366,7 +400,9 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
-if [[ "$mode" == --extended ]]; then fixture_args+=(--extended); fi
+if [[ "$mode" == --extended ]]; then
+  fixture_args+=(--extended --held-tcp-port-file "$tls_dir/held-tcp-port")
+fi
 python3 scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
   --https-certificate "$tls_dir/cert.pem" --https-key "$tls_dir/key.pem" > "$fixture_log" 2>&1 &
 fixture_pid=$!
@@ -380,6 +416,17 @@ if ! grep -qx ready "$fixture_log"; then
   extended_startup_fail fixture-ready "Локальный стенд TCP/UDP/DNS не запустился."
 fi
 if [[ "$mode" == --extended ]]; then
+  # Файл принадлежит этому запуску. Стенд удерживает сокет до конца теста.
+  held_port_file="$tls_dir/held-tcp-port"
+  if [[ ! -r "$held_port_file" ]] ||
+      ! IFS= read -r held_tcp_port < "$held_port_file" ||
+      [[ ! "$held_tcp_port" =~ ^[1-9][0-9]{0,4}$ ]] ||
+      ! (( held_tcp_port >= 1024 && held_tcp_port <= 65535 &&
+        (held_tcp_port < 39052 || held_tcp_port > 39058) )) ||
+      ! cmp -s -- "$held_port_file" <(printf '%s\n' "$held_tcp_port") ||
+      ! kill -0 "$fixture_pid" 2>/dev/null; then
+    fail "Стенд не подтвердил порт сценария held TCP."
+  fi
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
@@ -387,9 +434,20 @@ if [[ "$mode" == --extended ]]; then
     extended_new_projection_ready=true
   fi
   # Сохраняем только структурированные маркеры отказа. Raw logcat и stderr не выгружаются.
+  long_dial_nonce=
+  long_dial_args=()
+  long_dial_file=
+  if [[ "${GITHUB_ACTIONS:-}" == true ]] &&
+      long_dial_nonce=$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null) &&
+      [[ "$long_dial_nonce" =~ ^[0-9a-f]{32}$ ]] &&
+      long_dial_dir=$(mktemp -d "$RUNNER_TEMP/long-dial.XXXXXXXX"); then
+    long_dial_args=(-e longDialQualification "$long_dial_nonce")
+    long_dial_file="$long_dial_dir/witness"
+  fi
   tcp_read_client_log=
   if $tcp_read_pair_enabled; then tcp_read_client_log="$tcp_read_pair_dir/client.log"; fi
-  exec {extended_log_fd}> >(LC_ALL=C awk -v tcp_client="$tcp_read_client_log" -v session_timeout_log="$log_dir/repeated-session-timeouts.log" -v worker_failure_log="$log_dir/repeated-worker-failure.log" '
+  exec {extended_log_fd}> >(LC_ALL=C awk -v long_dial_nonce="$long_dial_nonce" -v long_dial_file="$long_dial_file" \
+      -v tcp_client="$tcp_read_client_log" -v session_timeout_log="$log_dir/repeated-session-timeouts.log" -v worker_failure_log="$log_dir/repeated-worker-failure.log" '
     BEGIN {
       n = "[0-9]{1,19}"
       b = "(true|false)"
@@ -414,6 +472,14 @@ if [[ "$mode" == --extended ]]; then
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
         " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
     }
+    /^longDialQualification / {
+      key = "longDialQualification nonce=" long_dial_nonce
+      if (length(long_dial_file) && index($0, key) == 1 && ++long_dial_count <= 2) {
+        print ($0 == key " outcome=socketCreated" ? "socketCreated" : "invalid") > long_dial_file
+        fflush(long_dial_file)
+      }
+      next
+    }
     $0 ~ tcp_read {
       if (!length(tcp_client)) next
       if (++paired <= 128) print > tcp_client
@@ -432,16 +498,19 @@ if [[ "$mode" == --extended ]]; then
   ' > "$log_dir/extended-live.log" 2>/dev/null)
   extended_filter_pid=$!
   timeout -k 3s 550s "$adb" -s "$serial" logcat -b main -T 200 -v raw \
-    ExtendedTunTest:E '*:S' >&"$extended_log_fd" 2>/dev/null &
+    ExtendedTunTest:E LongDialQual47:E '*:S' >&"$extended_log_fd" 2>/dev/null &
   extended_log_pid=$!
   exec {extended_log_fd}>&-
   extended_invocation_started=true
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
+    "${long_dial_args[@]}" \
+    -e heldTcpPort "$held_tcp_port" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
+  long_dial_pipeline_completed=true
   python3 .github/scripts/verify-extended-transport-results.py \
     "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
     status=$?

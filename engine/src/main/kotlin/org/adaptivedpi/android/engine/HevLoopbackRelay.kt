@@ -64,6 +64,7 @@ class HevLoopbackRelay internal constructor(
     private val udpIdleTimeoutMillis: Long = 60_000,
     private val closeRelaySocket: (Closeable) -> Unit = Closeable::close,
     private val onPreAuthRegistered: ((SocketAddress) -> Unit)? = null,
+    private val observeTcpRequest: ((InetSocketAddress) -> Unit)? = null,
     private val observeTcpAdmission: ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null,
     private val onListenerFailure: () -> Unit,
 ) : Closeable {
@@ -85,11 +86,13 @@ class HevLoopbackRelay internal constructor(
         maxSessions: Int,
         failures: TransportFailureReporter,
         flows: FlowObserver,
+        observeTcpRequest: ((InetSocketAddress) -> Unit)?,
         observeTcpAdmission: ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)?,
         onListenerFailure: () -> Unit,
     ) : this(
         transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
-        observeTcpAdmission = observeTcpAdmission, onListenerFailure = onListenerFailure,
+        observeTcpRequest = observeTcpRequest, observeTcpAdmission = observeTcpAdmission,
+        onListenerFailure = onListenerFailure,
     )
 
     init { require(maxSessions > 0 && tcpIdleTimeoutMillis > 0 && udpIdleTimeoutMillis > 0) }
@@ -260,6 +263,9 @@ class HevLoopbackRelay internal constructor(
     }
 
     private fun tcp(peer: Peer, input: DataInputStream, output: DataOutputStream, endpoint: Endpoint) {
+        observeTcpRequest?.let { observer ->
+            runCatching { observer(InetSocketAddress(endpoint.address, endpoint.port)) }
+        }
         observe(TCP_READ, peer) { checkDestination(endpoint) }
         val key = FlowKey(endpoint.address, endpoint.port)
         val connectStarted = System.nanoTime()

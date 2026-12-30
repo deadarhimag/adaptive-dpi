@@ -122,6 +122,7 @@ private class PreflightReceiverWaitEvidence(message: String) : Exception(message
 private class LongDialAdmissionEvidence(message: String) : Exception(message, null, false, false)
 
 private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
+private class PrepareIngressEvidence(message: String) : Exception(message, null, false, false)
 
 private class UdpStopJournalEvidence(projected: Boolean) :
     Exception(if (projected) "projection=projected" else "projection=rejected", null, false, false)
@@ -202,13 +203,26 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 120_000)
     fun fullyIdleTcpClosesThroughTunAndReleasesTheConnection() {
+        val qualification = InstrumentationRegistry.getArguments().getString("longDialQualification")
+            ?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+        var finish: (() -> Int)? = null
+        var socketCreated = false
+        val onConnected: ((() -> Int) -> Unit)? = qualification?.let { { snapshot -> finish = snapshot } }
         val session = withSession(fullyIdleTcp = true) { session ->
             val before = snapshot()
-            connect(LONG_TCP, readTimeout = 80_000, longDialSession = session, onConnectFailure = { error ->
-                recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp")
-            }).use { socket ->
-                socket.getOutputStream().write('I'.code)
-                assertEquals('I'.code, socket.getInputStream().read())
+            connect(
+                LONG_TCP, readTimeout = 80_000, longDialSession = session,
+                onLongDialConnected = onConnected,
+                onConnectFailure = { error -> recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp") },
+            ).use { socket ->
+                try {
+                    socket.getOutputStream().write('I'.code)
+                    assertEquals('I'.code, socket.getInputStream().read())
+                } finally {
+                    val snapshot = finish
+                    finish = null
+                    socketCreated = snapshot != null && runCatching(snapshot).getOrNull() == 1
+                }
                 observeSessionTimeout(null, "idleCounters", fullyIdleTcp = true) { verifyCounters(before, 1, 1) }
                 val started = SystemClock.elapsedRealtime()
                 try {
@@ -229,15 +243,24 @@ class ExtendedTunTransportInstrumentedTest {
             awaitTransportJournal(session)
         }.filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
         Log.i(TAG, "Idle TCP: записей о тайм-ауте " + timeouts.size)
+        if (qualification != null && socketCreated) {
+            runCatching { Log.e("LongDialQual47", "longDialQualification nonce=$qualification outcome=socketCreated") }
+        }
     }
 
     @Test(timeout = 55_000)
     fun stopClosesTcpHeldInPrepareBeforeServerAccepts() {
+        val configuredPort = InstrumentationRegistry.getArguments().getString("heldTcpPort")
+        val heldPort = if (configuredPort == null) PREPARE_TCP else {
+            checkNotNull(configuredPort.toIntOrNull()?.takeIf {
+                it in 1024..65_535 && it !in 39_052..39_058 && it.toString() == configuredPort
+            }) { "Стенд передал недопустимый порт сценария held TCP." }
+        }
         val acceptedBefore = acceptedByFixture()
         val session = withSession { session ->
-            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, PREPARE_TCP))
+            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, heldPort))
             try {
-                raceStopWithTcp(PREPARE_TCP, holdPreparation = true, trace = trace)
+                raceStopWithTcp(heldPort, holdPreparation = true, trace = trace)
                 session
             } finally {
                 TransportTestHooks.endTcpPrepareObservation(trace)
@@ -612,10 +635,17 @@ class ExtendedTunTransportInstrumentedTest {
                 prepared.get(6, TimeUnit.SECONDS)
             } catch (error: TimeoutException) {
                 val mode = if (holdPreparation) "held" else "blocking"
+                val dialAtTimeout = dialState.get()
                 if (trace != null) {
-                    runCatching { error.addSuppressed(PrepareWaitEvidence("relayStage=${trace.stage()}")) }
+                    runCatching {
+                        val (stage, ingress) = trace.snapshot()
+                        error.addSuppressed(PrepareWaitEvidence("relayStage=$stage"))
+                        if (stage == "UNOBSERVED") {
+                            error.addSuppressed(PrepareIngressEvidence("ingress=$ingress dial=$dialAtTimeout"))
+                        }
+                    }
                 }
-                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}") }
+                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=$dialAtTimeout") }
                 throw error
             }
             if (!holdPreparation) {
@@ -807,6 +837,7 @@ class ExtendedTunTransportInstrumentedTest {
         port: Int,
         readTimeout: Int = 8_000,
         longDialSession: UUID? = null,
+        onLongDialConnected: ((() -> Int) -> Unit)? = null,
         onConnectFailure: ((IOException) -> Unit)? = null,
     ): Socket {
         var finish: (() -> Int)? = null
@@ -842,6 +873,12 @@ class ExtendedTunTransportInstrumentedTest {
                         }
                     }
                     throw error
+                }
+                finish?.let { snapshot ->
+                    if (onLongDialConnected != null) {
+                        onLongDialConnected(snapshot)
+                        finish = null
+                    }
                 }
             } catch (error: IOException) {
                 runCatching { close() }

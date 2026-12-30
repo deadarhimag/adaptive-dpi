@@ -10,6 +10,7 @@ import java.util.UUID
 @Suppress("NOTHING_TO_INLINE", "UNUSED_PARAMETER")
 internal object TransportTestHooks {
     inline fun tcpPrepareObserver(session: UUID): ((InetSocketAddress) -> ((Socket) -> Unit)?)? = null
+    inline fun tcpRequestObserver(session: UUID): ((InetSocketAddress) -> Unit)? = null
     inline fun tcpPrepareStage(socket: Socket, stage: TcpPrepareStage) = Unit
 
     inline fun longTcpAdmissionObserver(session: UUID): ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null
