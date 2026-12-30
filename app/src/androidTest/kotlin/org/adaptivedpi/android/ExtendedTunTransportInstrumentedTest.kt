@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.adaptivedpi.android.vpn.ExperimentalTarget
+import org.adaptivedpi.android.vpn.TcpPrepareTrace
 import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.TransportTestHooks
 import org.adaptivedpi.android.vpn.VpnController
@@ -116,6 +117,8 @@ private fun stopUdpJournalMarker(entries: List<String>, dropped: Boolean, storag
         "timeout=$timeout other=$other dropped=$dropped storageError=$storageError"
 }
 
+private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
+
 class ExtendedTunTransportInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = checkNotNull(InstrumentationRegistry.getArguments().getString("transportTarget"))
@@ -212,7 +215,15 @@ class ExtendedTunTransportInstrumentedTest {
     @Test(timeout = 55_000)
     fun stopClosesTcpHeldInPrepareBeforeServerAccepts() {
         val acceptedBefore = acceptedByFixture()
-        val session = withSession { raceStopWithTcp(LONG_TCP, holdPreparation = true); it }
+        val session = withSession { session ->
+            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, PREPARE_TCP))
+            try {
+                raceStopWithTcp(PREPARE_TCP, holdPreparation = true, trace = trace)
+                session
+            } finally {
+                TransportTestHooks.endTcpPrepareObservation(trace)
+            }
+        }
         assertEquals("Сервер не должен принять TCP, остановленный в prepare", acceptedBefore, acceptedByFixture())
         assertTrue(awaitTransportJournal(session).any { it.contains("SESSION_CANCELLED") })
     }
@@ -457,12 +468,17 @@ class ExtendedTunTransportInstrumentedTest {
 
     private data class TcpWorkerFailure(val phase: String, val exchange: Int, val error: IOException)
 
-    private fun raceStopWithTcp(port: Int, holdPreparation: Boolean) {
+    private fun raceStopWithTcp(port: Int, holdPreparation: Boolean, trace: TcpPrepareTrace? = null) {
         val before = snapshot()
         val prepared = CompletableFuture<Pair<Socket, Thread>>()
         val resume = CountDownLatch(1)
         TransportTestHooks.afterTcpPrepare = { socket ->
-            if (prepared.complete(socket to Thread.currentThread()) && holdPreparation) {
+            val delivered = if (trace == null) {
+                prepared.complete(socket to Thread.currentThread())
+            } else {
+                trace.completePrepared(socket, prepared)
+            }
+            if (delivered && holdPreparation) {
                 // Stop прерывает рабочие потоки релея. Удержание переживает interrupt,
                 // иначе поток выходит сразу и проверка состояния Stopping становится гонкой.
                 val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12)
@@ -499,6 +515,9 @@ class ExtendedTunTransportInstrumentedTest {
                 prepared.get(6, TimeUnit.SECONDS)
             } catch (error: TimeoutException) {
                 val mode = if (holdPreparation) "held" else "blocking"
+                if (trace != null) {
+                    runCatching { error.addSuppressed(PrepareWaitEvidence("relayStage=${trace.stage()}")) }
+                }
                 runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}") }
                 throw error
             }
@@ -653,7 +672,7 @@ class ExtendedTunTransportInstrumentedTest {
                 throw error
             }
         } catch (error: IOException) {
-            close()
+            runCatching { close() }
             throw error
         }
     }
@@ -718,6 +737,7 @@ class ExtendedTunTransportInstrumentedTest {
         const val TCP_SYN_SENT = "02"
         val WHITESPACE = Regex("\\s+")
         const val COUNTER = 39_057
+        const val PREPARE_TCP = 39_058
         const val SAMPLES = 281
         const val TCP_WORKERS = 4
         const val TCP_WARMUP_SESSIONS = 2

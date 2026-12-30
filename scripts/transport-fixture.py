@@ -152,14 +152,15 @@ class HttpsFixture(http.server.BaseHTTPRequestHandler):
 class LongTcpServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
-    def __init__(self, address):
+    def __init__(self, address, counted_with=None):
         self.accepted = 0
         self.counter_lock = threading.Lock()
+        self.counted_with = self if counted_with is None else counted_with
         super().__init__(address, LongTcpFixture)
 
     def verify_request(self, request, client_address):
-        with self.counter_lock:
-            self.accepted += 1
+        with self.counted_with.counter_lock:
+            self.counted_with.accepted += 1
         return True
 
 
@@ -238,9 +239,11 @@ def main():
         if args.https_certificate:
             servers.append(start_https(address, args.https_certificate, args.https_key))
         if args.extended:
-            servers.append(LongTcpServer((address, 39055)))
+            long_tcp = LongTcpServer((address, 39055))
+            servers.append(long_tcp)
+            servers.append(LongTcpServer((address, 39058), counted_with=long_tcp))
             counter = socketserver.ThreadingTCPServer((address, 39057), FixtureCounter)
-            counter.long_tcp = servers[-1]
+            counter.long_tcp = long_tcp
             servers.append(counter)
         try:
             for server in servers:
