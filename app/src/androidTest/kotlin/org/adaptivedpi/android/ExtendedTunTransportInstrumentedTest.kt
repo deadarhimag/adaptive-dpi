@@ -501,14 +501,12 @@ class ExtendedTunTransportInstrumentedTest {
                         if (failure.phase == "tcpConnect") {
                             recordTcpConnectFailure(error, failure.error, "scenario=repeatedSessions $exchange")
                         }
-                        if (measured) {
-                            runCatching {
-                                Log.e(
-                                    TAG,
-                                    "repeatedSessions phase=${failure.phase} iteration=$counterCheck " +
-                                        "worker=${worker + 1} exchange=${failure.exchange}",
-                                )
-                            }
+                        runCatching {
+                            Log.e(
+                                TAG,
+                                "repeatedSessions phase=${failure.phase} iteration=$counterCheck " +
+                                    "worker=${worker + 1} exchange=${failure.exchange}",
+                            )
                         }
                         if (firstTcpReadAttempt != null && failure.phase == "tcpReadFully") {
                             val attempt = firstTcpReadAttempt + worker * exchangesPerWorker + failure.exchange - 1
