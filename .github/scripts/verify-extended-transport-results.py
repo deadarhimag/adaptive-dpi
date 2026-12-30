@@ -125,7 +125,7 @@ TRACE = (
 )
 
 
-def has_framed_failure(text, completed, failed_method):
+def framed_failure(text, completed, failed_method):
     # am -r печатает поля Bundle по порядку ключей. Произвольный stream
     # или stack не может служить границей следующего статуса.
     suite = re.escape(SUITE)
@@ -151,10 +151,14 @@ def has_framed_failure(text, completed, failed_method):
         parts.append(header + stream + footer + rf"{status}\n")
     parts.append(
         r"INSTRUMENTATION_RESULT: stream=\n{1,3}Time: [0-9]+(?:[.,][0-9]+)?\n"
-        rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n{TRACE}\n"
+        rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n(?P<summary_trace>{TRACE})\n"
         rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n{{2,4}}INSTRUMENTATION_CODE: -1\n"
     )
-    return re.fullmatch("".join(parts), text) is not None
+    return re.fullmatch("".join(parts), text)
+
+
+def has_framed_failure(text, completed, failed_method):
+    return framed_failure(text, completed, failed_method) is not None
 
 
 def marker_stage(marker, failed_method):
@@ -200,6 +204,15 @@ def counter_comparisons(marker):
     if fields["sameSession"] != "true":
         return iteration + " counterSnapshot=other-session"
 
+    growth = []
+    for key in ("tunSent", "tunReceived"):
+        values, reported = fields[key].split(":")
+        actual, baseline = map(int, values.split(">"))
+        grew = actual > baseline
+        if grew != (reported == "true"):
+            return ""
+        growth.append(f"{key}Grew={'true' if grew else 'false'}")
+
     relations = []
     for key in ("payloadSent", "payloadReceived"):
         values, equality = fields[key].split(":")
@@ -213,10 +226,58 @@ def counter_comparisons(marker):
         else:
             relation = "equal"
         relations.append(f"{key}Relation={relation}")
-    return iteration + " counterSnapshot=baseline-session " + " ".join(relations)
+    return iteration + " counterSnapshot=baseline-session " + " ".join(growth + relations)
 
 
-def failure_annotation(instrumentation, filtered_log):
+def tcp_connect_evidence(trace, marker):
+    coordinates = re.fullmatch(
+        r"repeatedSessions phase=tcpConnect (iteration=measured/(?:[1-9]|10) worker=[1-4] exchange=[1-3])\n",
+        marker,
+    )
+    if coordinates is None:
+        return None
+
+    outer, separator, cause = trace.partition("\nCaused by: ")
+    heading, _, body = outer.partition("\n")
+    if not separator or not re.fullmatch(r"java\.util\.concurrent\.ExecutionException(?:: .*)?", heading):
+        return None
+    outer_frames = re.match(r"(?:\tat [^\n]+\n)+", body + "\n")
+    if outer_frames is None:
+        return None
+    frames = outer_frames[0].splitlines()
+    first_project = next((index for index, frame in enumerate(frames)
+                          if frame.startswith("\tat org.adaptivedpi.android.")), 0)
+    if (first_project < 1
+            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:622)"
+            or not re.fullmatch(r"\tat java\.util\.concurrent\.FutureTask\.get\(FutureTask\.java:[1-9][0-9]*\)",
+                                frames[first_project - 1])):
+        return None
+
+    cause_match = re.match(
+        r"(java\.(?:net\.(?:ConnectException|SocketException|SocketTimeoutException)|io\.IOException))"
+        r"(?:: [^\n]*)?\n((?:\tat [^\n]+\n)+)",
+        cause,
+    )
+    connect_frame = "\tat org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:329)"
+    if cause_match is None or next((frame for frame in cause_match[2].splitlines()
+                                    if frame.startswith("\tat org.adaptivedpi.android.")), None) != connect_frame:
+        return None
+
+    evidence = "org.adaptivedpi.android.TcpConnectEvidence"
+    if trace.count(evidence) != 1:
+        return None
+    match = re.search(
+        rf"(?m)^\tSuppressed: {re.escape(evidence)}: scenario=repeatedSessions "
+        rf"{re.escape(coordinates[1])} category=(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|EACCES|EPERM|java-timeout|other-errno)$",
+        outer,
+    )
+    if match is None or (match[1] == "java-timeout" and cause_match[1] != "java.net.SocketTimeoutException"):
+        return None
+    return match[1], cause_match[1]
+
+
+
+def failure_annotation(instrumentation, filtered_log, include_connect_category=False):
     # Читаем ограниченный объём и различаем конец строки и обрыв файла.
     limit = 256 * 1024
     with instrumentation.open("rb") as source:
@@ -231,7 +292,8 @@ def failure_annotation(instrumentation, filtered_log):
     if len(failures) != 1 or any(status not in (0, -2) for status in completed.values()):
         return None
     method = failures[0]
-    if not has_framed_failure(text, completed, method):
+    framed = framed_failure(text, completed, method)
+    if framed is None:
         return None
     with filtered_log.open("rb") as source:
         marker = source.read(1024).decode("ascii")
@@ -241,6 +303,11 @@ def failure_annotation(instrumentation, filtered_log):
     annotation = f"method={method} classification=test-failure stage={stage}"
     if stage == "verifyCounters":
         annotation += counter_comparisons(marker)
+    elif stage == "tcpConnect" and include_connect_category:
+        evidence = tcp_connect_evidence(framed["trace"], marker)
+        if evidence and evidence == tcp_connect_evidence(framed["summary_trace"], marker):
+            category, _ = evidence
+            annotation += f"\nExtended TCP connect category={category}"
     return annotation
 
 
@@ -277,17 +344,23 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-recovery", action="store_true")
     mode.add_argument("--saf-fixture", action="store_true")
+    mode.add_argument("--d01", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
     mode.add_argument("--failure-annotation", type=Path, metavar="FILTERED_LOG")
+    parser.add_argument("--include-tcp-connect-category", action="store_true")
     parser.add_argument("instrumentation", type=Path)
     parser.add_argument("junit", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.include_tcp_connect_category and args.failure_annotation is None:
+        parser.error("--include-tcp-connect-category requires --failure-annotation")
     if args.failure_annotation is not None:
         if args.junit is not None or args.output is not None:
             parser.error("Для аннотации нужны только протокол и отфильтрованный журнал")
         try:
-            annotation = failure_annotation(args.instrumentation, args.failure_annotation)
+            annotation = failure_annotation(
+                args.instrumentation, args.failure_annotation, args.include_tcp_connect_category,
+            )
         except (OSError, ValueError):
             return
         if annotation is not None:
@@ -310,6 +383,10 @@ def main():
         suite = "org.adaptivedpi.android.DiagnosticsInstrumentedTest"
         tests = {"anAbortedVpnProcessIsReportedAfterTheNextLaunch"}
         label = "Восстановление процесса"
+    elif args.d01:
+        suite = "org.adaptivedpi.android.D01OutboundCloseInstrumentedTest"
+        tests = {"outboundRetryKeepsStartBlockedUntilSocketRelease"}
+        label = "D01 Stop → Start"
     elif args.saf_fixture:
         suite, tests = SAF_SUITE, SAF_TESTS
         label = "Предварительная проверка SAF"
