@@ -242,7 +242,10 @@ class OutboundTransport(
             synchronized(lock) {
                 if (!accepting) throw TransportSocketException(TransportCode.SESSION_CANCELLED, TransportCategory.CANCELLED)
                 val currentNetwork = network ?: throw TransportSocketException(TransportCode.NO_PHYSICAL_NETWORK, TransportCategory.UNREACHABLE)
-                if (sockets.size >= maxSockets) throw TransportSocketException(TransportCode.SOCKET_LIMIT, TransportCategory.LIMIT)
+                // Lease уже ушёл из реестра I/O, но сокет занимает место, пока close не подтверждён.
+                if (sockets.size + closures.unconfirmedCount() >= maxSockets) {
+                    throw TransportSocketException(TransportCode.SOCKET_LIMIT, TransportCategory.LIMIT)
+                }
                 currentNetwork to SocketLease(create()).also { sockets[it.socket] = it }
             }
         }
