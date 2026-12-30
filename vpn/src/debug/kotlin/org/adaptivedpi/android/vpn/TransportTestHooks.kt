@@ -5,12 +5,14 @@ import android.net.VpnService
 import org.adaptivedpi.android.vpn.analysis.SystemDns
 import org.adaptivedpi.android.vpn.diagnostics.PhysicalProbeNetwork
 import org.adaptivedpi.android.vpn.diagnostics.ProbeNetwork
+import org.adaptivedpi.android.vpn.diagnostics.ProbeResult
 import org.adaptivedpi.android.vpn.diagnostics.ProbeStage
 import org.adaptivedpi.android.vpn.diagnostics.ProbeStatus
 import org.adaptivedpi.android.vpn.diagnostics.ResourceProbe
 import java.io.ByteArrayInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.security.KeyStore
@@ -19,7 +21,9 @@ import java.security.cert.CertificateFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import java.util.concurrent.CountDownLatch
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Синхронизация инструментальных тестов внутри debug-процесса. */
 object TransportTestHooks {
@@ -43,7 +47,17 @@ object TransportTestHooks {
     }
 
     /** Положительный контроль отличается от пробы ровно отсутствием protect и bind. */
-    suspend fun checkFixtureResource(target: InetAddress, certificateDer: ByteArray, protected: Boolean): Boolean {
+    suspend fun checkFixtureResource(target: InetAddress, certificateDer: ByteArray, protected: Boolean): Boolean =
+        fixtureProbeFailure(probeFixtureResource(target, certificateDer, protected)) == null
+
+    suspend fun fixtureControlFailure(target: InetAddress, certificateDer: ByteArray): String? =
+        fixtureProbeFailure(probeFixtureResource(target, certificateDer, protected = false))
+
+    private suspend fun probeFixtureResource(
+        target: InetAddress,
+        certificateDer: ByteArray,
+        protected: Boolean,
+    ): List<ProbeResult> {
         require(target is Inet4Address && target.isSiteLocalAddress)
         val (service, network) = checkNotNull(fixtureRoute)
         val policy = VpnOutboundSocketPolicy(service, network)
@@ -61,9 +75,25 @@ object TransportTestHooks {
         val body = "adaptive-tun-https\n".toByteArray()
         val hash = MessageDigest.getInstance("SHA-256").digest(body).joinToString("") { "%02x".format(it.toInt() and 255) }
         val uri = URI("https", null, target.hostAddress, 39054, "/probe", null, null)
-        val result = ResourceProbe(route, tls.socketFactory, addressAllowed = { it == target })
+        return ResourceProbe(route, tls.socketFactory, addressAllowed = { it == target })
             .check(uri, hash, onlyAddress = target)
-        return result.lastOrNull()?.let { it.stage == ProbeStage.CONTENT && it.status == ProbeStatus.OK } == true
+    }
+
+    private val tcpPrepareTrace = AtomicReference<TcpPrepareTrace?>()
+
+    fun observeTcpPrepare(session: UUID, endpoint: InetSocketAddress): TcpPrepareTrace =
+        TcpPrepareTrace(session, endpoint).also { tcpPrepareTrace.compareAndSet(null, it) }
+
+    fun endTcpPrepareObservation(trace: TcpPrepareTrace) {
+        tcpPrepareTrace.compareAndSet(trace, null)
+    }
+
+    internal fun tcpPrepareObserver(session: UUID): (InetSocketAddress) -> ((Socket) -> Unit)? =
+        { endpoint -> tcpPrepareTrace.get()?.begin(session, endpoint) }
+
+    internal fun tcpPrepareStage(socket: Socket, stage: TcpPrepareStage) {
+        val trace = tcpPrepareTrace.get() ?: return
+        runCatching { trace.advance(socket, stage) }
     }
 
     internal fun tcpPrepared(socket: Socket) {
@@ -77,4 +107,10 @@ object TransportTestHooks {
         })
 
     private external fun withNativePollLock(action: Runnable)
+}
+
+internal fun fixtureProbeFailure(results: List<ProbeResult>): String? {
+    val terminal = results.lastOrNull() ?: return "stage=NONE status=NO_RESULT"
+    if (terminal.stage == ProbeStage.CONTENT && terminal.status == ProbeStatus.OK) return null
+    return "stage=${terminal.stage.name} status=${terminal.status.name}"
 }
