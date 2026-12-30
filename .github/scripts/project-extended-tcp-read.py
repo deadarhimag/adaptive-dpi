@@ -83,6 +83,38 @@ def project(client_path, fixture_path):
     return {**report, "relation": "same-exchange", **observed}
 
 
+def job_line(report):
+    if report.get("relation") != "same-exchange":
+        return None
+    outcome = report.get("clientReadOutcome")
+    progress = report.get("fixtureProgress")
+    if outcome not in ("eof", "timeout", "socket", "io"):
+        return None
+    reply = report.get("fixtureLocalReply")
+    handler = report.get("fixtureHandlerOutcome")
+    prefix = f"Extended TCP read pair=same-exchange clientOutcome={outcome} fixtureProgress={progress}"
+    if progress == "request-observed" and reply is None and handler is None:
+        return prefix
+    if progress == "reply-written" and reply == "complete" and handler is None:
+        return prefix + " fixtureLocalReply=complete"
+    if (progress == "handler-finished" and reply in ("none", "partial", "complete")
+            and handler in ("eof", "timeout", "reset", "io", "other")):
+        return prefix + f" fixtureLocalReply={reply} handlerOutcome={handler}"
+    return None
+
+
 if __name__ == "__main__":
-    client_path, fixture_path = map(Path, sys.argv[1:])
-    print(json.dumps(project(client_path, fixture_path), sort_keys=True))
+    if len(sys.argv) == 5 and sys.argv[3] == "--pair-json":
+        client_path, fixture_path = map(Path, sys.argv[1:3])
+        report = project(client_path, fixture_path)
+        Path(sys.argv[4]).write_text(json.dumps(report, sort_keys=True) + "\n", encoding="ascii")
+        line = job_line(report)
+        if line is not None:
+            print(line)
+        elif report["relation"] == "client-unconfirmed":
+            print("Extended TCP read pairStatus=client-unconfirmed")
+        elif report["relation"] == "fixture-unconfirmed":
+            print("Extended TCP read pairStatus=fixture-unconfirmed")
+    else:
+        client_path, fixture_path = map(Path, sys.argv[1:])
+        print(json.dumps(project(client_path, fixture_path), sort_keys=True))

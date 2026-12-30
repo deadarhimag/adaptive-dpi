@@ -151,10 +151,7 @@ internal fun AdaptiveDpiApp(
                             onStartVpn = onStartVpn,
                             onSave = onSaveDiagnostic,
                             onShare = onShareDiagnostic,
-                            onClose = {
-                                diagnosticEvents.filter { it.isCrashNotice && !it.acknowledged }
-                                    .forEach { onDiagnosticAcknowledge(it.id) }
-                            },
+                            onClose = { onDiagnosticAcknowledge(notice.id) },
                         )
                     }
                     HomeScreen(
