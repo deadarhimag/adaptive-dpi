@@ -16,6 +16,9 @@ import org.adaptivedpi.android.engine.TransportCategory
 import org.adaptivedpi.android.engine.TransportDisposition
 import org.adaptivedpi.android.engine.TransportFailure
 import org.adaptivedpi.android.vpn.VpnState
+import org.adaptivedpi.android.vpn.VpnBaselineFailureAccounting
+import org.adaptivedpi.android.vpn.VpnBaselineFailures
+import org.adaptivedpi.android.vpn.VpnDiagnosticCoverage
 import java.io.File
 import java.io.Writer
 import java.time.Instant
@@ -54,6 +57,7 @@ object TransportDiagnostics {
 
 internal class TransportSessionDiagnostics(val id: UUID, private val journal: TransportJournal?) {
     private val countsLock = Any()
+    private val baseline = VpnBaselineFailureAccounting(id, sourceAvailable = journal != null)
     private val counts = AtomicLongArray(TransportCategory.entries.size)
     private val operations = AtomicLong()
     // Неожиданные и неизвестные отказы: штатные тайм-ауты и отмены в предупреждение о проблеме не идут.
@@ -75,7 +79,10 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     }
 
     fun recordBatch(state: VpnState, failure: TransportFailure, first: Long, end: Long, count: Long) {
-        incrementCounts(failure.category, end, count)
+        synchronized(countsLock) {
+            incrementCounts(failure.category, end, count)
+            baseline.record(failure, count)
+        }
         journal?.let {
             merge(count - 1)
             it.offer(this, state, failure, first, end, count)
@@ -83,12 +90,15 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     }
 
     fun recordDropped(category: TransportCategory, end: Long, count: Long) {
-        incrementCounts(category, end, count)
-        drop(TransportDropSource.NATIVE, count)
+        synchronized(countsLock) {
+            incrementCounts(category, end, count)
+            baseline.recordNativeLoss(category, count)
+            drop(TransportDropSource.NATIVE, count)
+        }
         journal?.requestFlush()
     }
 
-    private fun incrementCounts(category: TransportCategory, end: Long, count: Long) = synchronized(countsLock) {
+    private fun incrementCounts(category: TransportCategory, end: Long, count: Long) {
         counts.addAndGet(category.ordinal, count)
         operations.addAndGet(count)
         if (category.disposition != TransportDisposition.EXPECTED) problemOperations.addAndGet(count)
@@ -104,7 +114,26 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     fun drop(source: TransportDropSource, count: Long) { dropped.addAndGet(source.ordinal, count) }
 
     fun finish() {
-        if (finished.compareAndSet(false, true)) journal?.completed(this)
+        if (finished.compareAndSet(false, true)) {
+            synchronized(countsLock) { baseline.finish() }
+            journal?.completed(this)
+        }
+    }
+
+    fun baselineFailures(): VpnBaselineFailures = synchronized(countsLock) {
+        baseline.snapshot(operations.get())
+    }
+
+    fun coverage(): VpnDiagnosticCoverage? {
+        // Этот журнал не очищается во время сеанса. Счётчики принадлежат одному владельцу.
+        if (journal == null) return null
+        return VpnDiagnosticCoverage(
+            sinceSessionStart = true,
+            native = dropped.get(TransportDropSource.NATIVE.ordinal),
+            busy = dropped.get(TransportDropSource.BUSY.ordinal),
+            limit = dropped.get(TransportDropSource.LIMIT.ordinal),
+            storage = dropped.get(TransportDropSource.STORAGE.ordinal),
+        )
     }
 
     fun summary(): TransportSessionSummary = synchronized(countsLock) {

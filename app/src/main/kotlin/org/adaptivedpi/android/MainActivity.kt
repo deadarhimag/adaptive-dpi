@@ -21,6 +21,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -33,6 +34,7 @@ import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
 import org.adaptivedpi.android.ui.AdaptiveDpiApp
+import org.adaptivedpi.android.ui.VpnSessionExportDialog
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnController
@@ -56,6 +58,7 @@ class MainActivity : ComponentActivity() {
     private var pendingTransportApplication: String? = null
     private var preparingReportId: String? = null
     private val snapshotPreparation by lazy { ViewModelProvider(this)[DiagnosticSnapshotPreparation::class.java] }
+    private val sessionExport by lazy { ViewModelProvider(this)[VpnSessionExportViewModel::class.java] }
     private val diagnosticRequest = mutableStateOf<UUID?>(null)
 
     private val vpnConsent = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -127,6 +130,9 @@ class MainActivity : ComponentActivity() {
                 val resourcesBlocked = VpnController.resourcesBlocked.collectAsStateWithLifecycle().value
                 val cleanupDelay = VpnController.cleanupDelay.collectAsStateWithLifecycle().value
                 LaunchedEffect(vpnState, resourcesBlocked) { refreshVpnAvailability() }
+                val sessionDialog = remember { mutableStateOf(false) }
+                val switchOpen = pendingVpnSwitch.value != null && vpnState.canStart && !resourcesBlocked
+                val exportControlsAvailable = !switchOpen && snapshotPreparation.retry.value == null
                 AdaptiveDpiApp(
                     vpnState = vpnState,
                     resourcesBlocked = resourcesBlocked,
@@ -157,6 +163,32 @@ class MainActivity : ComponentActivity() {
                     onVpnSettings = ::openVpnSettings,
                     onThemeChange = ::saveTheme,
                     onNotificationSettings = ::openNotificationSettings,
+                    onSessionExport = {
+                        if (exportControlsAvailable) {
+                            sessionExport.selectCurrentSession()
+                            sessionDialog.value = true
+                        }
+                    },
+                    sessionExportDialog = {
+                        if (sessionDialog.value && exportControlsAvailable) {
+                            val report = sessionExport.report.collectAsStateWithLifecycle().value
+                            val pending = sessionExport.pending.collectAsStateWithLifecycle().value
+                            VpnSessionExportDialog(
+                                report = report,
+                                pending = pending,
+                                onCapture = sessionExport::capture,
+                                onReset = {
+                                    sessionExport.clear()
+                                    sessionExport.selectCurrentSession()
+                                },
+                                onDismiss = { sessionDialog.value = false },
+                                onSave = { selected ->
+                                    sessionDialog.value = false
+                                    saveVpnSessionReport(selected)
+                                },
+                            )
+                        }
+                    },
                 )
                 val feedback = snapshotPreparation.feedback.value
                 LaunchedEffect(feedback) {
@@ -305,6 +337,13 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveCombinedReport(report: String) = saveSnapshot(report, DiagnosticExports.COMBINED_FILE_NAME)
+
+    private fun saveVpnSessionReport(report: VpnSessionExportReport) {
+        lifecycleScope.launch {
+            val text = withContext(Dispatchers.Default) { report.text() }
+            lifecycle.withResumed { saveSnapshot(text, "adaptive-dpi-vpn-session.txt") }
+        }
+    }
 
     private fun saveSnapshot(report: String, fileName: String) {
         if (snapshotPreparation.busy || preparingReportId != null) return

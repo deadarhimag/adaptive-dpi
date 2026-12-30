@@ -108,6 +108,8 @@ internal fun AdaptiveDpiApp(
     onVpnSettings: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onNotificationSettings: () -> Unit,
+    onSessionExport: (() -> Unit)? = null,
+    sessionExportDialog: @Composable () -> Unit = {},
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
@@ -121,6 +123,9 @@ internal fun AdaptiveDpiApp(
     BackHandler(enabled = screen != Screen.Home) {
         screen = if (screen == Screen.About || screen == Screen.Developer) Screen.Settings else Screen.Home
     }
+
+    val event = diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
+        ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
 
     Scaffold(
         bottomBar = {
@@ -195,6 +200,11 @@ internal fun AdaptiveDpiApp(
                 }
 
                 Screen.Diagnostics -> ScreenContent(R.string.diagnostics) {
+                    if (onSessionExport != null) {
+                        OutlinedButton(onClick = onSessionExport, enabled = event == null) {
+                            Text(stringResource(R.string.session_export_title))
+                        }
+                    }
                     DiagnosticExport(vpnEventHistory.loaded, onBuildCombinedReport, onSaveCombinedReport, onShareCombinedReport)
                     VpnEventJournal(vpnEventHistory, onClearVpnEventHistory)
                     DiagnosticsScreen(vpnState, transport, resourcesBlocked)
@@ -216,8 +226,6 @@ internal fun AdaptiveDpiApp(
             }
         }
     }
-    val event = diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
-        ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
     if (event != null) {
         DiagnosticErrorDialog(
             event = event,
@@ -233,6 +241,8 @@ internal fun AdaptiveDpiApp(
             onStopVpn = onStopVpn,
             onVpnSettings = onVpnSettings,
         )
+    } else {
+        sessionExportDialog()
     }
 }
 
