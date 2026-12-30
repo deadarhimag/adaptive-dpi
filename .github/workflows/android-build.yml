@@ -86,6 +86,17 @@ jobs:
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
             app/build/outputs/apk/release/app-release-unsigned.apk
 
+      - name: Закрепить пару APK для D01
+        id: d01_pair
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          handoff=$(mktemp -d "$RUNNER_TEMP/d01-handoff.XXXXXXXX")
+          printf '%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$handoff/checkout"
+          sha256sum app/build/outputs/apk/debug/app-debug.apk \
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$handoff/apks.sha256"
+          printf 'directory=%s\n' "$handoff" >> "$GITHUB_OUTPUT"
+
       - name: Проверить системное согласие, жизненный цикл, Compose и транспорт через Android TUN
         id: device_tests
         timeout-minutes: 20
@@ -119,6 +130,8 @@ jobs:
 
       - name: Проверить длительные TCP-соединения, конкуренцию Stop и ресурсы TUN
         id: extended_transport_tests
+        env:
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
         timeout-minutes: 16
         run: bash .github/scripts/test-diagnostics-on-emulator.sh --extended
 
@@ -132,24 +145,56 @@ jobs:
 
       - name: Проверить освобождение исходящего сокета перед повторным запуском VPN
         id: d01_stop_start
+        if: >-
+          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && (steps.extended_transport_tests.outcome == 'success' || steps.extended_transport_tests.outcome == 'failure') }}
         timeout-minutes: 16
+        env:
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          d01_receipt="$(mktemp -d "$RUNNER_TEMP/d01-step.XXXXXXXX")"
-          trap 'rm -rf -- "$d01_receipt"' EXIT
-          debug_apk=app/build/outputs/apk/debug/app-debug.apk
-          test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
-          sha256sum "$debug_apk" "$test_apk" > "$d01_receipt/apks.sha256"
-          if ! bash .github/scripts/test-diagnostics-on-emulator.sh --d01 > "$d01_receipt/step.log" 2>&1 ||
-             [[ $(grep -Fxc '{"d01StopStart":"pass"}' "$d01_receipt/step.log") != 1 ]]; then
+          cmp -s "$D01_HANDOFF/checkout" <(printf '%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT")
+          check_pair() {
+            sha256sum app/build/outputs/apk/debug/app-debug.apk               app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$D01_HANDOFF/apks.current" &&
+              cmp -s "$D01_HANDOFF/apks.sha256" "$D01_HANDOFF/apks.current"
+          }
+          check_pair
+          if ! (
+            mapfile -t tear < "$D01_HANDOFF/extended-teardown"
+            [[ "${#tear[@]}" == 4 && "${tear[0]}" == serial=emulator-5556 &&
+               "${tear[1]}" =~ ^emulatorPid=(none|[1-9][0-9]*)$ &&
+               "${tear[2]}" =~ ^fixturePid=(none|[1-9][0-9]*)$ ]] || exit 1
+            cmp -s "$D01_HANDOFF/extended-teardown" <(printf '%s\n' "${tear[@]}") || exit 1
+            if [[ "$EXTENDED_OUTCOME" == success ]]; then
+              [[ "${tear[3]}" == extendedExit=0 ]]
+            else
+              [[ "${tear[3]}" =~ ^extendedExit=[1-9][0-9]{0,2}$ ]]
+            fi
+          ) 2>/dev/null || ! bash .github/scripts/check-d01-runner-idle.sh; then
+            echo '::error title=D01::Блокировка D01. Освобождение после Extended не подтверждено.'
+            exit 1
+          fi
+          if ! bash .github/scripts/test-diagnostics-on-emulator.sh --d01 > "$D01_HANDOFF/step.log" 2>&1 ||
+             [[ $(grep -Fxc '{"d01StopStart":"pass"}' "$D01_HANDOFF/step.log") != 1 ]]; then
             echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
             exit 1
           fi
-          sha256sum --check --status "$d01_receipt/apks.sha256"
+          check_pair
           printf 'D01 PASS checkout=%s tree=%s run=%s attempt=%s\n' \
             "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
-          cat "$d01_receipt/apks.sha256"
+          cat "$D01_HANDOFF/apks.sha256"
+
+      - name: Удалить закрытые данные проверки D01
+        if: ${{ always() && steps.d01_pair.outcome == 'success' }}
+        env:
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+        run: |
+          case "$D01_HANDOFF" in
+            "$RUNNER_TEMP"/d01-handoff.????????) rm -rf -- "$D01_HANDOFF" ;;
+            *) exit 1 ;;
+          esac
 
       - name: Проверить содержимое APK и создать сведения о сборке
         id: apk

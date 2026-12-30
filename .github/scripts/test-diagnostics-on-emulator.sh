@@ -127,6 +127,25 @@ capture_vpn_journal() {
   fi
 }
 
+confirm_d01_teardown() {
+  local original_status=$1 pid attempt running
+  [[ "$serial" == emulator-5556 && ! -e "$D01_HANDOFF/extended-teardown" ]] || return 1
+  for pid in "$emulator_pid" "$fixture_pid"; do
+    [[ -n "$pid" ]] || continue
+    for ((attempt=0; attempt<40; attempt++)); do
+      running=$(jobs -p) || return 1
+      if [[ $'\n'$running$'\n' != *$'\n'"$pid"$'\n'* ]]; then break; fi
+      sleep 0.1
+    done
+    running=$(jobs -p) || return 1
+    [[ $'\n'$running$'\n' != *$'\n'"$pid"$'\n'* ]] || return 1
+    wait "$pid" 2>/dev/null || true
+  done
+  bash .github/scripts/check-d01-runner-idle.sh || return 1
+  printf '%s\n' "serial=$serial" "emulatorPid=${emulator_pid:-none}" \
+    "fixturePid=${fixture_pid:-none}" "extendedExit=$original_status" > "$D01_HANDOFF/extended-teardown"
+}
+
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation
   if [[ -n "$extended_log_pid" ]]; then
@@ -182,8 +201,8 @@ cleanup() {
     kill "$fixture_pid" 2>/dev/null || true
   fi
   if $blackhole_installed; then
-    sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true
-    sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
+    timeout 8s sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true
+    timeout 8s sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
   fi
   if [[ -n "$d01_instrument_pid" ]]; then
     kill "$d01_instrument_pid" 2>/dev/null || true
@@ -205,6 +224,10 @@ cleanup() {
   if [[ -n "$tls_dir" ]]; then
     rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
     rmdir -- "$tls_dir"
+  fi
+  if [[ "$mode" == --extended && -n "${D01_HANDOFF:-}" ]]; then
+    confirm_d01_teardown "$status" || true
+    exit "$status"
   fi
 }
 trap cleanup EXIT
