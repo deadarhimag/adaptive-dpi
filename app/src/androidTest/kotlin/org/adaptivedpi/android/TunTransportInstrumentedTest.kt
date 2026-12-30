@@ -42,6 +42,7 @@ import java.net.InetAddress
 import java.net.Inet4Address
 import java.net.Proxy
 import java.net.Socket
+import java.net.SocketTimeoutException
 
 class TunTransportInstrumentedTest {
     @Test
@@ -241,19 +242,33 @@ class TunTransportInstrumentedTest {
         })
     }
 
+    internal enum class UdpExchange { UDP_ECHO, DNS_UDP }
+
     internal fun exchangeAll(
         ip: InetAddress,
         onTcpFailure: ((String, IOException) -> Unit)? = null,
+        onUdpReceiveTimeout: ((UdpExchange) -> Unit)? = null,
+        tcpReadAttempt: Int? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
-        val tcp = byteArrayOf(1, 2, 3, 4, 97)
+        val tcp = if (tcpReadAttempt == null) {
+            byteArrayOf(1, 2, 3, 4, 97)
+        } else {
+            // TCR1 and the ordinal occupy the same five bytes as the untagged echo.
+            byteArrayOf(0x54, 0x43, 0x52, 0x31, tcpReadAttempt.toByte())
+        }
         Socket(Proxy.NO_PROXY).use { client ->
             assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, onTcpFailure))
         }
         verified("TCP", tcp.size, tcp.size)
 
         val udp = byteArrayOf(5, 4, 3, 2, -14)
-        DatagramSocket().use { assertArrayEquals("UDP echo", udp, exchangeUdp(it, ip, 39_052, udp)) }
+        DatagramSocket().use { client ->
+            val reply = exchangeUdp(client, ip, 39_052, udp) {
+                onUdpReceiveTimeout?.invoke(UdpExchange.UDP_ECHO)
+            }
+            assertArrayEquals("UDP echo", udp, reply)
+        }
         verified("UDP", udp.size, udp.size)
 
         val dns = byteArrayOf(
@@ -265,7 +280,12 @@ class TunTransportInstrumentedTest {
             this[3] = 0x80.toByte()
             this[7] = 1
         } + byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192.toByte(), 0, 2, 45)
-        DatagramSocket().use { assertArrayEquals("DNS A через UDP", dnsReply, exchangeUdp(it, ip, 39_053, dns)) }
+        DatagramSocket().use { client ->
+            val reply = exchangeUdp(client, ip, 39_053, dns) {
+                onUdpReceiveTimeout?.invoke(UdpExchange.DNS_UDP)
+            }
+            assertArrayEquals("DNS A через UDP", dnsReply, reply)
+        }
         verified("DNS/UDP", dns.size, dnsReply.size)
     }
 
@@ -289,12 +309,26 @@ class TunTransportInstrumentedTest {
         }
     }
 
-    private fun exchangeUdp(client: DatagramSocket, ip: InetAddress, port: Int, payload: ByteArray): ByteArray {
+    private fun exchangeUdp(
+        client: DatagramSocket,
+        ip: InetAddress,
+        port: Int,
+        payload: ByteArray,
+        onReceiveTimeout: (() -> Unit)? = null,
+    ): ByteArray {
         client.soTimeout = TIMEOUT
         client.connect(InetSocketAddress(ip, port))
         client.send(DatagramPacket(payload, payload.size))
         val packet = DatagramPacket(ByteArray(512), 512)
-        client.receive(packet)
+        try {
+            client.receive(packet)
+        } catch (error: SocketTimeoutException) {
+            try {
+                onReceiveTimeout?.invoke()
+            } finally {
+                throw error
+            }
+        }
         return packet.data.copyOf(packet.length)
     }
 
