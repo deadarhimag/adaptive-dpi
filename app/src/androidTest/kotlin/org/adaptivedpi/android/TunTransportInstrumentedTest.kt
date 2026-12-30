@@ -12,6 +12,7 @@ import android.util.Log
 import android.util.Base64
 import androidx.test.core.app.ActivityScenario
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -107,7 +108,9 @@ class TunTransportInstrumentedTest {
         ActivityScenario.launch(TransportTestActivity::class.java).use { scenario ->
             prepareVpn(scenario, arguments.getString("waitForVpnConsent") == "true")
             reportPhase("Проверка маршрута и доступности стенда до VPN")
-            awaitRouteRemoval(connectivity, ip)
+            observeBasicTunAwait(BasicTunAwait.BEFORE_VPN_ROUTE_REMOVAL, 0) {
+                awaitRouteRemoval(connectivity, ip)
+            }
             exchangeAll(ip) { protocol, sent, received ->
                 Log.i(TAG, "Стенд доступен до VPN: $protocol $sent/$received байт")
             }
@@ -132,11 +135,21 @@ class TunTransportInstrumentedTest {
                     val started = awaitTransition("$session: запуск", VpnState.Starting, VpnState.TransportStarting)
                     assertEquals("$session: ожидался EngineRunning. ${vpnDetails()}", VpnState.EngineRunning, started)
                     reportPhase("$session: движок запущен, проверяю маршрут TUN")
-                    assertOnlyFixtureRoute(connectivity, ip)
+                    observeBasicTunAwait(BasicTunAwait.ROUTE_INSTALL, index + 1) {
+                        assertOnlyFixtureRoute(connectivity, ip)
+                    }
                     var before = snapshot()
                     assertTrue(before.running)
                     exchangeAll(ip) { protocol, sent, received ->
-                        val after = verifyTunAdvanced(before, sent, received)
+                        val stage = when (protocol) {
+                            "TCP" -> BasicTunAwait.TCP_COUNTERS
+                            "UDP" -> BasicTunAwait.UDP_ECHO_COUNTERS
+                            "DNS/UDP" -> BasicTunAwait.DNS_UDP_COUNTERS
+                            else -> BasicTunAwait.OTHER_COUNTERS
+                        }
+                        val after = observeBasicTunAwait(stage, index + 1) {
+                            verifyTunAdvanced(before, sent, received)
+                        }
                         Log.i(TAG, "Сеанс ${index + 1}: $protocol $sent/$received байт, TUN " +
                             "+${after.tunSentPackets - before.tunSentPackets}/+${after.tunReceivedPackets - before.tunReceivedPackets}")
                         reportProgress("session${index + 1}=$protocol:$sent/$received")
@@ -147,12 +160,14 @@ class TunTransportInstrumentedTest {
                     val udp = DatagramSocket().also { activeUdp = it }
                     assertArrayEquals(byteArrayOf(71), exchangeTcp(tcp, ip, byteArrayOf(71)))
                     assertArrayEquals(byteArrayOf(72), exchangeUdp(udp, ip, 39_052, byteArrayOf(72)))
-                    runBlocking {
-                        withTimeout(TIMEOUT.toLong()) {
-                            VpnController.transport.first { current ->
-                                current != null && current.openedTcp > before.openedTcp &&
-                                    current.openedUdp > before.openedUdp && current.openedTcp > current.closedTcp &&
-                                    current.openedUdp > current.closedUdp
+                    observeBasicTunAwait(BasicTunAwait.CONNECTIONS_OPEN, index + 1) {
+                        runBlocking {
+                            withTimeout(TIMEOUT.toLong()) {
+                                VpnController.transport.first { current ->
+                                    current != null && current.openedTcp > before.openedTcp &&
+                                        current.openedUdp > before.openedUdp && current.openedTcp > current.closedTcp &&
+                                        current.openedUdp > current.closedUdp
+                                }
                             }
                         }
                     }
@@ -167,7 +182,9 @@ class TunTransportInstrumentedTest {
                             reportPhase("$session: запрашиваю остановку")
                             instrumentation.runOnMainSync { VpnController.stop() }
                             val stopped = awaitTransition("$session: остановка", VpnState.Stopping)
-                            awaitRouteRemoval(connectivity, ip)
+                            observeBasicTunAwait(BasicTunAwait.AFTER_STOP_ROUTE_REMOVAL, index + 1) {
+                                awaitRouteRemoval(connectivity, ip)
+                            }
                             if (failure == null) {
                                 assertEquals("$session: не завершён штатно. ${vpnDetails()}", VpnState.Idle, stopped)
                                 val final = snapshot()
@@ -395,3 +412,27 @@ class TunTransportInstrumentedTest {
         const val TAG = "TunTransportTest"
     }
 }
+
+private enum class BasicTunAwait {
+    BEFORE_VPN_ROUTE_REMOVAL,
+    ROUTE_INSTALL,
+    TCP_COUNTERS,
+    UDP_ECHO_COUNTERS,
+    DNS_UDP_COUNTERS,
+    OTHER_COUNTERS,
+    CONNECTIONS_OPEN,
+    AFTER_STOP_ROUTE_REMOVAL,
+}
+
+private inline fun <T> observeBasicTunAwait(stage: BasicTunAwait, session: Int, block: () -> T): T {
+    try {
+        return block()
+    } catch (error: TimeoutCancellationException) {
+        // Keep the original timeout and its stack. This diagnostic carries only the test stage.
+        runCatching { error.addSuppressed(BasicTunAwaitEvidence(stage, session)) }
+        throw error
+    }
+}
+
+private class BasicTunAwaitEvidence(stage: BasicTunAwait, session: Int) :
+    Exception("stage=${stage.name} session=$session", null, false, false)
