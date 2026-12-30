@@ -92,7 +92,10 @@ internal class ExperimentalTransport(
     private val failures = diagnostics.reporter()
     private val observer = NativeTransportObserver(diagnostics)
     private val drainLock = ReentrantLock()
-    private val outbound = OutboundTransport(maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures)
+    private val outbound = OutboundTransport(
+        maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures,
+        observeTcpPrepare = target?.let { TransportTestHooks.tcpPrepareObserver(diagnostics.id) },
+    )
     private val flowRecorder = FlowOutcomeRecorder()
     private val relay: HevLoopbackRelay
     private var worker: Thread? = null
