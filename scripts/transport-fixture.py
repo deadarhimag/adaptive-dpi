@@ -1,15 +1,19 @@
 """Локальный TCP/UDP echo и фиксированный DNS A-ответ для Android-стенда."""
 
 import argparse
+from contextlib import ExitStack, nullcontext
 import http.server
 import itertools
 import json
+import os
 import socketserver
 import ssl
 import struct
 import sys
 import threading
 import time
+import uuid
+from pathlib import Path
 
 
 QUERY = bytes.fromhex("123401000001000000000000076578616d706c6504746573740000010001")
@@ -116,12 +120,42 @@ class TcpEcho(socketserver.BaseRequestHandler):
                 record_tcp_read_terminal(attempt, observation, failure, eof)
 
 
+class UdpReplyEvidence:
+    def __init__(self, kind):
+        self.kind = kind
+        self.seen = set()
+
+    def record(self, outcome):
+        # Каждый UDPServer обрабатывает запросы последовательно. Одной записи
+        # каждого исхода на сервер достаточно для наблюдения за весь запуск.
+        if outcome in self.seen:
+            return
+        self.seen.add(outcome)
+        try:
+            print(f"UDP_REPLY kind={self.kind} outcome={outcome} sameExchange=UNKNOWN", flush=True)
+        except Exception:
+            # Отказ вывода не должен менять результат sendto.
+            pass
+
+
+def send_udp_reply(handler, sock, reply):
+    evidence = getattr(handler.server, "udp_reply_evidence", None)
+    try:
+        sent = sock.sendto(reply, handler.client_address)
+    except OSError:
+        if evidence is not None:
+            evidence.record("SEND_ERROR")
+        raise
+    if evidence is not None and sent == len(reply):
+        evidence.record("OS_ACCEPTED")
+
+
 class UdpEcho(socketserver.BaseRequestHandler):
     def handle(self):
         data, sock = self.request
         if data == b"adaptive-udp-large":
             data = bytes(index % 256 for index in range(1400))
-        sock.sendto(data, self.client_address)
+        send_udp_reply(self, sock, data)
         print(f"UDP echo: {len(data)} bytes", flush=True)
 
 
@@ -129,8 +163,15 @@ class DnsFixture(socketserver.BaseRequestHandler):
     def handle(self):
         data, sock = self.request
         if data == QUERY:
-            sock.sendto(ANSWER, self.client_address)
+            send_udp_reply(self, sock, ANSWER)
             print(f"DNS/UDP: {len(data)}/{len(ANSWER)} bytes", flush=True)
+            return
+        expected_ids = getattr(self.server, "repeated_exchange_ids", None)
+        if expected_ids is None or len(data) != len(QUERY) or data[2:] != QUERY[2:]:
+            return
+        transaction = int.from_bytes(data[:2], "big")
+        if transaction in expected_ids:
+            send_udp_reply(self, sock, data[:2] + ANSWER[2:])
 
 
 class HttpsFixture(http.server.BaseHTTPRequestHandler):
@@ -154,6 +195,7 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
 
     def __init__(self, address, counted_with=None):
         self.accepted = 0
+        self.d01_peer_evidence = None
         self.counter_lock = threading.Lock()
         self.counted_with = self if counted_with is None else counted_with
         super().__init__(address, LongTcpFixture)
@@ -194,6 +236,17 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
                     observation.read(chunk)
                     data.extend(chunk)
                 write(b"OK" if data == expected else b"NO")
+            elif mode == b"S" and self.server.d01_peer_evidence is not None:
+                nonce = self.rfile.read(16)
+                observation.read(nonce)
+                if len(nonce) != 16:
+                    return
+                write(nonce)
+                key = uuid.UUID(bytes=nonce)
+                peer_port = self.client_address[1]
+                with OBSERVATION_LOCK:
+                    print(f"S1_PEER nonce={key} peerPort={peer_port} received=16 sent=16",
+                          file=self.server.d01_peer_evidence, flush=True)
             elif mode == b"I":
                 write(b"I")
                 observation.read(self.rfile.read(1))
@@ -219,41 +272,75 @@ def start_https(address, cert, key):
     return server
 
 
+def start_held_tcp(address, counted_with, dynamic):
+    if not dynamic:
+        return LongTcpServer((address, 39058), counted_with=counted_with)
+    for _ in range(8):
+        server = LongTcpServer((address, 0), counted_with=counted_with)
+        if server.server_address[1] not in range(39052, 39059):
+            return server
+        server.server_close()
+    raise OSError("Ядро не выделило свободный от резервирования порт held TCP.")
+
+
+def write_held_tcp_port(path, port):
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+    with os.fdopen(fd, "wb") as stream:
+        stream.write(f"{port}\n".encode("ascii"))
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
     parser.add_argument("--https-certificate")
     parser.add_argument("--https-key")
     parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--held-tcp-port-file")
+    parser.add_argument("--repeated-origin", action="store_true")
+    parser.add_argument("--d01-peer-evidence", type=Path)
     args = parser.parse_args()
     if bool(args.https_certificate) != bool(args.https_key):
         parser.error("Для HTTPS укажите сертификат и ключ.")
+    if args.held_tcp_port_file is not None and not args.extended:
+        parser.error("--held-tcp-port-file требует --extended.")
+    if args.repeated_origin and (not args.extended or args.d01_peer_evidence is not None):
+        parser.error("--repeated-origin requires Extended without D01 evidence")
+    if args.d01_peer_evidence is not None and args.extended:
+        parser.error("--d01-peer-evidence is incompatible with --extended")
     address = args.bind
+    d01_evidence = nullcontext() if args.d01_peer_evidence is None else args.d01_peer_evidence.open("x", encoding="ascii")
     with (
+        d01_evidence as d01_peer_evidence,
         socketserver.ThreadingTCPServer((address, 39052), TcpEcho) as tcp,
         socketserver.UDPServer((address, 39052), UdpEcho) as udp,
         socketserver.UDPServer((address, 39053), DnsFixture) as dns,
+        ExitStack() as listeners,
     ):
         tcp.observe_tcp_reads = args.extended
+        if args.repeated_origin:
+            dns.repeated_exchange_ids = range(128)
         servers = [tcp, udp]
         if args.https_certificate:
-            servers.append(start_https(address, args.https_certificate, args.https_key))
-        if args.extended:
-            long_tcp = LongTcpServer((address, 39055))
+            servers.append(listeners.enter_context(start_https(address, args.https_certificate, args.https_key)))
+        if args.extended or d01_peer_evidence is not None:
+            long_tcp = listeners.enter_context(LongTcpServer((address, 39055)))
+            long_tcp.d01_peer_evidence = d01_peer_evidence
             servers.append(long_tcp)
-            servers.append(LongTcpServer((address, 39058), counted_with=long_tcp))
-            counter = socketserver.ThreadingTCPServer((address, 39057), FixtureCounter)
+        if args.extended:
+            udp.udp_reply_evidence = UdpReplyEvidence("UDP_ECHO")
+            dns.udp_reply_evidence = UdpReplyEvidence("DNS_UDP")
+            held_tcp = listeners.enter_context(
+                start_held_tcp(address, long_tcp, dynamic=args.held_tcp_port_file is not None)
+            )
+            counter = listeners.enter_context(socketserver.ThreadingTCPServer((address, 39057), FixtureCounter))
             counter.long_tcp = long_tcp
-            servers.append(counter)
-        try:
-            for server in servers:
-                if server is not dns:
-                    threading.Thread(target=server.serve_forever, daemon=True).start()
-            print("ready", flush=True)
-            dns.serve_forever()
-        finally:
-            for server in servers[3:]:
-                server.server_close()
+            servers.extend((held_tcp, counter))
+        for server in servers:
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+        if args.held_tcp_port_file is not None:
+            write_held_tcp_port(args.held_tcp_port_file, held_tcp.server_address[1])
+        print("ready", flush=True)
+        dns.serve_forever()
 
 
 if __name__ == "__main__":
