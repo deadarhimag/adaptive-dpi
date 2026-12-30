@@ -62,6 +62,8 @@ class QueueConditions:
     screen_on: bool
     charging: bool
     visibility: dict[str, AppVisibility]
+    power_saving: bool = False
+    metered_network: bool = False
 
 
 @dataclass(frozen=True)
@@ -287,7 +289,11 @@ class Diagnostics:
             return (self.priority(job.work),)
         priorities = []
         aging = (now - job.enqueued_at) // 600
+        defer_low = conditions.power_saving or conditions.metered_network
         for app, (_, priority, queue_class) in job.interests.items():
+            # В модели старение меняет ранг сортировки. Допуск смотрит на явный класс.
+            if defer_low and queue_class in (QueuePriority.P2, QueuePriority.P3):
+                continue
             if queue_class is QueuePriority.P0:
                 priorities.append((queue_class.value, priority))
             elif (conditions.screen_on or conditions.charging

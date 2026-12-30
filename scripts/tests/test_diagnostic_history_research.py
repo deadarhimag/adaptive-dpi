@@ -329,6 +329,120 @@ class DiagnosticHistoryTest(unittest.TestCase):
             self.assertEqual(recovered.history, self.store.history)
 
 
+class QueueResourceConditionsTest(unittest.TestCase):
+    def setUp(self):
+        self.store = Diagnostics(ttl=10, retention=100, limit=8, active_limit=2, wait_limit=2400)
+        self.store.select([A])
+
+    def admit(self, label, queue_class, priority=0, *, app="app", now=0):
+        resource = Resource(f"{label}.test", "tcp", 443)
+        return self.store.admit(resource, "connect", app, priority, now=now,
+                                queue_class=queue_class).interest
+
+    def take_and_finish(self, interest, now, conditions):
+        self.assertIs(self.store.dispatch(now=now, conditions=conditions), interest.work)
+        self.assertTrue(self.store.finish(interest.work, Result.SUCCESS, "fixture", now=now))
+
+    def test_each_condition_holds_only_explicit_low_classes(self):
+        for power_saving, metered_network in ((False, False), (True, False), (False, True), (True, True)):
+            with self.subTest(power_saving=power_saving, metered_network=metered_network):
+                self.store.select([A])
+                conditions = QueueConditions(True, True, {"app": AppVisibility.FOREGROUND},
+                                             power_saving=power_saving, metered_network=metered_network)
+                p3 = self.admit("job-d", QueuePriority.P3)
+                p2 = self.admit("job-c", QueuePriority.P2)
+                p1 = self.admit("job-b", QueuePriority.P1)
+                p0 = self.admit("job-a", QueuePriority.P0)
+                self.take_and_finish(p0, 0, conditions)
+                self.take_and_finish(p1, 0, conditions)
+                if power_saving or metered_network:
+                    self.assertEqual(self.store.usage(), (2, 0, 2))
+                else:
+                    self.take_and_finish(p2, 0, conditions)
+                    self.take_and_finish(p3, 0, conditions)
+                self.assertIsNone(self.store.dispatch(now=0, conditions=conditions))
+
+    def test_changing_conditions_preserves_ticket_order_and_dispatches_each_work_once(self):
+        first = self.admit("job-a", QueuePriority.P2)
+        second = self.admit("job-b", QueuePriority.P2)
+        saver = QueueConditions(True, False, {}, power_saving=True)
+        metered = QueueConditions(True, False, {}, metered_network=True)
+        both = QueueConditions(True, False, {}, power_saving=True, metered_network=True)
+        clear = QueueConditions(True, False, {})
+
+        for now, conditions in enumerate((saver, both, metered, metered)):
+            self.assertIsNone(self.store.dispatch(now=now, conditions=conditions))
+            self.assertEqual(self.store.usage(), (2, 0, 2))
+
+        self.assertIs(self.store.dispatch(now=4, conditions=clear), first.work)
+        self.assertIsNone(self.store.dispatch(now=5, conditions=saver))
+        self.assertIs(self.store.dispatch(now=6, conditions=clear), second.work)
+        self.assertIsNone(self.store.dispatch(now=6, conditions=clear))
+        self.assertEqual(self.store.usage(), (0, 2, 2))
+        for interest in (first, second):
+            self.assertTrue(self.store.finish(interest.work, Result.SUCCESS, "fixture", now=6))
+        self.assertIsNone(self.store.dispatch(now=7, conditions=clear))
+
+    def test_shared_work_uses_best_eligible_interest_and_holds_all_low_work(self):
+        low = self.admit("job-a", QueuePriority.P2, 200, app="first")
+        high = self.admit("job-a", QueuePriority.P1, 10, app="second")
+        peer = self.admit("job-b", QueuePriority.P1, 20)
+        held = self.admit("job-c", QueuePriority.P2, app="first")
+        also_held = self.admit("job-c", QueuePriority.P3, app="second")
+        restricted = QueueConditions(True, False, {}, metered_network=True)
+
+        self.assertIs(low.work, high.work)
+        self.assertIs(held.work, also_held.work)
+        self.assertEqual(self.store.priority(high.work), 200)
+        self.take_and_finish(peer, 0, restricted)
+        self.take_and_finish(high, 0, restricted)
+        self.assertIsNone(self.store.dispatch(now=0, conditions=restricted))
+        self.assertEqual(self.store.usage(), (1, 0, 2))
+        self.take_and_finish(held, 1, QueueConditions(True, False, {}))
+
+    def test_legacy_numbers_keep_numeric_order_without_becoming_queue_classes(self):
+        priorities = (0, 1, 2, 3, 9)
+        legacy = [self.admit(f"job-{priority}", None, priority) for priority in priorities]
+        high = self.admit("job-a", QueuePriority.P1, -1)
+        low = self.admit("job-b", QueuePriority.P2, 255)
+        restricted = QueueConditions(True, False, {}, power_saving=True, metered_network=True)
+
+        self.take_and_finish(high, 0, restricted)
+        for interest in reversed(legacy):
+            self.take_and_finish(interest, 0, restricted)
+        self.assertIsNone(self.store.dispatch(now=0, conditions=restricted))
+        self.assertEqual(self.store.usage(), (1, 0, 1))
+        self.take_and_finish(low, 1, QueueConditions(True, False, {}))
+
+    def test_condition_change_preserves_already_dispatched_low_work(self):
+        active = self.admit("job-a", QueuePriority.P2)
+        clear = QueueConditions(True, False, {})
+        self.assertIs(self.store.dispatch(now=0, conditions=clear), active.work)
+        pending = self.admit("job-b", QueuePriority.P3)
+        high = self.admit("job-c", QueuePriority.P1)
+        restricted = QueueConditions(True, False, {}, power_saving=True, metered_network=True)
+
+        self.take_and_finish(high, 1, restricted)
+        self.assertEqual(self.store.usage(), (1, 1, 2))
+        self.assertIsNone(self.store.dispatch(now=1, conditions=restricted))
+        self.assertTrue(self.store.finish(active.work, Result.SUCCESS, "fixture", now=2))
+        self.assertEqual(self.store.usage(), (1, 0, 1))
+        self.take_and_finish(pending, 3, clear)
+
+    def test_aged_low_classes_remain_held_in_this_model(self):
+        p2 = self.admit("job-a", QueuePriority.P2, 1)
+        p3 = self.admit("job-b", QueuePriority.P3, 1)
+        p1 = self.admit("job-c", QueuePriority.P1, now=1200)
+        restricted = QueueConditions(True, False, {}, power_saving=True)
+
+        self.take_and_finish(p1, 1200, restricted)
+        self.assertIsNone(self.store.dispatch(now=1200, conditions=restricted))
+        self.assertEqual(self.store.usage(), (2, 0, 2))
+        clear = QueueConditions(True, False, {})
+        self.take_and_finish(p2, 1200, clear)
+        self.take_and_finish(p3, 1200, clear)
+
+
 class ObservationCoverageTest(unittest.TestCase):
     def test_only_clean_credible_sealed_coverage_supports_absence(self):
         coverage = Coverage(10)
