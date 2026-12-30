@@ -12,6 +12,7 @@ import org.adaptivedpi.android.vpn.diagnostics.ResourceProbe
 import java.io.ByteArrayInputStream
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.Socket
 import java.net.URI
 import java.security.KeyStore
@@ -20,7 +21,9 @@ import java.security.cert.CertificateFactory
 import javax.net.ssl.SSLContext
 import javax.net.ssl.TrustManagerFactory
 import java.util.concurrent.CountDownLatch
+import java.util.UUID
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
 
 /** Синхронизация инструментальных тестов внутри debug-процесса. */
 object TransportTestHooks {
@@ -74,6 +77,23 @@ object TransportTestHooks {
         val uri = URI("https", null, target.hostAddress, 39054, "/probe", null, null)
         return ResourceProbe(route, tls.socketFactory, addressAllowed = { it == target })
             .check(uri, hash, onlyAddress = target)
+    }
+
+    private val tcpPrepareTrace = AtomicReference<TcpPrepareTrace?>()
+
+    fun observeTcpPrepare(session: UUID, endpoint: InetSocketAddress): TcpPrepareTrace =
+        TcpPrepareTrace(session, endpoint).also { tcpPrepareTrace.compareAndSet(null, it) }
+
+    fun endTcpPrepareObservation(trace: TcpPrepareTrace) {
+        tcpPrepareTrace.compareAndSet(trace, null)
+    }
+
+    internal fun tcpPrepareObserver(session: UUID): (InetSocketAddress) -> ((Socket) -> Unit)? =
+        { endpoint -> tcpPrepareTrace.get()?.begin(session, endpoint) }
+
+    internal fun tcpPrepareStage(socket: Socket, stage: TcpPrepareStage) {
+        val trace = tcpPrepareTrace.get() ?: return
+        runCatching { trace.advance(socket, stage) }
     }
 
     internal fun tcpPrepared(socket: Socket) {
