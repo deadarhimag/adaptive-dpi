@@ -31,6 +31,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.DataInputStream
 import java.io.DataOutputStream
+import java.io.EOFException
 import java.io.File
 import java.io.IOException
 import java.net.DatagramPacket
@@ -39,6 +40,7 @@ import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
 import java.net.SocketException
+import java.net.SocketTimeoutException
 import java.util.UUID
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.CountDownLatch
@@ -50,6 +52,68 @@ import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReferenceArray
+
+private val transportStopSite = Regex(
+    """(TUN|HEV|TCP|UDP|DNS|SOCKET|LIFECYCLE) / (INIT|RUN|ACCEPT|AUTHENTICATE|CONNECT|PROTECT|BIND|READ|WRITE|SEND|RECEIVE|RESOLVE|CLOSE|STOP|SCHEDULE|SHUTDOWN_OUTPUT) / (.+)""",
+)
+private val transportStopCategory = Regex(
+    """[^()]+ \((TIMEOUT|REFUSED|RESET|CLOSED|UNREACHABLE|DNS|CANCELLED|BACKPRESSURE|LIMIT|PROTECTION|SOCKET_SETUP|TUN_IO|HEV_INIT|RELAY_PROTOCOL|CLEANUP|INTERNAL|UNKNOWN), (EXPECTED|UNEXPECTED|UNKNOWN)\)""",
+)
+private val transportStopCode = Regex(
+    """(?:errno=(?:[A-Z][A-Z0-9_]*|-?[0-9]+) \(-?[0-9]+\)(?:, ([A-Za-z_][A-Za-z0-9_]*))?(?:, result=-?[0-9]+)?|([A-Za-z_][A-Za-z0-9_]*)(?: \(-?[0-9]+\))?(?:, errno=unknown)?)""",
+)
+
+private val transportStopCodeLabels = setOf(
+    "unknown", "SocketTimeoutException", "PortUnreachableException", "NoRouteToHostException",
+    "UnknownHostException", "EOFException", "RELAY_PROTOCOL", "CANCELLED",
+    "NO_PHYSICAL_NETWORK", "SOCKET_LIMIT", "DATAGRAM_LIMIT", "PROTECT_REJECTED",
+    "SESSION_LIMIT", "WORKER_REJECTED", "TUN_READ", "TUN_WRITE",
+    "TUN_BUFFER", "HEV_RESERVE", "HEV_CONFIG", "HEV_LOGGER",
+    "HEV_TASKS", "HEV_TUN_INIT", "HEV_LOOP", "HEV_READY_TIMEOUT",
+    "RELAY_STOP", "UNEXPECTED_EXIT", "NETWORK_CHANGED", "NETWORK_LOST",
+    "VPN_PERMISSION_REVOKED", "IPV4_DNS_UNAVAILABLE", "FLOW_CANCELLED", "SESSION_CANCELLED",
+    "NETWORK_CANCELLED", "PEER_EOF", "SocketException", "IOException",
+    "RELAY_DRAINING", "TUN_DRAINING",
+)
+
+private fun stopUdpJournalMarker(entries: List<String>, dropped: Boolean, storageError: Boolean): String? {
+    var receive = false
+    var expected = false
+    var cancelOther = false
+    var timeout = false
+    var other = false
+    for (entry in entries) {
+        val fields = entry.split(" · ")
+        if (fields.size != 8) return null
+        val site = transportStopSite.matchEntire(fields[2]) ?: return null
+        if (site.groupValues[1] != "UDP" || site.groupValues[2] != "RECEIVE") continue
+        val category = transportStopCategory.matchEntire(fields[3]) ?: return null
+        val code = transportStopCode.matchEntire(site.groupValues[3]) ?: return null
+        val name = category.groupValues[1]
+        val disposition = when (name) {
+            "TIMEOUT", "REFUSED", "RESET", "CLOSED", "UNREACHABLE", "DNS", "CANCELLED", "BACKPRESSURE" -> "EXPECTED"
+            "UNKNOWN" -> "UNKNOWN"
+            else -> "UNEXPECTED"
+        }
+        if (category.groupValues[2] != disposition) return null
+        val label = code.groups[1]?.value ?: code.groups[2]?.value
+        if (label != null && label !in transportStopCodeLabels) return null
+        receive = true
+        when (name) {
+            "CANCELLED" -> {
+                if (label == "SESSION_CANCELLED" || label == "FLOW_CANCELLED") {
+                    expected = true
+                } else {
+                    cancelOther = true
+                }
+            }
+            "TIMEOUT" -> timeout = true
+            else -> other = true
+        }
+    }
+    return "udpStop phase=journal receive=$receive expected=$expected cancelOther=$cancelOther " +
+        "timeout=$timeout other=$other dropped=$dropped storageError=$storageError"
+}
 
 class ExtendedTunTransportInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
@@ -65,7 +129,23 @@ class ExtendedTunTransportInstrumentedTest {
             socket.getOutputStream().write('D'.code)
             val started = SystemClock.elapsedRealtime()
             val input = DataInputStream(socket.getInputStream())
-            repeat(SAMPLES) { assertEquals("Порядок данных загрузки", it, input.readInt()) }
+            repeat(SAMPLES) { sample ->
+                val value = try {
+                    input.readInt()
+                } catch (error: IOException) {
+                    runCatching {
+                        val kind = when (error) {
+                            is EOFException -> "eof"
+                            is SocketTimeoutException -> "timeout"
+                            is SocketException -> "socket"
+                            else -> "io"
+                        }
+                        Log.e(TAG, "tcpDownload phase=readInt outcome=$kind completedReads=$sample")
+                    }
+                    throw error
+                }
+                assertEquals("Порядок данных загрузки", sample, value)
+            }
             val elapsed = SystemClock.elapsedRealtime() - started
             assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
             Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
@@ -273,12 +353,21 @@ class ExtendedTunTransportInstrumentedTest {
             stop()
             assertEquals(1L, snapshot().closedUdp)
         }
-        val journal = awaitTransportJournal(session)
+        val finalView = awaitFinishedTransportJournal(session)
+        val sessionEntries = finalView.entries.filter { it.sessionId == session }
+        val journal = sessionEntries.map { it.text() }
         // Нативное завершение HEV может закрыть поток до вызова relay.close().
-        assertTrue("Ожидалась отмена UDP RECEIVE при Stop. Журнал: $journal", journal.any {
+        val expectedCancellation = journal.any {
             it.contains("UDP / RECEIVE /") && it.contains("(CANCELLED, EXPECTED)") &&
                 (it.contains("SESSION_CANCELLED") || it.contains("FLOW_CANCELLED"))
-        })
+        }
+        if (!expectedCancellation) {
+            runCatching {
+                stopUdpJournalMarker(journal, (finalView.session?.dropped ?: 0L) > 0L, finalView.storageError)
+                    ?.let { Log.e(TAG, it) }
+            }
+        }
+        assertTrue("Ожидалась отмена UDP RECEIVE при Stop. Журнал: $journal", expectedCancellation)
         Log.i(TAG, "UDP: Stop завершил активное ожидание ответа, соединения освобождены")
     }
 
@@ -307,7 +396,13 @@ class ExtendedTunTransportInstrumentedTest {
                                 failures.set(worker, TcpWorkerFailure(phase, exchange + 1, error))
                             }
                         }
-                        fixture.exchangeAll(ip, onTcpFailure) { _, up, down -> sent += up; received += down }
+                        fixture.exchangeAll(ip, onTcpFailure, onUdpReceiveTimeout = { kind ->
+                            Log.e(
+                                TAG,
+                                "repeatedSessions phase=udpReceive kind=${kind.name} iteration=$counterCheck " +
+                                    "worker=${worker + 1} exchange=${exchange + 1}",
+                            )
+                        }) { _, up, down -> sent += up; received += down }
                     }
                     sent to received
                 }
@@ -377,7 +472,7 @@ class ExtendedTunTransportInstrumentedTest {
                 prepared.get(6, TimeUnit.SECONDS)
             } catch (error: TimeoutException) {
                 val mode = if (holdPreparation) "held" else "blocking"
-                Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}")
+                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}") }
                 throw error
             }
             if (!holdPreparation) {
@@ -469,12 +564,14 @@ class ExtendedTunTransportInstrumentedTest {
         withTimeout(8_000) { VpnController.transport.filterNotNull().first(predicate) }
     }
 
-    private fun awaitTransportJournal(sessionId: UUID) = runBlocking {
+    private fun awaitFinishedTransportJournal(sessionId: UUID) = runBlocking {
         withTimeout(8_000) {
             TransportDiagnostics.state.first { it.session?.sessionId == sessionId && it.session?.finished == true }
-                .entries.filter { it.sessionId == sessionId }.map { it.text() }
         }
     }
+
+    private fun awaitTransportJournal(sessionId: UUID) =
+        awaitFinishedTransportJournal(sessionId).entries.filter { it.sessionId == sessionId }.map { it.text() }
 
     private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int, counterCheck: String? = null) {
         var lastSnapshot: TransportSnapshot? = null

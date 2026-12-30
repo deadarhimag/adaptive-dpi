@@ -317,14 +317,18 @@ if [[ "$mode" == --extended ]]; then
       b = "(true|false)"
       iteration = "(warmup|measured)/" n
       upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
-      exchange = "^repeatedSessions phase=(tcpConnect|tcpWrite|tcpReadFully) iteration=" iteration " worker=" n " exchange=" n "$"
+      # SAMPLES is 281. The failing read can follow 0 through 280 completed reads.
+      reads = "([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-7][0-9]|280)"
+      download = "^tcpDownload phase=readInt outcome=(eof|timeout|socket|io) completedReads=" reads "$"
+      exchange = "^repeatedSessions (phase=(tcpConnect|tcpWrite|tcpReadFully)|phase=udpReceive kind=(UDP_ECHO|DNS_UDP)) iteration=" iteration " worker=" n " exchange=" n "$"
       prepare = "^raceStop phase=prepareWait mode=(held|blocking) dial=(notStarted|connecting|connected|ioFailure)$"
+      stopudp = "^udpStop phase=journal receive=" b " expected=" b " cancelOther=" b " timeout=" b " other=" b " dropped=" b " storageError=" b "$"
       prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
       counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
         " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
     }
-    $0 ~ upload || $0 ~ exchange || $0 ~ prepare || $0 ~ (prefix "none$") || $0 ~ counters {
+    $0 ~ upload || $0 ~ download || $0 ~ exchange || $0 ~ prepare || $0 ~ stopudp || $0 ~ (prefix "none$") || $0 ~ counters {
       if (++accepted <= 1024) { print; fflush() }
     }
     END { if (accepted > 1024) exit 3 }

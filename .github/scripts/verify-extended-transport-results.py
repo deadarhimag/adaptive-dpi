@@ -185,6 +185,37 @@ def marker_stage(marker, failed_method):
     return None
 
 
+def counter_comparisons(marker):
+    # The caller has already checked the complete marker against the allowlist.
+    fields = dict(field.split("=", 1) for field in marker.split()[1:])
+    phase, ordinal = fields["iteration"].split("/")
+    index = int(ordinal)
+    if not 1 <= index <= {"warmup": 2, "measured": 10}[phase]:
+        return ""
+    iteration = f" iteration={phase}/{index}"
+    if fields["snapshot"] == "none":
+        return iteration + " counterSnapshot=none"
+    if fields["beforeSessionKnown"] != "true" or fields["lastSessionKnown"] != "true":
+        return iteration + " counterSnapshot=session-unknown"
+    if fields["sameSession"] != "true":
+        return iteration + " counterSnapshot=other-session"
+
+    relations = []
+    for key in ("payloadSent", "payloadReceived"):
+        values, equality = fields[key].split(":")
+        actual, expected = map(int, values.split("=="))
+        if (actual == expected) != (equality == "true"):
+            return ""
+        if actual < expected:
+            relation = "below"
+        elif actual > expected:
+            relation = "above"
+        else:
+            relation = "equal"
+        relations.append(f"{key}Relation={relation}")
+    return iteration + " counterSnapshot=baseline-session " + " ".join(relations)
+
+
 def failure_annotation(instrumentation, filtered_log):
     # Читаем ограниченный объём и различаем конец строки и обрыв файла.
     limit = 256 * 1024
@@ -205,9 +236,12 @@ def failure_annotation(instrumentation, filtered_log):
     with filtered_log.open("rb") as source:
         marker = source.read(1024).decode("ascii")
     stage = marker_stage(marker, method)
-    if stage is not None:
-        return f"method={method} classification=test-failure stage={stage}"
-    return None
+    if stage is None:
+        return None
+    annotation = f"method={method} classification=test-failure stage={stage}"
+    if stage == "verifyCounters":
+        annotation += counter_comparisons(marker)
+    return annotation
 
 
 def write_junit(path, completed, elapsed, class_name=SUITE):
