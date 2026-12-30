@@ -6,24 +6,52 @@ import org.adaptivedpi.android.vpn.VpnState
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 
+data class DiagnosticErrorReportSnapshot(
+    val entries: List<DiagnosticEvent> = emptyList(),
+    val unreadableRecords: Long = 0,
+    val historyRead: Boolean? = null,
+    val recoveryReadFailed: Boolean = false,
+)
+
 internal class DiagnosticCenter(
     private val journal: DiagnosticJournal,
     private val version: String?,
     private val api: Int,
     private val androidVersion: String?,
     private val current: MutableStateFlow<List<DiagnosticEvent>> = MutableStateFlow(emptyList()),
+    private val completedStop: (DiagnosticEvent) -> Boolean = { false },
     private val notify: (DiagnosticEvent) -> Boolean,
 ) {
     val events = current.asStateFlow()
     val unreadableRecords get() = journal.unreadableRecords
     private val collectingCrash = AtomicBoolean()
     private var historyRead = false
+    @Volatile private var publishedErrorHistory = DiagnosticErrorReportSnapshot()
+    val errorReport: DiagnosticErrorReportSnapshot
+        get() {
+            val history = publishedErrorHistory
+            // Потери слотов могут обновиться при записи сбоя без публикации основного журнала.
+            return history.copy(
+                unreadableRecords = journal.unreadableRecordsWithHistory(history.unreadableRecords),
+                recoveryReadFailed = journal.recoveryReadFailed,
+            )
+        }
+
 
     init {
         current.value = readHistory().orEmpty()
     }
 
     val recovered = recover()
+
+    init {
+        publishErrorReport()
+    }
+
+    private fun publishErrorReport() {
+        publishedErrorHistory = DiagnosticErrorReportSnapshot(current.value, journal.unreadableHistoryRecords, historyRead)
+    }
+
 
     @Synchronized
     fun record(code: DiagnosticCode, vpn: VpnSnapshot, error: Throwable? = null, cleanup: VpnCleanupDetails? = null): DiagnosticEvent {
@@ -39,7 +67,11 @@ internal class DiagnosticCenter(
      */
     @Synchronized
     fun recordProcessExits(records: List<ProcessExitRecord>) {
-        if (!historyRead) readHistory()?.let { current.value = journal.bounded(current.value + it) }
+        if (!historyRead) readHistory()?.let {
+            current.value = journal.bounded(mergeHistory(current.value, it))
+            publishErrorReport()
+        }
+        if (!historyRead) return
         val processed = journal.processExitIds
         val known = current.value.mapTo(processed.toHashSet()) { it.id }
         val observed = mutableListOf<UUID>()
@@ -113,7 +145,13 @@ internal class DiagnosticCenter(
 
     private fun recover(): List<Pair<DiagnosticEvent, UUID?>> {
         val crash = runCatching(journal::readCrash).getOrNull()
-        val interrupted = runCatching(journal::readActive).getOrNull()
+        val active = runCatching(journal::readActive).getOrNull()
+        val interrupted = active?.takeUnless { marker ->
+            val stopped = marker.code == DiagnosticCode.VpnInterrupted && historyRead &&
+                runCatching { completedStop(marker) }.getOrDefault(false)
+            if (stopped) runCatching(journal::clearActive)
+            stopped
+        }
         if (crash == null && interrupted == null) return emptyList()
         val recovered = buildList {
             if (crash != null) add(crash)
@@ -136,7 +174,7 @@ internal class DiagnosticCenter(
             }
         }
         return newEvents.map { event ->
-            val sessionId = interrupted?.id?.takeIf { it == event.id }
+            val sessionId = active?.id?.takeIf { it == event.id }
             event to sessionId
         }
     }
@@ -146,9 +184,30 @@ internal class DiagnosticCenter(
         val previous = journal.processExitIds
         val ids = if (observedExits.isEmpty()) previous else
             (observedExits + previous).distinct().take(ExitReasonReader.MAX_RECORDS)
-        val bounded = journal.bounded(entries + unread.orEmpty(), ids)
+        val bounded = journal.bounded(mergeHistory(entries, unread.orEmpty()), ids)
         current.value = bounded
+        publishErrorReport()
         return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+    }
+
+    private fun mergeHistory(entries: List<DiagnosticEvent>, history: List<DiagnosticEvent>): List<DiagnosticEvent> {
+        if (history.isEmpty()) return entries
+        val restored = history.toMutableList()
+        val pending = entries.mapNotNull { event ->
+            val index = restored.indexOfFirst { it.id == event.id }
+            if (index < 0) return@mapNotNull event
+            val saved = restored[index]
+            // Причина сохраняет своё место в истории, а обе отметки относятся к UUID события.
+            val preferSaved = event.code == DiagnosticCode.VpnInterrupted && saved.code != DiagnosticCode.VpnInterrupted
+            val merged = (if (preferSaved) saved else event).copy(
+                acknowledged = event.acknowledged || saved.acknowledged,
+                notified = event.notified || saved.notified,
+            )
+            if (!preferSaved) return@mapNotNull merged
+            restored[index] = merged
+            null
+        }
+        return pending + restored
     }
 
     private fun readHistory() = runCatching(journal::read).onSuccess { historyRead = true }.getOrNull()
