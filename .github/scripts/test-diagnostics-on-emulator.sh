@@ -6,9 +6,18 @@ emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
 mode="${1:-baseline}"
+d01_dir=
+d01_instrument_pid=
+d01_avd_dir=
 case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
+  --d01)
+    avd_name=d01-ci
+    port=5558
+    d01_dir=$(mktemp -d "${RUNNER_TEMP:?}/d01-private.XXXXXXXX")
+    log_dir="$d01_dir"
+    ;;
   *) echo "Неизвестный набор Android-тестов: $mode" >&2; exit 2 ;;
 esac
 serial="emulator-$port"
@@ -145,7 +154,7 @@ cleanup() {
     python3 .github/scripts/project-extended-tcp-read.py \
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
-  if (( status != 0 )); then
+  if (( status != 0 )) && [[ "$mode" != --d01 ]]; then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
@@ -176,6 +185,23 @@ cleanup() {
     sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true
     sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
   fi
+  if [[ -n "$d01_instrument_pid" ]]; then
+    kill "$d01_instrument_pid" 2>/dev/null || true
+    wait "$d01_instrument_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$d01_dir" ]]; then
+    for pid in "$emulator_pid" "$fixture_pid"; do
+      [[ -n "$pid" ]] || continue
+      for ((tick=0; tick<30; tick++)); do
+        if ! jobs -p | grep -Fxq "$pid"; then break; fi
+        sleep 0.1
+      done
+      if jobs -p | grep -Fxq "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
+      wait "$pid" 2>/dev/null || true
+    done
+    if [[ -n "$d01_avd_dir" ]]; then rm -rf -- "$d01_avd_dir"; fi
+    rm -rf -- "$d01_dir"
+  fi
   if [[ -n "$tls_dir" ]]; then
     rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
     rmdir -- "$tls_dir"
@@ -190,6 +216,7 @@ sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить �
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
 export ANDROID_AVD_HOME
+if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
 avd_path="$ANDROID_AVD_HOME/$avd_name.avd"
 echo "Создание AVD $avd_name в $ANDROID_AVD_HOME"
 if ! "$sdk/avdmanager" --verbose create avd --name "$avd_name" --package "$image" \
@@ -263,14 +290,20 @@ run_saf_preflight() {
     "$directory/instrumentation.log" "$directory/TEST-SafFixture.xml" "$directory/results.json" ||
     fail 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
 }
-run_saf_preflight
+if [[ "$mode" != --d01 ]]; then run_saf_preflight; fi
 "$adb" -s "$serial" shell pm grant org.adaptivedpi.android android.permission.POST_NOTIFICATIONS
 consent_in_progress=true
+run_fresh_consent() {
 timeout 60s "$adb" -s "$serial" shell am instrument -w -r \
   -e class org.adaptivedpi.android.VpnConsentInstrumentedTest#grantsVpnThroughAndroidConfirmationDialog \
   -e verifyFreshVpnConsent true -e captureVpnConsentFailure true \
-  org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
-  | tr -d '\r' | tee "$log_dir/consent.log"
+  org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner
+}
+if [[ "$mode" == --d01 ]]; then
+  run_fresh_consent 2> "$d01_dir/consent-error.log" | tr -d '\r' > "$log_dir/consent.log"
+else
+  run_fresh_consent | tr -d '\r' | tee "$log_dir/consent.log"
+fi
 grep -Fxq 'OK (1 test)' "$log_dir/consent.log" || fail 'Системный диалог согласия VPN не пройден.'
 consent_in_progress=false
 # Диалоги ANR скрыты, поэтому ANR приложения проверяется по журналу событий отдельно от лаунчера.
@@ -308,7 +341,8 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
-if [[ "$mode" == --extended ]]; then fixture_args+=(--extended); fi
+if [[ "$mode" == --extended || "$mode" == --d01 ]]; then fixture_args+=(--extended); fi
+if [[ "$mode" == --d01 ]]; then fixture_args+=(--d01-peer-evidence "$d01_dir/peer.log"); fi
 python3 scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
   --https-certificate "$tls_dir/cert.pem" --https-key "$tls_dir/key.pem" > "$fixture_log" 2>&1 &
 fixture_pid=$!
@@ -318,8 +352,60 @@ for ((attempt=0; attempt<20; attempt++)); do
   sleep 1
 done
 if ! grep -qx ready "$fixture_log"; then
-  cat "$fixture_log" >&2
+  if [[ "$mode" != --d01 ]]; then cat "$fixture_log" >&2; fi
   fail "Локальный стенд TCP/UDP/DNS не запустился."
+fi
+if [[ "$mode" == --d01 ]]; then
+  # The dedicated AVD has already obtained system VPN consent on the exact Debug pair.
+  timeout 10s "$adb" -s "$serial" shell am force-stop org.adaptivedpi.android
+  timeout 10s "$adb" -s "$serial" logcat -b main -c
+  timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary begin
+  ( timeout 75s "$adb" -s "$serial" shell am instrument -w -r \
+    -e class 'org.adaptivedpi.android.D01OutboundCloseInstrumentedTest#outboundRetryKeepsStartBlockedUntilSocketRelease' \
+    -e d01OwnedEcho true -e transportTarget 10.0.2.2 \
+    org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
+    2>&1 | tr -d '\r' | head -c 65537 > "$d01_dir/instrumentation.log" ) &
+  d01_instrument_pid=$!
+  d01_pid=
+  while kill -0 "$d01_instrument_pid" 2>/dev/null; do
+    if d01_pid=$(timeout 3s "$adb" -s "$serial" shell pidof org.adaptivedpi.android 2>> "$d01_dir/pidof-error.log" | tr -d '\r') &&
+       [[ "$d01_pid" =~ ^[1-9][0-9]{0,9}$ ]]; then
+      break
+    fi
+    d01_pid=
+    sleep 0.1
+  done
+  wait "$d01_instrument_pid" || fail 'The D01 instrumentation command failed.'
+  d01_instrument_pid=
+  [[ "$d01_pid" =~ ^[1-9][0-9]{0,9}$ ]] || fail 'The D01 target process was not observed.'
+  [[ $(wc -c < "$d01_dir/instrumentation.log") -le 65536 ]] || fail 'D01 instrumentation output exceeded its limit.'
+  python3 .github/scripts/verify-extended-transport-results.py --d01 \
+    "$d01_dir/instrumentation.log" "$d01_dir/junit.xml" "$d01_dir/protocol.json" \
+    > "$d01_dir/protocol.log" 2>&1 || fail 'The exact D01 selector did not pass.'
+  timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary end
+  timeout 10s "$adb" -s "$serial" logcat -b main -d -v brief \
+    ExtendedTunTest:I RelayWaitDiag:I D01ReceiptBoundary:I '*:S' \
+    2> "$d01_dir/logcat-error.log" | tr -d '\r' | LC_ALL=C awk '
+      /^I\/D01ReceiptBoundary\([[:space:]]*[1-9][0-9]*\): begin$/ {
+        if (state != 0) { invalid = 1; exit }
+        state = 1
+        next
+      }
+      /^I\/D01ReceiptBoundary\([[:space:]]*[1-9][0-9]*\): end$/ {
+        if (state != 1) { invalid = 1; exit }
+        state = 2
+        next
+      }
+      /D01_OWNED_ECHO|D01_RETRY_HELD|D01_NEXT_EXCHANGE|S1_TERMINAL_V1/ {
+        total += length($0) + 1
+        if (state != 1 || total > 4096) { invalid = 1; exit }
+        print
+      }
+      END { if (invalid || state != 2) exit 3 }
+    ' > "$d01_dir/android.log"
+  check_app_anr
+  python3 .github/scripts/verify-d01-stop-start.py --expected-pid "$d01_pid" "$d01_dir/android.log" "$d01_dir/peer.log"
+  exit 0
 fi
 if [[ "$mode" == --extended ]]; then
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.

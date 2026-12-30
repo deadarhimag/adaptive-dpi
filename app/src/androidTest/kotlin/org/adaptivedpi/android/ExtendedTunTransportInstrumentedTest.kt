@@ -52,6 +52,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 
@@ -313,6 +314,101 @@ class ExtendedTunTransportInstrumentedTest {
         }
         assertTrue(session != start(activity))
         stop()
+    }
+
+    internal fun verifyOutboundRetryBlocksStartUntilSocketRelease() = withActivity { activity ->
+        val session = start(activity)
+        val retryEntered = CountDownLatch(1)
+        val allowRetry = CountDownLatch(1)
+        val gateExpired = AtomicBoolean()
+        val attempts = AtomicInteger()
+        val firstCloseState = AtomicReference<VpnState>()
+
+        TransportTestHooks.armS1TerminalReceipt(session).use {
+            try {
+                withOwnedEcho(session) { outbound ->
+                    TransportTestHooks.beforeOutboundTcpClose = close@{ candidate ->
+                        if (candidate !== outbound) return@close
+                        when (attempts.incrementAndGet()) {
+                            1 -> {
+                                firstCloseState.set(VpnController.state.value)
+                                throw IOException("D01: временный отказ до закрытия исходящего сокета")
+                            }
+                            2 -> {
+                                retryEntered.countDown()
+                                if (!allowRetry.await(8, TimeUnit.SECONDS)) gateExpired.set(true)
+                            }
+                        }
+                    }
+                    requestStop()
+                    try {
+                        // Второй вызов достижим только из сохранённого неподтверждённого close.
+                        assertTrue(retryEntered.await(5, TimeUnit.SECONDS))
+                        assertEquals(VpnState.Stopping, firstCloseState.get())
+                        assertFalse(outbound.isClosed)
+                        activity.onActivity {
+                            assertEquals(VpnState.Stopping, VpnController.state.value)
+                            assertEquals(session, VpnController.currentSessionId)
+                            assertNull(VpnController.requestStart(it, target))
+                            assertEquals(session, VpnController.currentSessionId)
+                            assertEquals(VpnState.Stopping, VpnController.state.value)
+                        }
+                        assertFalse(gateExpired.get())
+                        Log.i(TAG, "D01_RETRY_HELD session=$session outboundLocalPort=${outbound.localPort} attempts=2")
+                    } finally {
+                        allowRetry.countDown()
+                    }
+                    stop()
+                    assertFalse(gateExpired.get())
+                    assertEquals(2, attempts.get())
+                    assertTrue(outbound.isClosed)
+                    assertEquals(VpnState.Idle, VpnController.state.value)
+                    assertFalse(VpnController.resourcesBlocked.value)
+                    assertEquals(session, snapshot().sessionId)
+                    TransportTestHooks.beforeOutboundTcpClose = null
+
+                    val next = start(activity)
+                    assertTrue(session != next)
+                    withOwnedEcho(next) { nextOutbound ->
+                        assertTrue(outbound !== nextOutbound)
+                        assertTrue(outbound.isClosed)
+                        Log.i(TAG, "D01_NEXT_EXCHANGE previous=$session session=$next")
+                    }
+                    stop()
+                }
+            } finally {
+                allowRetry.countDown()
+                TransportTestHooks.beforeOutboundTcpClose = null
+            }
+        }
+    }
+
+    private fun withOwnedEcho(session: UUID, block: (Socket) -> Unit) {
+        val nonce = UUID.randomUUID()
+        val capture = TransportTestHooks.armD01OwnedWrite(session, InetSocketAddress(ip, LONG_TCP), nonce)
+        capture.use {
+            connect(LONG_TCP, readTimeout = D01_ECHO_TIMEOUT_MILLIS).use { client ->
+                val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(D01_ECHO_TIMEOUT_MILLIS.toLong())
+                exchange(client, nonce)
+                val outbound = checkNotNull(capture.finish(deadline)) {
+                    "D01 echo nonce must be written by one outbound socket within the echo budget"
+                }
+                assertTrue(outbound.isConnected)
+                assertFalse(outbound.isClosed)
+                assertEquals(session, VpnController.currentSessionId)
+                Log.i(TAG, "D01_OWNED_ECHO session=$session nonce=$nonce outboundLocalPort=${outbound.localPort} binding=outboundWrite")
+                block(outbound)
+            }
+        }
+    }
+
+    private fun exchange(socket: Socket, nonce: UUID) {
+        val packet = java.nio.ByteBuffer.allocate(16)
+            .putLong(nonce.mostSignificantBits).putLong(nonce.leastSignificantBits).array()
+        socket.getOutputStream().write(byteArrayOf('S'.code.toByte()) + packet)
+        val reply = ByteArray(packet.size)
+        DataInputStream(socket.getInputStream()).readFully(reply)
+        assertTrue(packet.contentEquals(reply))
     }
 
     @Test(timeout = 180_000)
@@ -768,6 +864,7 @@ class ExtendedTunTransportInstrumentedTest {
         const val TAG = "ExtendedTunTest"
         const val UDP_ECHO = 39_052
         const val LONG_TCP = 39_055
+        const val D01_ECHO_TIMEOUT_MILLIS = 8_000
         const val BLOCKED_TCP = 39_056
         const val TCP_SYN_SENT = "02"
         val WHITESPACE = Regex("\\s+")
@@ -804,3 +901,11 @@ private fun recordTcpConnectFailure(failure: Throwable, error: IOException, cont
 }
 
 private class TcpConnectEvidence(message: String) : Exception(message, null, false, false)
+
+class D01OutboundCloseInstrumentedTest {
+    @Test(timeout = 60_000)
+    fun outboundRetryKeepsStartBlockedUntilSocketRelease() {
+        org.junit.Assume.assumeTrue(InstrumentationRegistry.getArguments().getString("d01OwnedEcho") == "true")
+        ExtendedTunTransportInstrumentedTest().verifyOutboundRetryBlocksStartUntilSocketRelease()
+    }
+}

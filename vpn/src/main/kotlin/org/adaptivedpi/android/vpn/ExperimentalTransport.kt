@@ -95,6 +95,8 @@ internal class ExperimentalTransport(
     private val outbound = OutboundTransport(
         maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures,
         observeTcpPrepare = target?.let { TransportTestHooks.tcpPrepareObserver(diagnostics.id) },
+        closeOutboundSocket = TransportTestHooks.outboundSocketClose(),
+        observeTcpWrite = target?.let { TransportTestHooks.outboundTcpWriteObserver(diagnostics.id) },
     )
     private val flowRecorder = FlowOutcomeRecorder()
     private val relay: HevLoopbackRelay

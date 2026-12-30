@@ -10,6 +10,9 @@ import struct
 import sys
 import threading
 import time
+import uuid
+from contextlib import nullcontext
+from pathlib import Path
 
 
 QUERY = bytes.fromhex("123401000001000000000000076578616d706c6504746573740000010001")
@@ -154,6 +157,7 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
 
     def __init__(self, address, counted_with=None):
         self.accepted = 0
+        self.d01_peer_evidence = None
         self.counter_lock = threading.Lock()
         self.counted_with = self if counted_with is None else counted_with
         super().__init__(address, LongTcpFixture)
@@ -194,6 +198,17 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
                     observation.read(chunk)
                     data.extend(chunk)
                 write(b"OK" if data == expected else b"NO")
+            elif mode == b"S" and self.server.d01_peer_evidence is not None:
+                nonce = self.rfile.read(16)
+                observation.read(nonce)
+                if len(nonce) != 16:
+                    return
+                write(nonce)
+                key = uuid.UUID(bytes=nonce)
+                peer_port = self.client_address[1]
+                with OBSERVATION_LOCK:
+                    print(f"S1_PEER nonce={key} peerPort={peer_port} received=16 sent=16",
+                          file=self.server.d01_peer_evidence, flush=True)
             elif mode == b"I":
                 write(b"I")
                 observation.read(self.rfile.read(1))
@@ -225,11 +240,16 @@ def main():
     parser.add_argument("--https-certificate")
     parser.add_argument("--https-key")
     parser.add_argument("--extended", action="store_true")
+    parser.add_argument("--d01-peer-evidence", type=Path)
     args = parser.parse_args()
+    if args.d01_peer_evidence is not None and not args.extended:
+        parser.error("--d01-peer-evidence requires --extended")
     if bool(args.https_certificate) != bool(args.https_key):
         parser.error("Для HTTPS укажите сертификат и ключ.")
     address = args.bind
+    d01_evidence = nullcontext() if args.d01_peer_evidence is None else args.d01_peer_evidence.open("x", encoding="ascii")
     with (
+        d01_evidence as d01_peer_evidence,
         socketserver.ThreadingTCPServer((address, 39052), TcpEcho) as tcp,
         socketserver.UDPServer((address, 39052), UdpEcho) as udp,
         socketserver.UDPServer((address, 39053), DnsFixture) as dns,
@@ -240,6 +260,7 @@ def main():
             servers.append(start_https(address, args.https_certificate, args.https_key))
         if args.extended:
             long_tcp = LongTcpServer((address, 39055))
+            long_tcp.d01_peer_evidence = d01_peer_evidence
             servers.append(long_tcp)
             servers.append(LongTcpServer((address, 39058), counted_with=long_tcp))
             counter = socketserver.ThreadingTCPServer((address, 39057), FixtureCounter)

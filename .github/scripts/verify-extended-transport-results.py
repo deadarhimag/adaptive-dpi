@@ -277,6 +277,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-recovery", action="store_true")
     mode.add_argument("--saf-fixture", action="store_true")
+    mode.add_argument("--d01", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
     mode.add_argument("--failure-annotation", type=Path, metavar="FILTERED_LOG")
     parser.add_argument("instrumentation", type=Path)
@@ -310,6 +311,10 @@ def main():
         suite = "org.adaptivedpi.android.DiagnosticsInstrumentedTest"
         tests = {"anAbortedVpnProcessIsReportedAfterTheNextLaunch"}
         label = "Восстановление процесса"
+    elif args.d01:
+        suite = "org.adaptivedpi.android.D01OutboundCloseInstrumentedTest"
+        tests = {"outboundRetryKeepsStartBlockedUntilSocketRelease"}
+        label = "D01 Stop → Start"
     elif args.saf_fixture:
         suite, tests = SAF_SUITE, SAF_TESTS
         label = "Предварительная проверка SAF"

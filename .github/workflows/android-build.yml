@@ -130,6 +130,27 @@ jobs:
           path: ${{ runner.temp }}/tun-ci-extended/
           if-no-files-found: warn
 
+      - name: Проверить освобождение исходящего сокета перед повторным запуском VPN
+        id: d01_stop_start
+        timeout-minutes: 16
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          d01_receipt="$(mktemp -d "$RUNNER_TEMP/d01-step.XXXXXXXX")"
+          trap 'rm -rf -- "$d01_receipt"' EXIT
+          debug_apk=app/build/outputs/apk/debug/app-debug.apk
+          test_apk=app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+          sha256sum "$debug_apk" "$test_apk" > "$d01_receipt/apks.sha256"
+          if ! bash .github/scripts/test-diagnostics-on-emulator.sh --d01 > "$d01_receipt/step.log" 2>&1 ||
+             [[ $(grep -Fxc '{"d01StopStart":"pass"}' "$d01_receipt/step.log") != 1 ]]; then
+            echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
+            exit 1
+          fi
+          sha256sum --check --status "$d01_receipt/apks.sha256"
+          printf 'D01 PASS checkout=%s tree=%s run=%s attempt=%s\n' \
+            "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          cat "$d01_receipt/apks.sha256"
+
       - name: Проверить содержимое APK и создать сведения о сборке
         id: apk
         run: |
