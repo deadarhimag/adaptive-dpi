@@ -139,6 +139,16 @@ capture_vpn_journal() {
 
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
+  local basic_head
+  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
+      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
+    local basic_stage=unknown
+    case "$extended_startup_failure" in
+      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
+    esac
+    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
+  fi
   if [[ -n "$extended_log_pid" ]]; then
     if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
     wait "$extended_log_pid" || log_status=$?
@@ -173,8 +183,20 @@ cleanup() {
   if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
       [[ "$mode" == --extended && "$log_stop" == requested &&
         ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
-    python3 .github/scripts/project-extended-tcp-read.py \
-      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
+    local pair_head pair_line
+    if $tcp_read_pair_enabled && [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+        pair_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$pair_head" == "$GITHUB_SHA" ]] &&
+        [[ "$annotation" == 'method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpReadFully' ]]; then
+      local pair_pattern='^Extended TCP read pair=same-exchange clientOutcome=(eof|timeout|socket|io) fixtureProgress=(request-observed|reply-written fixtureLocalReply=complete|handler-finished fixtureLocalReply=(none|partial|complete) handlerOutcome=(eof|timeout|reset|io|other))$'
+      if pair_line=$(python3 .github/scripts/project-extended-tcp-read.py \
+          "$tcp_read_pair_dir/client.log" "$fixture_log" --pair-json "$tcp_read_pair_dir/pair.json" 2>/dev/null) &&
+          [[ "$pair_line" =~ $pair_pattern ]]; then
+        printf '%s\n' "$pair_line" || true
+      fi
+    else
+      python3 .github/scripts/project-extended-tcp-read.py \
+        "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
+    fi
   fi
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
