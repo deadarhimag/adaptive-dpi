@@ -27,11 +27,16 @@ internal class VpnOutboundSocketPolicy(
     private val connectivity = checkNotNull(vpn.getSystemService(ConnectivityManager::class.java))
 
     override fun prepare(socket: Socket) {
+        TransportTestHooks.tcpPrepareStage(socket, TcpPrepareStage.PHYSICAL_NETWORK)
         requirePhysicalNetwork()
+        TransportTestHooks.tcpPrepareStage(socket, TcpPrepareStage.DESCRIPTOR)
         // Android создаёт дескриптор TCP лениво. Чтение опции создаёт его без bind/connect.
         socket.reuseAddress
+        TransportTestHooks.tcpPrepareStage(socket, TcpPrepareStage.PROTECT)
         if (!vpn.protect(socket)) rejectProtection("TCP")
+        TransportTestHooks.tcpPrepareStage(socket, TcpPrepareStage.BIND)
         bind { network.bindSocket(socket) }
+        TransportTestHooks.tcpPrepareStage(socket, TcpPrepareStage.HOOK)
         TransportTestHooks.tcpPrepared(socket)
     }
 

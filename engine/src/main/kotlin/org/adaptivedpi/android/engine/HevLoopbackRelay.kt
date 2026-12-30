@@ -16,6 +16,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ProtocolException
 import java.net.ServerSocket
 import java.net.Socket
@@ -63,6 +64,7 @@ class HevLoopbackRelay internal constructor(
     private val udpIdleTimeoutMillis: Long = 60_000,
     private val closeRelaySocket: (Closeable) -> Unit = Closeable::close,
     private val onPreAuthRegistered: ((SocketAddress) -> Unit)? = null,
+    private val observeTcpRequest: ((InetSocketAddress) -> Unit)? = null,
     private val onListenerFailure: () -> Unit,
 ) : Closeable {
     constructor(
@@ -75,6 +77,19 @@ class HevLoopbackRelay internal constructor(
     ) : this(
         transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
         onListenerFailure = onListenerFailure,
+    )
+
+    constructor(
+        transport: OutboundTransport,
+        destination: InetAddress?,
+        maxSessions: Int,
+        failures: TransportFailureReporter,
+        flows: FlowObserver,
+        observeTcpRequest: ((InetSocketAddress) -> Unit)?,
+        onListenerFailure: () -> Unit,
+    ) : this(
+        transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
+        observeTcpRequest = observeTcpRequest, onListenerFailure = onListenerFailure,
     )
 
     init { require(maxSessions > 0 && tcpIdleTimeoutMillis > 0 && udpIdleTimeoutMillis > 0) }
@@ -245,6 +260,9 @@ class HevLoopbackRelay internal constructor(
     }
 
     private fun tcp(peer: Peer, input: DataInputStream, output: DataOutputStream, endpoint: Endpoint) {
+        observeTcpRequest?.let { observer ->
+            runCatching { observer(InetSocketAddress(endpoint.address, endpoint.port)) }
+        }
         observe(TCP_READ, peer) { checkDestination(endpoint) }
         val key = FlowKey(endpoint.address, endpoint.port)
         val connectStarted = System.nanoTime()

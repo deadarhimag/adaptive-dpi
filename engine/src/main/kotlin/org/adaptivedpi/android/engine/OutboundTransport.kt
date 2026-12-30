@@ -43,6 +43,7 @@ class OutboundTransport(
     private val connectTimeoutMillis: Int = 5_000,
     private val readTimeoutMillis: Int = 15_000,
     private val failures: TransportFailureReporter = TransportFailureReporter(),
+    private val observeTcpPrepare: ((InetSocketAddress) -> ((Socket) -> Unit)?)? = null,
 ) : Closeable {
     private val lock = Any()
     private val tcpConnectGate = Any()
@@ -78,7 +79,18 @@ class OutboundTransport(
         val endpoint = endpoint(address, port)
         val site = TransportSite(if (port == 53) TransportSubsystem.DNS else TransportSubsystem.TCP, TransportOperation.CONNECT,
             TransportProtocol.TCP, TransportDirection.OUTBOUND)
-        val socket = open(site, { Socket(Proxy.NO_PROXY) }, OutboundSocketPolicy::prepare) { candidate ->
+        val observeSocket = observeTcpPrepare?.let { observer ->
+            runCatching { observer(endpoint) }.getOrNull()
+        }
+        val prepare: (OutboundSocketPolicy, Socket) -> Unit = if (observeSocket == null) {
+            OutboundSocketPolicy::prepare
+        } else {
+            { policy, candidate ->
+                runCatching { observeSocket(candidate) }
+                policy.prepare(candidate)
+            }
+        }
+        val socket = open(site, { Socket(Proxy.NO_PROXY) }, prepare) { candidate ->
             candidate.connect(endpoint, connectTimeoutMillis)
         }
         return TcpConnection(socket, site)
