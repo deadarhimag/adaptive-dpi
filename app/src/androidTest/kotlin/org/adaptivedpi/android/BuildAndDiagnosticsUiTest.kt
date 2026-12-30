@@ -17,6 +17,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
@@ -108,6 +109,21 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.diagnostics)).performClick()
         val label = hasText(string(R.string.transport_export)) and hasClickAction()
         val export = compose.onNode(label)
+        val title = hasText(string(R.string.transport_export)) and !hasClickAction()
+        val transportDialog = isDialog() and hasAnyDescendant(title)
+        val withinDialog = hasAnyAncestor(transportDialog)
+        val dialogTitle = title and withinDialog
+        val saveAction = hasText(string(R.string.diagnostic_save)) and withinDialog and hasClickAction()
+        val shareAction = hasText(string(R.string.diagnostic_share)) and withinDialog and hasClickAction()
+        val cancelAction = hasText(string(R.string.cancel)) and withinDialog and hasClickAction()
+        fun awaitExportDialog() {
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodes(dialogTitle).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(saveAction and isEnabled()).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(shareAction and isEnabled()).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(cancelAction and isEnabled()).fetchSemanticsNodes().size == 1
+            }
+        }
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(label and isEnabled()).fetchSemanticsNodes().size == 1
         }
@@ -120,35 +136,42 @@ class BuildAndDiagnosticsUiTest {
                 return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
             }
         }
-        instrumentation.addMonitor(monitor)
         val cache = File(compose.activity.cacheDir, "diagnostic-reports")
         val existingFiles = cache.list().orEmpty().toSet()
+        val owner = compose.runOnIdle {
+            ViewModelProvider(compose.activity)[DiagnosticSnapshotPreparation::class.java]
+        }
+        instrumentation.addMonitor(monitor)
         try {
             export.performScrollTo().performClick()
-            compose.onNode(hasText(string(R.string.transport_export)) and !hasClickAction()).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.diagnostic_share)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.cancel)).performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertDoesNotExist()
+            awaitExportDialog()
+            compose.onNode(dialogTitle).assertIsDisplayed()
+            compose.onNode(saveAction).assertIsDisplayed()
+            compose.onNode(shareAction).assertIsDisplayed()
+            compose.onNode(cancelAction).performClick()
+            compose.onNode(saveAction).assertDoesNotExist()
             assertTrue(launches.isEmpty())
             assertTrue(cache.list().orEmpty().all { it in existingFiles })
 
             export.performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).performClick()
+            awaitExportDialog()
+            compose.onNode(saveAction).performClick()
             compose.waitUntil(timeoutMillis = 5_000) { launches.isNotEmpty() }
             val save = launches.remove()
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, save.action)
             assertEquals("text/plain", save.type)
             assertEquals(DiagnosticExports.TRANSPORT_FILE_NAME, save.getStringExtra(Intent.EXTRA_TITLE))
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertDoesNotExist()
+            compose.onNode(saveAction).assertDoesNotExist()
+            compose.waitUntil(timeoutMillis = 5_000) { compose.runOnIdle { !owner.busy } }
 
             export.performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_share)).performClick()
+            awaitExportDialog()
+            compose.onNode(shareAction).performClick()
             compose.waitUntil(timeoutMillis = 5_000) { launches.isNotEmpty() }
             val share = launches.remove()
             assertEquals(Intent.ACTION_CHOOSER, share.action)
             assertEquals("content", checkNotNull(share.clipData).getItemAt(0).uri.scheme)
-            compose.onNodeWithText(string(R.string.diagnostic_share)).assertDoesNotExist()
+            compose.onNode(shareAction).assertDoesNotExist()
         } finally {
             instrumentation.removeMonitor(monitor)
         }
