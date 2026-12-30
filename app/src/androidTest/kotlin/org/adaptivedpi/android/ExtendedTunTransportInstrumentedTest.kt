@@ -187,14 +187,14 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 120_000)
     fun fullyIdleTcpClosesThroughTunAndReleasesTheConnection() {
-        val session = withSession { session ->
+        val session = withSession(fullyIdleTcp = true) { session ->
             val before = snapshot()
             connect(LONG_TCP, readTimeout = 80_000, onConnectFailure = { error ->
                 recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp")
             }).use { socket ->
                 socket.getOutputStream().write('I'.code)
                 assertEquals('I'.code, socket.getInputStream().read())
-                verifyCounters(before, 1, 1)
+                observeSessionTimeout(null, "idleCounters", fullyIdleTcp = true) { verifyCounters(before, 1, 1) }
                 val started = SystemClock.elapsedRealtime()
                 try {
                     assertEquals(-1, socket.getInputStream().read())
@@ -203,12 +203,16 @@ class ExtendedTunTransportInstrumentedTest {
                 }
                 val elapsed = SystemClock.elapsedRealtime() - started
                 assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
-                awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
+                observeSessionTimeout(null, "idleReleased", fullyIdleTcp = true) {
+                    awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
+                }
                 Log.i(TAG, "Idle TCP: $elapsed мс, исходящий сокет закрыт")
             }
             session
         }
-        val timeouts = awaitTransportJournal(session).filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
+        val timeouts = observeSessionTimeout(null, "finishedJournal", fullyIdleTcp = true) {
+            awaitTransportJournal(session)
+        }.filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
         Log.i(TAG, "Idle TCP: записей о тайм-ауте " + timeouts.size)
     }
 
@@ -337,7 +341,7 @@ class ExtendedTunTransportInstrumentedTest {
                         firstTcpReadAttempt = (TCP_WORKERS * (TCP_WARMUP_SESSIONS + 3 * iteration))
                             .takeIf { pairTcpRead },
                     )
-                    observeRepeatedSessionTimeout(counterCheck, "resourceSettle") {
+                    observeSessionTimeout(counterCheck, "resourceSettle") {
                         awaitCondition(5_000) {
                             val now = resources()
                             now.transportThreads == 0 && now.sockets <= baseline.sockets + 1 &&
@@ -367,7 +371,7 @@ class ExtendedTunTransportInstrumentedTest {
                 assertEquals(1, reply.length)
                 assertEquals(value, reply.data[reply.offset])
 
-                observeRepeatedSessionTimeout(iteration, "preflightReceiverWait") {
+                observeSessionTimeout(iteration, "preflightReceiverWait") {
                     awaitCondition(5_000) {
                         Thread.getAllStackTraces().any { (thread, stack) ->
                             thread.name.startsWith("HEV response ") &&
@@ -377,13 +381,13 @@ class ExtendedTunTransportInstrumentedTest {
                     }
                 }
             }
-            observeRepeatedSessionTimeout(iteration, "preflightSnapshot") {
+            observeSessionTimeout(iteration, "preflightSnapshot") {
                 awaitSnapshot { it.sessionId == session && it.openedUdp == 1L }
             }
             stop(timeoutIteration = iteration)
             assertEquals(1L, snapshot().closedUdp)
         }
-        val finalView = observeRepeatedSessionTimeout(iteration, "preflightJournal") {
+        val finalView = observeSessionTimeout(iteration, "preflightJournal") {
             awaitFinishedTransportJournal(session)
         }
         val sessionEntries = finalView.entries.filter { it.sessionId == session }
@@ -562,17 +566,19 @@ class ExtendedTunTransportInstrumentedTest {
         assertEquals(before.openedTcp, snapshot().openedTcp)
     }
 
-    private fun <T> withSession(block: (UUID) -> T): T = withActivity { activity ->
-        val session = start(activity)
-        try {
-            block(session)
-        } finally {
-            stop()
+    private fun <T> withSession(fullyIdleTcp: Boolean = false, block: (UUID) -> T): T =
+        withActivity(fullyIdleTcp = fullyIdleTcp) { activity ->
+            val session = start(activity, fullyIdleTcp = fullyIdleTcp)
+            try {
+                block(session)
+            } finally {
+                stop(fullyIdleTcp = fullyIdleTcp)
+            }
         }
-    }
 
     private fun <T> withActivity(
         timeoutIteration: String? = null,
+        fullyIdleTcp: Boolean = false,
         block: (ActivityScenario<TransportTestActivity>) -> T,
     ): T {
         assertNull("CI должен пройти системное согласие в этом AVD", VpnService.prepare(instrumentation.targetContext))
@@ -582,7 +588,7 @@ class ExtendedTunTransportInstrumentedTest {
             } finally {
                 if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
                     requestStop()
-                    observeRepeatedSessionTimeout(timeoutIteration, "activityCleanupIdle") {
+                    observeSessionTimeout(timeoutIteration, "activityCleanupIdle", fullyIdleTcp) {
                         awaitState(VpnState.Idle)
                     }
                 }
@@ -593,6 +599,7 @@ class ExtendedTunTransportInstrumentedTest {
     private fun start(
         activity: ActivityScenario<TransportTestActivity>,
         timeoutIteration: String? = null,
+        fullyIdleTcp: Boolean = false,
     ): UUID {
         activity.onActivity {
             assertEquals(VpnState.Idle, VpnController.state.value)
@@ -600,17 +607,17 @@ class ExtendedTunTransportInstrumentedTest {
             if (consent != null) VpnController.abandonConsent(consent.id)
             assertNull(consent)
         }
-        observeRepeatedSessionTimeout(timeoutIteration, "engineRunning") { awaitState(VpnState.EngineRunning) }
-        observeRepeatedSessionTimeout(timeoutIteration, "fixtureRoute") {
+        observeSessionTimeout(timeoutIteration, "engineRunning", fullyIdleTcp) { awaitState(VpnState.EngineRunning) }
+        observeSessionTimeout(timeoutIteration, "fixtureRoute", fullyIdleTcp) {
             fixture.assertOnlyFixtureRoute(connectivity, ip)
         }
         return checkNotNull(VpnController.currentSessionId)
     }
 
-    private fun stop(timeoutIteration: String? = null) {
+    private fun stop(timeoutIteration: String? = null, fullyIdleTcp: Boolean = false) {
         if (VpnController.state.value != VpnState.Idle) {
             requestStop()
-            observeRepeatedSessionTimeout(timeoutIteration, "sessionIdle") { awaitState(VpnState.Idle) }
+            observeSessionTimeout(timeoutIteration, "sessionIdle", fullyIdleTcp) { awaitState(VpnState.Idle) }
         }
         val final = snapshot()
         assertTrue(final.finalized)
@@ -620,15 +627,18 @@ class ExtendedTunTransportInstrumentedTest {
         assertEquals(final.openedUdp, final.closedUdp)
     }
 
-    private inline fun <T> observeRepeatedSessionTimeout(
+    private inline fun <T> observeSessionTimeout(
         iteration: String?,
         phase: String,
+        fullyIdleTcp: Boolean = false,
         wait: () -> T,
     ): T {
         try {
             return wait()
         } catch (error: TimeoutCancellationException) {
-            if (iteration != null) {
+            if (fullyIdleTcp) {
+                runCatching { error.addSuppressed(FullyIdleTcpTimeoutEvidence("phase=$phase")) }
+            } else if (iteration != null) {
                 runCatching { Log.e(TAG, "repeatedSessionTimeout phase=$phase iteration=$iteration") }
             }
             throw error
@@ -804,3 +814,5 @@ private fun recordTcpConnectFailure(failure: Throwable, error: IOException, cont
 }
 
 private class TcpConnectEvidence(message: String) : Exception(message, null, false, false)
+
+private class FullyIdleTcpTimeoutEvidence(message: String) : Exception(message, null, false, false)
