@@ -117,6 +117,8 @@ private fun stopUdpJournalMarker(entries: List<String>, dropped: Boolean, storag
         "timeout=$timeout other=$other dropped=$dropped storageError=$storageError"
 }
 
+private class PreflightReceiverWaitEvidence(message: String) : Exception(message, null, false, false)
+
 private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
 
 class ExtendedTunTransportInstrumentedTest {
@@ -363,7 +365,7 @@ class ExtendedTunTransportInstrumentedTest {
         DatagramSocket().use { socket ->
             socket.soTimeout = 5_000
             // Отправляем вторую датаграмму, пока поток ответа ждёт на том же сокете.
-            for (value in listOf(42.toByte(), 43.toByte())) {
+            for ((index, value) in listOf(42.toByte(), 43.toByte()).withIndex()) {
                 val payload = byteArrayOf(value)
                 socket.send(DatagramPacket(payload, payload.size, ip, UDP_ECHO))
                 val reply = DatagramPacket(ByteArray(8), 8)
@@ -371,13 +373,31 @@ class ExtendedTunTransportInstrumentedTest {
                 assertEquals(1, reply.length)
                 assertEquals(value, reply.data[reply.offset])
 
+                var sawWorker = false
+                var sawReceive = false
+                var sawWait = false
                 observeSessionTimeout(iteration, "preflightReceiverWait") {
-                    awaitCondition(5_000) {
-                        Thread.getAllStackTraces().any { (thread, stack) ->
-                            thread.name.startsWith("HEV response ") &&
-                                stack.any { it.methodName.startsWith("poll") || it.methodName == "recvfrom" } &&
-                                stack.any { it.className.endsWith("OutboundTransport\$UdpConnection") && it.methodName == "receive" }
+                    try {
+                        awaitCondition(5_000) {
+                            Thread.getAllStackTraces().any { (thread, stack) ->
+                                if (!thread.name.startsWith("HEV response ")) return@any false
+                                sawWorker = true
+                                val waiting = stack.any { it.methodName.startsWith("poll") || it.methodName == "recvfrom" }
+                                val receiving = stack.any {
+                                    it.className.endsWith("OutboundTransport\$UdpConnection") && it.methodName == "receive"
+                                }
+                                sawWait = sawWait || waiting
+                                sawReceive = sawReceive || receiving
+                                waiting && receiving
+                            }
                         }
+                    } catch (error: TimeoutCancellationException) {
+                        runCatching {
+                            error.addSuppressed(PreflightReceiverWaitEvidence(
+                                "reply=${index + 1} worker=$sawWorker receive=$sawReceive wait=$sawWait",
+                            ))
+                        }
+                        throw error
                     }
                 }
             }
