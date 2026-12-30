@@ -69,8 +69,21 @@ data class TransportSessionSummary internal constructor(
 data class TransportJournalView internal constructor(
     val entries: List<TransportLogEntry> = emptyList(),
     val session: TransportSessionSummary? = null,
-    val bytes: Long = 0,
-    val storedRecords: Int = 0,
+    val bytes: Long? = null,
+    val storedRecords: Int? = null,
+    val bytesComplete: Boolean = false,
+    val indexComplete: Boolean = false,
     val ready: Boolean = false,
     val storageError: Boolean = false,
-)
+) {
+    init {
+        require(bytes == null || ready && bytes >= 0L)
+        require(storedRecords == null || ready && storedRecords >= 0)
+        require(!bytesComplete || bytes != null)
+        require(!indexComplete || storedRecords != null)
+        require(!ready || storageError || bytesComplete && indexComplete)
+    }
+}
+
+internal const val TRANSPORT_STORAGE_WARNING =
+    "В журнале обнаружена ошибка хранения. Некоторые записи недоступны."

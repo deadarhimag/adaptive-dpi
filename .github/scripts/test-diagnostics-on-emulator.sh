@@ -318,12 +318,13 @@ if [[ "$mode" == --extended ]]; then
       iteration = "(warmup|measured)/" n
       upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
       exchange = "^repeatedSessions phase=(tcpConnect|tcpWrite|tcpReadFully) iteration=" iteration " worker=" n " exchange=" n "$"
+      prepare = "^raceStop phase=prepareWait mode=(held|blocking) dial=(notStarted|connecting|connected|ioFailure)$"
       prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
       counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
         " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
     }
-    $0 ~ upload || $0 ~ exchange || $0 ~ (prefix "none$") || $0 ~ counters {
+    $0 ~ upload || $0 ~ exchange || $0 ~ prepare || $0 ~ (prefix "none$") || $0 ~ counters {
       if (++accepted <= 1024) { print; fflush() }
     }
     END { if (accepted > 1024) exit 3 }

@@ -48,6 +48,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 
 class ExtendedTunTransportInstrumentedTest {
@@ -360,15 +361,25 @@ class ExtendedTunTransportInstrumentedTest {
         }
         val executor = Executors.newSingleThreadExecutor()
         val dial = Socket(Proxy.NO_PROXY)
+        val dialState = AtomicReference("notStarted")
         val attempt = executor.submit {
+            dialState.set("connecting")
             try {
                 dial.connect(InetSocketAddress(ip, port), 10_000)
+                dialState.set("connected")
             } catch (_: IOException) {
                 // Проверка относится к исходящему сокету релея.
+                dialState.set("ioFailure")
             }
         }
         try {
-            val (outbound, worker) = prepared.get(6, TimeUnit.SECONDS)
+            val (outbound, worker) = try {
+                prepared.get(6, TimeUnit.SECONDS)
+            } catch (error: TimeoutException) {
+                val mode = if (holdPreparation) "held" else "blocking"
+                Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}")
+                throw error
+            }
             if (!holdPreparation) {
                 val inode = socketInode(outbound)
                 awaitCondition(3_000) {
