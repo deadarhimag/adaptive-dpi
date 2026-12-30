@@ -453,6 +453,7 @@ class ExtendedTunTransportInstrumentedTest {
         firstTcpReadAttempt: Int?,
     ) {
         start(activity, timeoutIteration = counterCheck)
+        var counterTimeout: CounterTimeoutFinalization? = null
         try {
             val before = snapshot()
             val measured = counterCheck.startsWith("measured/")
@@ -536,9 +537,11 @@ class ExtendedTunTransportInstrumentedTest {
                     throw error
                 }
             }
-            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second }, counterCheck)
+            verifyCounters(before, totals.sumOf { it.first }, totals.sumOf { it.second }, counterCheck) {
+                counterTimeout = it
+            }
         } finally {
-            stop(timeoutIteration = counterCheck)
+            stop(timeoutIteration = counterCheck, afterFinalized = counterTimeout?.let { it::attach })
         }
     }
 
@@ -694,7 +697,11 @@ class ExtendedTunTransportInstrumentedTest {
         return checkNotNull(VpnController.currentSessionId)
     }
 
-    private fun stop(timeoutIteration: String? = null, fullyIdleTcp: Boolean = false) {
+    private fun stop(
+        timeoutIteration: String? = null,
+        fullyIdleTcp: Boolean = false,
+        afterFinalized: ((TransportSnapshot) -> Unit)? = null,
+    ) {
         if (VpnController.state.value != VpnState.Idle) {
             requestStop()
             observeSessionTimeout(timeoutIteration, "sessionIdle", fullyIdleTcp) { awaitState(VpnState.Idle) }
@@ -705,6 +712,7 @@ class ExtendedTunTransportInstrumentedTest {
         assertEquals(0, final.connections)
         assertEquals(final.openedTcp, final.closedTcp)
         assertEquals(final.openedUdp, final.closedUdp)
+        afterFinalized?.let { runCatching { it(final) } }
     }
 
     private inline fun <T> observeSessionTimeout(
@@ -744,7 +752,13 @@ class ExtendedTunTransportInstrumentedTest {
     private fun awaitTransportJournal(sessionId: UUID) =
         awaitFinishedTransportJournal(sessionId).entries.filter { it.sessionId == sessionId }.map { it.text() }
 
-    private fun verifyCounters(before: TransportSnapshot, sent: Int, received: Int, counterCheck: String? = null) {
+    private fun verifyCounters(
+        before: TransportSnapshot,
+        sent: Int,
+        received: Int,
+        counterCheck: String? = null,
+        onTimeout: ((CounterTimeoutFinalization) -> Unit)? = null,
+    ) {
         var lastSnapshot: TransportSnapshot? = null
         try {
             awaitSnapshot {
@@ -754,16 +768,23 @@ class ExtendedTunTransportInstrumentedTest {
                     it.receivedBytes == before.receivedBytes + received
             }
         } catch (error: TimeoutCancellationException) {
-            if (counterCheck != null) logCounterTimeout(counterCheck, before, lastSnapshot, sent, received)
+            if (counterCheck != null) {
+                val expectedSent = before.sentBytes + sent
+                val expectedReceived = before.receivedBytes + received
+                logCounterTimeout(counterCheck, before, lastSnapshot, expectedSent, expectedReceived)
+                val session = before.sessionId
+                if (onTimeout != null && session != null && lastSnapshot?.sessionId == session) {
+                    runCatching { onTimeout(CounterTimeoutFinalization(error, session, expectedSent, expectedReceived)) }
+                }
+            }
             throw error
         }
     }
 
     private fun logCounterTimeout(
-        counterCheck: String, before: TransportSnapshot, last: TransportSnapshot?, sent: Int, received: Int,
+        counterCheck: String, before: TransportSnapshot, last: TransportSnapshot?,
+        expectedSent: Long, expectedReceived: Long,
     ) {
-        val expectedSent = before.sentBytes + sent
-        val expectedReceived = before.receivedBytes + received
         val evidence = if (last == null) {
             "snapshot=none"
         } else {
@@ -892,6 +913,28 @@ private fun recordTcpConnectFailure(failure: Throwable, error: IOException, cont
         failure.addSuppressed(TcpConnectEvidence("$context category=$category"))
     }
 }
+
+private class CounterTimeoutFinalization(
+    private val failure: TimeoutCancellationException,
+    private val session: UUID,
+    private val expectedSent: Long,
+    private val expectedReceived: Long,
+) {
+    fun attach(final: TransportSnapshot) {
+        if (final.sessionId != session) return
+        val sent = relation(final.sentBytes, expectedSent)
+        val received = relation(final.receivedBytes, expectedReceived)
+        failure.addSuppressed(FinalCounterPayloadEvidence("sent=$sent received=$received"))
+    }
+
+    private fun relation(actual: Long, expected: Long): String = when {
+        actual < expected -> "below"
+        actual > expected -> "above"
+        else -> "equal"
+    }
+}
+
+private class FinalCounterPayloadEvidence(message: String) : Exception(message, null, false, false)
 
 private class TcpConnectEvidence(message: String) : Exception(message, null, false, false)
 
