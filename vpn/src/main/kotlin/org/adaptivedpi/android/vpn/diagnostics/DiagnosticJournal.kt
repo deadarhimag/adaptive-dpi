@@ -90,7 +90,8 @@ internal class DiagnosticJournal(
 
     fun writeCrash(event: DiagnosticEvent) = crash.replace(event)
     fun markActive(event: DiagnosticEvent) = active.replace(event)
-    fun clearCrash() = crash.replace(null)
+    fun clearCrashIfUnchanged(expected: DiagnosticEvent) = crash.clearIfUnchanged(expected)
+    fun clearActiveIfUnchanged(expected: DiagnosticEvent) = active.clearIfUnchanged(expected)
     fun clearActive() = active.replace(null)
 
     private fun exitIdsHeader(ids: List<UUID>) = if (ids.isEmpty()) "" else "$EXIT_IDS_PREFIX${ids.joinToString(",")}\n"
@@ -138,6 +139,12 @@ internal class DiagnosticJournal(
         fun replace(event: DiagnosticEvent?) {
             readRows()
             write(event)
+        }
+
+        // Сверка и очистка используют тот же монитор, что и запись новой метки.
+        @Synchronized
+        fun clearIfUnchanged(expected: DiagnosticEvent) {
+            if (readRows().entries.firstOrNull() == expected) write(null)
         }
 
         private fun readRows(): DiagnosticLines<DiagnosticEvent> = try {

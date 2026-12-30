@@ -58,6 +58,49 @@ class DiagnosticCenterTest {
     }
 
     @Test
+    fun recoveryKeepsReplacementsWrittenAfterReadingTheSlots() {
+        val journal = DiagnosticJournal(temporary.root)
+        val sessionId = UUID(0, 1)
+        val crashId = UUID(0, 2)
+        center(journal).apply {
+            markActive(running, sessionId)
+            captureCrash(idle, IOException(), crashId)
+        }
+        val active = checkNotNull(journal.readActive())
+        val crash = checkNotNull(journal.readCrash())
+        val newActive = active.copy(vpn = VpnSnapshot(VpnState.EngineRunning))
+        val newCrash = crash.copy(timeMillis = crash.timeMillis + 1)
+
+        DiagnosticCenter(journal, "0.1.0", 37, "16", completedStop = {
+            journal.markActive(newActive)
+            journal.writeCrash(newCrash)
+            false
+        }) { false }
+
+        assertEquals(listOf(crashId, sessionId), journal.read().map { it.id })
+        assertEquals(newCrash, journal.readCrash())
+        assertEquals(newActive, journal.readActive())
+    }
+
+    @Test
+    fun confirmedStopSuppressesItsMarkerAndKeepsAReplacement() {
+        val journal = DiagnosticJournal(temporary.root)
+        val sessionId = UUID(0, 1)
+        center(journal).markActive(running, sessionId)
+        val nextId = UUID(0, 2)
+        val replacement = checkNotNull(journal.readActive()).copy(id = nextId)
+
+        val recovered = DiagnosticCenter(journal, "0.1.0", 37, "16", completedStop = { marker ->
+            journal.markActive(replacement)
+            marker.id == sessionId
+        }) { false }
+
+        assertTrue(recovered.recovered.isEmpty())
+        assertEquals(replacement, journal.readActive())
+        assertEquals(nextId, center(journal).recovered.single().second)
+    }
+
+    @Test
     fun unreadableHistoryIsRetriedAndMergedBeforeNewEventsReplaceIt() {
         val directory = temporary.root
         val journal = DiagnosticJournal(directory)

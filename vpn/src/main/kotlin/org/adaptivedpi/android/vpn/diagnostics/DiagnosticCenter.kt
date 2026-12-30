@@ -149,7 +149,7 @@ internal class DiagnosticCenter(
         val interrupted = active?.takeUnless { marker ->
             val stopped = marker.code == DiagnosticCode.VpnInterrupted && historyRead &&
                 runCatching { completedStop(marker) }.getOrDefault(false)
-            if (stopped) runCatching(journal::clearActive)
+            if (stopped) runCatching { journal.clearActiveIfUnchanged(marker) }
             stopped
         }
         if (crash == null && interrupted == null) return emptyList()
@@ -167,10 +167,10 @@ internal class DiagnosticCenter(
         val merged = newEvents + current.value
         if (store(merged)) {
             if (crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }) {
-                runCatching(journal::clearCrash)
+                runCatching { journal.clearCrashIfUnchanged(crash) }
             }
             if (interrupted != null && current.value.any { it.id == interrupted.id || it.id == crash?.id }) {
-                runCatching(journal::clearActive)
+                runCatching { journal.clearActiveIfUnchanged(interrupted) }
             }
         }
         return newEvents.map { event ->
