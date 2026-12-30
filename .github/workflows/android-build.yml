@@ -68,6 +68,7 @@ jobs:
         run: python3 .github/scripts/test-vpn-process-recovery-host.py
 
       - name: Запустить модульные тесты, lint и сборку APK
+        id: build_and_unit_tests
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
@@ -174,3 +175,37 @@ jobs:
         run: |
           rm -f -- "$ANDROID_CI_DEBUG_KEYSTORE_PATH"
           rmdir -- "$(dirname "$ANDROID_CI_DEBUG_KEYSTORE_PATH")"
+
+      - name: Сохранить измерения при отказе проверки времени ClientHello
+        if: failure() && steps.build_and_unit_tests.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          class_name = "org.adaptivedpi.android.engine.ClientHelloInspectorTest"
+          test_name = "parsingTimeGrowsLinearlyWithTheInputSize"
+          report = Path(f"engine/build/test-results/test/TEST-{class_name}.xml")
+          try:
+              suite = ET.parse(report).getroot()
+          except (OSError, ET.ParseError):
+              raise SystemExit(0)
+
+          failures = [
+              failure
+              for case in suite.findall("testcase")
+              if case.get("classname") == class_name and case.get("name") in (test_name, test_name + "()")
+              for failure in case.findall("failure")
+          ]
+          if len(failures) == 1 and failures[0].get("type") == "java.lang.AssertionError":
+              timing = re.fullmatch(
+                  r"(?:java\.lang\.AssertionError: )?удвоение размера: ([0-9]{1,18}) -> ([0-9]{1,18}) нс",
+                  failures[0].get("message", ""),
+              )
+              if timing:
+                  small, large = map(int, timing.groups())
+                  threshold = 3 * small + 2_000_000
+                  if large > threshold:
+                      print(f"ENGINE_CLIENT_HELLO_TIMING small_ns={small} large_ns={large} threshold_ns={threshold}")
+          PY
