@@ -240,7 +240,7 @@ class ResultValidatorTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 results.read_protocol(bad, results.SAF_SUITE, results.SAF_TESTS)
 
-    def test_baseline_requires_new_saf_regressions_and_system_consent(self):
+    def test_baseline_requires_saf_handler_regressions_and_system_consent(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)
             consent = path / "consent.log"
@@ -252,7 +252,18 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(46, baseline.verify(path, consent)["executed"])
+            self.assertEqual(47, baseline.verify(path, consent)["executed"])
+            handler_suite = next(
+                item for item in suites
+                if any(case.get("classname") == baseline.CALLBACK_CLASS for case in item)
+            )
+            handler_case = handler_suite.find(f"./testcase[@name='{baseline.CALLBACK_METHOD}']")
+            handler_suite.remove(handler_case)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, baseline.CALLBACK_METHOD):
+                baseline.verify(path, consent)
+            handler_suite.append(handler_case)
+
             case = suite.find("./testcase[@name='lateSafResultCannotWriteOrCancelANewAttempt']")
             suite.remove(case)
             ET.ElementTree(suites).write(report, encoding="utf-8")
