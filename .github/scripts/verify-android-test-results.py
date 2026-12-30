@@ -161,7 +161,15 @@ def main():
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
     if args.filter:
-        print(",".join((*CLASSES, *(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS))))
+        selectors = []
+        for class_name, methods in CLASSES.items():
+            if class_name == PACKAGE + "ApplicationTransportInstrumentedTest":
+                # Проверки изоляции приложения выполняются отдельным scope-сценарием.
+                selectors.extend(f"{class_name}#{method}" for method in methods)
+            else:
+                selectors.append(class_name)
+        selectors.extend(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS)
+        print(",".join(selectors))
         return
     if args.cache_ready is not None:
         if args.paths:
