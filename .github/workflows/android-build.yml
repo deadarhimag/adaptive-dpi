@@ -172,8 +172,24 @@ jobs:
             else
               [[ "${tear[3]}" =~ ^extendedExit=[1-9][0-9]{0,2}$ ]]
             fi
-          ) 2>/dev/null || ! bash .github/scripts/check-d01-runner-idle.sh; then
-            echo '::error title=D01::Блокировка D01. Освобождение после Extended не подтверждено.'
+          ) 2>/dev/null; then
+            stage=unavailable
+            if [[ ! -e "$D01_HANDOFF/extended-teardown" && -r "$D01_HANDOFF/extended-teardown-stage" ]]; then
+              if IFS= read -r candidate 2>/dev/null < "$D01_HANDOFF/extended-teardown-stage" &&
+                 cmp -s "$D01_HANDOFF/extended-teardown-stage" <(printf '%s\n' "$candidate"); then
+                case "$candidate" in
+                  producer-scope|owned-processes|adb-serial|syn-rule|listeners|receipt-write) stage="$candidate" ;;
+                esac
+              fi
+            elif [[ -e "$D01_HANDOFF/extended-teardown" ]]; then
+              stage=receipt-mismatch
+            fi
+            printf '::error title=D01::gate=handoff stage=%s\n' "$stage"
+            exit 1
+          fi
+          if ! idle_stage=$(bash .github/scripts/check-d01-runner-idle.sh); then
+            case "$idle_stage" in adb-serial|syn-rule|listeners) ;; *) idle_stage=unavailable ;; esac
+            printf '::error title=D01::gate=idle stage=%s\n' "$idle_stage"
             exit 1
           fi
           if ! bash .github/scripts/test-diagnostics-on-emulator.sh --d01 > "$D01_HANDOFF/step.log" 2>&1 ||
