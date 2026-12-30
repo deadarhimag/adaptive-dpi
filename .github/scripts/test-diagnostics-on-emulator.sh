@@ -176,7 +176,7 @@ confirm_d01_teardown() {
 
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
-  local basic_head
+  local basic_head connect_category_line=
   if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
       "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
       basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
@@ -196,9 +196,27 @@ cleanup() {
         [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true &&
           "$log_stop" == requested && "$filter_status" == 0 &&
           ( "$log_status" == 0 || "$log_status" == 143 ) ]]; then
-      # Только итог из фиксированных полей. Ошибка диагностики не меняет исход прогона.
+      # Only the existing terminal annotation and an allowlisted connect category may leave the collector.
+      local connect_head connect_annotation connect_pattern
+      local -a connect_args=()
+      if $extended_invocation_started && [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+          connect_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$connect_head" == "$GITHUB_SHA" ]]; then
+        connect_args=(--include-tcp-connect-category)
+      fi
       annotation=$(python3 .github/scripts/verify-extended-transport-results.py \
-          --failure-annotation "$log_dir/extended-live.log" "$log_dir/extended-instrumentation.log" 2>/dev/null) || annotation=
+          "${connect_args[@]}" --failure-annotation "$log_dir/extended-live.log" \
+          "$log_dir/extended-instrumentation.log" 2>/dev/null) || annotation=
+      if [[ "$annotation" == *$'\n'* ]]; then
+        connect_annotation='method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpConnect'
+        connect_pattern='^Extended TCP connect category=(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|EACCES|EPERM|java-timeout|other-errno)$'
+        if (( ${#connect_args[@]} == 1 )) && [[ "${annotation%%$'\n'*}" == "$connect_annotation" &&
+            "${annotation#*$'\n'}" =~ $connect_pattern ]]; then
+          connect_category_line=${annotation#*$'\n'}
+          annotation=$connect_annotation
+        else
+          annotation=
+        fi
+      fi
     fi
   fi
   if [[ -z "$annotation" ]] && (( status != 0 )) && extended_annotation_checkout_matches; then
@@ -215,6 +233,9 @@ cleanup() {
   fi
   if [[ -n "$annotation" ]]; then
     printf '::error title=Extended::%s\n' "$annotation" >&2 || true
+    if [[ -n "$connect_category_line" ]]; then
+      printf '%s\n' "$connect_category_line" >&2 || true
+    fi
   fi
   # Snapshot the flushed fixture milestones before either process is stopped.
   if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
