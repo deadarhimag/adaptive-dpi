@@ -248,7 +248,7 @@ cleanup() {
     sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
   fi
   if [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
+    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port"
     rmdir -- "$tls_dir"
   fi
 }
@@ -384,7 +384,9 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
-if [[ "$mode" == --extended ]]; then fixture_args+=(--extended); fi
+if [[ "$mode" == --extended ]]; then
+  fixture_args+=(--extended --held-tcp-port-file "$tls_dir/held-tcp-port")
+fi
 python3 scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
   --https-certificate "$tls_dir/cert.pem" --https-key "$tls_dir/key.pem" > "$fixture_log" 2>&1 &
 fixture_pid=$!
@@ -398,6 +400,17 @@ if ! grep -qx ready "$fixture_log"; then
   extended_startup_fail fixture-ready "Локальный стенд TCP/UDP/DNS не запустился."
 fi
 if [[ "$mode" == --extended ]]; then
+  # Файл принадлежит этому запуску. Стенд удерживает сокет до конца теста.
+  held_port_file="$tls_dir/held-tcp-port"
+  if [[ ! -r "$held_port_file" ]] ||
+      ! IFS= read -r held_tcp_port < "$held_port_file" ||
+      [[ ! "$held_tcp_port" =~ ^[1-9][0-9]{0,4}$ ]] ||
+      ! (( held_tcp_port >= 1024 && held_tcp_port <= 65535 &&
+        (held_tcp_port < 39052 || held_tcp_port > 39058) )) ||
+      ! cmp -s -- "$held_port_file" <(printf '%s\n' "$held_tcp_port") ||
+      ! kill -0 "$fixture_pid" 2>/dev/null; then
+    fail "Стенд не подтвердил порт сценария held TCP."
+  fi
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
@@ -457,6 +470,7 @@ if [[ "$mode" == --extended ]]; then
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
+    -e heldTcpPort "$held_tcp_port" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"

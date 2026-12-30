@@ -120,6 +120,7 @@ private fun stopUdpJournalMarker(entries: List<String>, dropped: Boolean, storag
 private class PreflightReceiverWaitEvidence(message: String) : Exception(message, null, false, false)
 
 private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
+private class PrepareIngressEvidence(message: String) : Exception(message, null, false, false)
 
 private class UdpStopJournalEvidence(projected: Boolean) :
     Exception(if (projected) "projection=projected" else "projection=rejected", null, false, false)
@@ -231,11 +232,17 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 55_000)
     fun stopClosesTcpHeldInPrepareBeforeServerAccepts() {
+        val configuredPort = InstrumentationRegistry.getArguments().getString("heldTcpPort")
+        val heldPort = if (configuredPort == null) PREPARE_TCP else {
+            checkNotNull(configuredPort.toIntOrNull()?.takeIf {
+                it in 1024..65_535 && it !in 39_052..39_058 && it.toString() == configuredPort
+            }) { "Стенд передал недопустимый порт сценария held TCP." }
+        }
         val acceptedBefore = acceptedByFixture()
         val session = withSession { session ->
-            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, PREPARE_TCP))
+            val trace = TransportTestHooks.observeTcpPrepare(session, InetSocketAddress(ip, heldPort))
             try {
-                raceStopWithTcp(PREPARE_TCP, holdPreparation = true, trace = trace)
+                raceStopWithTcp(heldPort, holdPreparation = true, trace = trace)
                 session
             } finally {
                 TransportTestHooks.endTcpPrepareObservation(trace)
@@ -610,10 +617,17 @@ class ExtendedTunTransportInstrumentedTest {
                 prepared.get(6, TimeUnit.SECONDS)
             } catch (error: TimeoutException) {
                 val mode = if (holdPreparation) "held" else "blocking"
+                val dialAtTimeout = dialState.get()
                 if (trace != null) {
-                    runCatching { error.addSuppressed(PrepareWaitEvidence("relayStage=${trace.stage()}")) }
+                    runCatching {
+                        val (stage, ingress) = trace.snapshot()
+                        error.addSuppressed(PrepareWaitEvidence("relayStage=$stage"))
+                        if (stage == "UNOBSERVED") {
+                            error.addSuppressed(PrepareIngressEvidence("ingress=$ingress dial=$dialAtTimeout"))
+                        }
+                    }
                 }
-                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=${dialState.get()}") }
+                runCatching { Log.e(TAG, "raceStop phase=prepareWait mode=$mode dial=$dialAtTimeout") }
                 throw error
             }
             if (!holdPreparation) {
