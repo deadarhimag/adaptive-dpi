@@ -22,6 +22,31 @@ class DiagnosticCenterTest {
     private val running = VpnSnapshot(VpnState.TestSessionRunning, KnownFlag.Yes, KnownFlag.Yes)
 
     @Test
+    fun publishesSlotFailureAndRecoveryWithoutChangingPublishedEntries() {
+        val directory = temporary.newFolder()
+        val activeSlot = File(directory, "active-vpn")
+        val id = UUID.randomUUID()
+        val snapshots = mutableListOf<DiagnosticErrorReportSnapshot>()
+        val center = DiagnosticCenter(
+            DiagnosticJournal(directory), null, 36, "16",
+            onErrorHistoryChanged = { snapshots.add(it) },
+        ) { false }
+
+        val empty = DiagnosticErrorReportSnapshot(historyRead = true)
+        assertEquals(listOf(empty), snapshots)
+        assertTrue(activeSlot.mkdir())
+        center.clearActive(id)
+        val unreadable = empty.copy(recoveryReadFailed = true)
+        assertEquals(listOf(empty, unreadable), snapshots)
+        assertEquals(empty.entries, center.events.value)
+
+        assertTrue(activeSlot.delete())
+        center.clearActive(id)
+        assertEquals(listOf(empty, unreadable, empty), snapshots)
+        assertEquals(empty.entries, center.events.value)
+    }
+
+    @Test
     fun writesAndReadsAnEventWithItsMetadataAndAcknowledgement() {
         val journal = DiagnosticJournal(temporary.root)
         val original = center(journal)

@@ -133,7 +133,7 @@ class MainActivity : ComponentActivity() {
                     cleanupDelay = cleanupDelay,
                     vpnAvailability = vpnAvailability.value,
                     themeMode = mode,
-                    diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
+                    diagnosticHistory = VpnDiagnostics.errorHistory.collectAsStateWithLifecycle().value,
                     diagnosticRequest = diagnosticRequest.value,
                     onDiagnosticRequestHandled = { diagnosticRequest.value = null },
                     onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
