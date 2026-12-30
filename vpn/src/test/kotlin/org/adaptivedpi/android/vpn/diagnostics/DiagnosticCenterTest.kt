@@ -58,6 +58,214 @@ class DiagnosticCenterTest {
     }
 
     @Test
+    fun recoveryKeepsReplacementsWrittenAfterReadingTheSlots() {
+        val journal = DiagnosticJournal(temporary.root)
+        val sessionId = UUID(0, 1)
+        val crashId = UUID(0, 2)
+        center(journal).apply {
+            markActive(running, sessionId)
+            captureCrash(idle, IOException(), crashId)
+        }
+        val active = checkNotNull(journal.readActive())
+        val crash = checkNotNull(journal.readCrash())
+        val newActive = active.copy(vpn = VpnSnapshot(VpnState.EngineRunning))
+        val newCrash = crash.copy(timeMillis = crash.timeMillis + 1)
+
+        DiagnosticCenter(journal, "0.1.0", 37, "16", completedStop = {
+            journal.markActive(newActive)
+            journal.writeCrash(newCrash)
+            false
+        }) { false }
+
+        assertEquals(listOf(crashId, sessionId), journal.read().map { it.id })
+        assertEquals(newCrash, journal.readCrash())
+        assertEquals(newActive, journal.readActive())
+    }
+
+    @Test
+    fun confirmedStopSuppressesItsMarkerAndKeepsAReplacement() {
+        val journal = DiagnosticJournal(temporary.root)
+        val sessionId = UUID(0, 1)
+        center(journal).markActive(running, sessionId)
+        val nextId = UUID(0, 2)
+        val replacement = checkNotNull(journal.readActive()).copy(id = nextId)
+
+        val recovered = DiagnosticCenter(journal, "0.1.0", 37, "16", completedStop = { marker ->
+            journal.markActive(replacement)
+            marker.id == sessionId
+        }) { false }
+
+        assertTrue(recovered.recovered.isEmpty())
+        assertEquals(replacement, journal.readActive())
+        assertEquals(nextId, center(journal).recovered.single().second)
+    }
+
+    @Test
+    fun savedAcknowledgementDoesNotReplayAfterAnInitialRecoveryWriteFailure() {
+        val directory = temporary.root
+        val id = UUID(0, 52)
+        val fresh = UUID(0, 53)
+        val offers = mutableListOf<UUID>()
+        fun journal() = DiagnosticJournal(directory)
+        fun open() = center(journal()) { offers.add(it.id) }.also { it.recordProcessExits(emptyList()) }
+
+        center(journal()).apply {
+            markActive(running, id)
+            captureCrash(running, IOException(), id)
+        }
+        Files.createDirectory(directory.resolve("journal.tmp").toPath())
+        val retry = open()
+        assertTrue(journal().read().isEmpty())
+        assertEquals(id, journal().readCrash()?.id)
+        assertEquals(id, journal().readActive()?.id)
+
+        retry.notifyOnce(id)
+        assertEquals(listOf(id), offers)
+        assertTrue(journal().read().single().notified)
+        assertEquals(null, journal().readCrash())
+        assertEquals(null, journal().readActive())
+
+        retry.acknowledge(id)
+        val saved = journal().read().single()
+        assertEquals(id, saved.id)
+        assertEquals(DiagnosticCode.AppCrash, saved.code)
+        assertTrue(saved.acknowledged && saved.notified)
+
+        val history = directory.resolve("journal").toPath()
+        val backup = Files.move(history, history.resolveSibling("saved-history"))
+        Files.createDirectory(history)
+        try {
+            val blocked = open()
+            assertEquals(false, blocked.errorReport.historyRead)
+            assertTrue(blocked.events.value.isEmpty())
+            blocked.notifyOnce(id)
+
+            blocked.captureCrash(idle, IOException(), fresh)
+            val next = open()
+            assertEquals(false, next.errorReport.historyRead)
+            next.notifyOnce(fresh)
+            assertEquals(listOf(id, fresh), offers)
+        } finally {
+            Files.delete(history)
+            Files.move(backup, history)
+        }
+    }
+
+    @Test
+    fun deferredCleanupRetainsAnIndependentMarkerEvictedBeforePersistence() {
+        val journal = DiagnosticJournal(temporary.root, maxEntries = 2)
+        center(journal).apply {
+            markActive(running)
+            captureCrash(idle, IOException())
+        }
+        val marker = checkNotNull(journal.readActive())
+        val crash = checkNotNull(journal.readCrash())
+        val history = Files.createDirectory(temporary.root.resolve("journal").toPath())
+        val retry = center(journal)
+        assertEquals(listOf(crash.id, marker.id), retry.events.value.map { it.id })
+
+        val newer = retry.record(DiagnosticCode.SaveFailed, idle)
+        assertEquals(false, retry.errorReport.historyRead)
+        assertEquals(marker, journal.readActive())
+        Files.delete(history)
+        retry.acknowledge(crash.id)
+
+        assertEquals(listOf(newer, crash.copy(acknowledged = true)), journal.read())
+        assertEquals(null, journal.readCrash())
+        assertEquals(marker, journal.readActive())
+        val restored = center(DiagnosticJournal(temporary.root)).recovered.single()
+        assertEquals(marker.id, restored.second)
+        assertEquals(DiagnosticCode.VpnInterrupted, restored.first.code)
+    }
+
+    @Test
+    fun deferredCleanupDoesNotDeleteReplacementsOfRecoveredSlots() {
+        val journal = DiagnosticJournal(temporary.root)
+        val activeId = UUID(0, 1)
+        val crashId = UUID(0, 2)
+        center(journal).apply {
+            markActive(running, activeId)
+            captureCrash(idle, IOException(), crashId)
+        }
+        val history = Files.createDirectory(temporary.root.resolve("journal").toPath())
+        val retry = center(journal)
+        assertEquals(listOf(crashId, activeId), retry.events.value.map { it.id })
+
+        retry.markActive(VpnSnapshot(VpnState.EngineRunning), activeId)
+        retry.captureCrash(running, IllegalStateException(), crashId)
+        val replacements = listOf(checkNotNull(journal.readActive()), checkNotNull(journal.readCrash()))
+        Files.delete(history)
+        retry.acknowledge(crashId)
+
+        assertEquals(listOf(crashId, activeId), journal.read().map { it.id })
+        assertEquals(replacements, listOf(journal.readActive(), journal.readCrash()))
+    }
+
+    @Test
+    fun importRetryClearsACoveredMarkerOnlyAfterTheCrashIsWritten() {
+        val journal = DiagnosticJournal(temporary.root)
+        val markerId = UUID(0, 1)
+        val crashId = UUID(0, 2)
+        center(journal).apply {
+            markActive(running, markerId)
+            captureCrash(running, IOException(), crashId)
+        }
+        val marker = checkNotNull(journal.readActive())
+        val crash = checkNotNull(journal.readCrash())
+        val history = Files.createDirectory(temporary.root.resolve("journal").toPath())
+        val retry = center(journal)
+        assertEquals(listOf(crash), retry.errorReport.entries)
+        assertEquals(false, retry.errorReport.historyRead)
+        Files.delete(history)
+
+        retry.recordProcessExits(emptyList())
+        assertEquals(true, retry.errorReport.historyRead)
+        assertEquals(listOf(crash), retry.errorReport.entries)
+        assertTrue(journal.read().isEmpty())
+        assertEquals(marker, journal.readActive())
+        assertEquals(crash, journal.readCrash())
+
+        val exit = ProcessExitRecord(7, 100, ApplicationExitInfo.REASON_ANR, "app")
+        retry.recordProcessExits(listOf(exit))
+        val saved = journal.read()
+        assertEquals(listOf(ExitReasonReader.idOf(exit), crashId), saved.map { it.id })
+        assertEquals(saved, retry.errorReport.entries)
+        assertEquals(null, journal.readActive())
+        assertEquals(null, journal.readCrash())
+    }
+
+    @Test
+    fun coveredMarkerSurvivesWhenTheCrashExpiresDuringTheWrite() {
+        var elapsed = 0L
+        var advanceAfterNextRead = false
+        val journal = DiagnosticJournal(temporary.root, maxAgeMillis = 10, monotonicMillis = {
+            val now = elapsed
+            if (advanceAfterNextRead) {
+                elapsed += 10
+                advanceAfterNextRead = false
+            }
+            now
+        })
+        val crashId = UUID(0, 2)
+        center(journal).apply {
+            markActive(running, UUID(0, 1))
+            captureCrash(running, IOException(), crashId)
+        }
+        val marker = checkNotNull(journal.readActive())
+        Files.createDirectory(temporary.root.resolve("journal.tmp").toPath())
+        val retry = center(journal)
+        assertEquals(crashId, retry.events.value.single().id)
+
+        // Возраст достигает предела между ограничением снимка и записью журнала.
+        advanceAfterNextRead = true
+        retry.acknowledge(crashId)
+
+        assertEquals("", temporary.root.resolve("journal").readText())
+        assertEquals(marker, journal.readActive())
+        assertEquals(marker.id, center(journal).recovered.single().second)
+    }
+
+    @Test
     fun unreadableHistoryIsRetriedAndMergedBeforeNewEventsReplaceIt() {
         val directory = temporary.root
         val journal = DiagnosticJournal(directory)
