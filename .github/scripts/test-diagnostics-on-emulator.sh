@@ -139,6 +139,16 @@ capture_vpn_journal() {
 
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
+  local basic_head
+  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
+      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
+    local basic_stage=unknown
+    case "$extended_startup_failure" in
+      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
+    esac
+    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
+  fi
   if [[ -n "$extended_log_pid" ]]; then
     if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
     wait "$extended_log_pid" || log_status=$?
