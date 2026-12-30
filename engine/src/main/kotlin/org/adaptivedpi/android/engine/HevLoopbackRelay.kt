@@ -16,6 +16,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ProtocolException
 import java.net.ServerSocket
 import java.net.Socket
@@ -63,6 +64,7 @@ class HevLoopbackRelay internal constructor(
     private val udpIdleTimeoutMillis: Long = 60_000,
     private val closeRelaySocket: (Closeable) -> Unit = Closeable::close,
     private val onPreAuthRegistered: ((SocketAddress) -> Unit)? = null,
+    private val observeTcpAdmission: ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null,
     private val onListenerFailure: () -> Unit,
 ) : Closeable {
     constructor(
@@ -75,6 +77,19 @@ class HevLoopbackRelay internal constructor(
     ) : this(
         transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
         onListenerFailure = onListenerFailure,
+    )
+
+    constructor(
+        transport: OutboundTransport,
+        destination: InetAddress?,
+        maxSessions: Int,
+        failures: TransportFailureReporter,
+        flows: FlowObserver,
+        observeTcpAdmission: ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)?,
+        onListenerFailure: () -> Unit,
+    ) : this(
+        transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
+        observeTcpAdmission = observeTcpAdmission, onListenerFailure = onListenerFailure,
     )
 
     init { require(maxSessions > 0 && tcpIdleTimeoutMillis > 0 && udpIdleTimeoutMillis > 0) }
@@ -147,7 +162,7 @@ class HevLoopbackRelay internal constructor(
         try {
             while (!closing) {
                 // Приём не зависит от слотов: слот нужен только после аутентификации.
-                val peer = Peer(listener.accept())
+                val peer = Peer(listener.accept(), observeTcpAdmission != null)
                 openClients.incrementAndGet()
                 var scheduled = false
                 var evicted: Peer? = null
@@ -249,7 +264,10 @@ class HevLoopbackRelay internal constructor(
         val key = FlowKey(endpoint.address, endpoint.port)
         val connectStarted = System.nanoTime()
         val connection = try {
-            transport.connectTcp(endpoint.address, endpoint.port)
+            val admission = observeTcpAdmission?.let { observe ->
+                peer.tcpAdmission?.register { observe(peer.socket, InetSocketAddress(endpoint.address, endpoint.port)) }
+            }
+            transport.connectTcp(endpoint.address, endpoint.port, admission)
         } catch (error: IOException) {
             // Исход подключения учитывается отдельно: сам отказ уже записан транспортом.
             pipeline.connectFailed(key, System.nanoTime() - connectStarted, flowFailure(failures.classify(CONNECT, error)))
@@ -575,7 +593,7 @@ class HevLoopbackRelay internal constructor(
 
     private fun closePeer(peer: Peer) {
         val reason = if (closing) TransportCancellation.SESSION else TransportCancellation.FLOW
-        if (peer.cancellation.compareAndSet(null, reason)) {
+        if (peer.cancel(reason)) {
             // Эта проверка остаётся у SocketClosures и после ухода Peer из рабочих очередей.
             fun confirmed(): Boolean {
                 if (!peer.socket.isClosed) return false
@@ -732,10 +750,15 @@ class HevLoopbackRelay internal constructor(
         }
     }
 
-    private class Peer(val socket: Socket) {
+    private class Peer(val socket: Socket, observesTcpAdmission: Boolean) {
         val closureCounted = AtomicBoolean()
         val acceptedAt = System.nanoTime()
         val cancellation = AtomicReference<TransportCancellation?>()
+        val tcpAdmission = if (observesTcpAdmission) PeerTcpAdmission(cancellation) else null
+
+        fun cancel(reason: TransportCancellation): Boolean =
+            tcpAdmission?.cancel(reason) ?: cancellation.compareAndSet(null, reason)
+
         @Volatile var eof = false
         @Volatile var holdsPermit = false
         @Volatile var flow: FlowTracker? = null

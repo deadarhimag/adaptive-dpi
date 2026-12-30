@@ -1,6 +1,7 @@
 package org.adaptivedpi.android.vpn
 
 import android.net.Network
+import org.adaptivedpi.android.engine.TcpAdmissionObservation
 import android.net.VpnService
 import java.net.InetSocketAddress
 import java.net.Socket
@@ -10,6 +11,8 @@ import java.util.UUID
 internal object TransportTestHooks {
     inline fun tcpPrepareObserver(session: UUID): ((InetSocketAddress) -> ((Socket) -> Unit)?)? = null
     inline fun tcpPrepareStage(socket: Socket, stage: TcpPrepareStage) = Unit
+
+    inline fun longTcpAdmissionObserver(session: UUID): ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null
 
     inline fun pendingTcpClosing() = Unit
     inline fun workerRelayClosing() = Unit

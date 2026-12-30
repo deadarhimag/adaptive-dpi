@@ -35,6 +35,35 @@ def write_generated(name, text):
         path.write_text(text, encoding="utf-8", newline="\n")
 
 
+def generate_long_dial():
+    # Debug Android.mk selects these copies; upstream cache and release sources stay pinned.
+    header = '#include "long-dial-probe.h"\n'
+    tcp = (HEV / "src/hev-socks5-session-tcp.c").read_text(encoding="utf-8")
+    tcp = replace_at(tcp, "    self->pcb = pcb;", """    self->pcb = pcb;
+#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_stamp(self, pcb);
+#endif""")
+    point = '    LOG_D ("%p socks5 session tcp destruct", self);'
+    tcp = replace_at(tcp, point, """#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_retire(self);
+#endif
+""" + point)
+    tcp = replace_at(tcp, "    self->pcb = NULL;", """#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_retire(self);
+#endif
+    self->pcb = NULL;""")
+    write_generated("hev-socks5-session-tcp-debug.c", header + tcp)
+    session = (HEV / "src/hev-socks5-session.c").read_text(encoding="utf-8")
+    start = '    if (srv->user && srv->pass) {'
+    session = replace_at(session, start, """#ifdef ADAPTIVE_TEST_HOOKS
+    if (HEV_SOCKS5 (self)->type == HEV_SOCKS5_TYPE_TCP && !srv->fastopen)
+        adaptive_long_dial_offer(self, HEV_SOCKS5 (self)->fd);
+#endif
+""" + start)
+    write_generated("hev-socks5-session-debug.c", header + session)
+
+
+
 def main():
     HEV.mkdir(parents=True, exist_ok=True)
     if not (HEV / ".git").exists():
@@ -86,6 +115,7 @@ def main():
                       "    if (!buf) {\n        adaptive_transport_fault (ADAPTIVE_TUN_BUFFER, -1, 0);\n"
                       "        return NULL;\n    }", count=2)
     write_generated("hev-tunnel-linux-diagnostic.c", '#include "transport-diagnostics.h"\n' + text)
+    generate_long_dial()
     print(f"HEV и четыре компонента проверены, ревизия {REVISION}.")
 
 
