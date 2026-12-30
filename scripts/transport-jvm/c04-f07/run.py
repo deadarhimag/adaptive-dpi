@@ -23,6 +23,14 @@ SOURCE_BLOBS = {
     "engine/src/main/kotlin/org/adaptivedpi/android/engine/TransportFailure.kt":
         "10c8d9434717f48e63b584c97016a7f7294a82df",
 }
+MAIN_SOURCE_BLOBS = {
+    **SOURCE_BLOBS,
+    DIAGNOSTICS + OWNER: "cd320004c4a4727bd0de04528fecd673b40c1cbd",
+    DIAGNOSTICS + "DiagnosticJournal.kt": "cbc608735af6ee22612519e39330474b09b328b2",
+    DIAGNOSTICS + "TransportLogStore.kt": "e39d2599e7bf9176b037d0ee7edb5f5444eb32ea",
+    DIAGNOSTICS + "TransportJournalModels.kt": "fdad5ac472ee633d488fab98b0d5573734eac212",
+    DIAGNOSTICS + "CombinedDiagnosticReport.kt": "d8a26c4d2fe1353d2c32b941b92f63c78629c2f9",
+}
 CASES = ("automatic", "blocked-writer", "cancel-pending")
 OFFER_WAKE = "        requestFlush()\n    }\n\n    suspend fun flush()"
 
@@ -69,9 +77,13 @@ def extract_sources(repository, source_revision):
         raise RuntimeError("Дерево исследовательской редакции не совпало")
     print(f"base={revision} tree={tree}", flush=True)
 
+    # Сохраняем точные исторические запуски исходной приёмки.
+    historical = revision in {BASE, "f6be81a5fabfea60e9a154ecd715ef920b23c7fa"}
+    source_blobs = SOURCE_BLOBS if historical else MAIN_SOURCE_BLOBS
+
     def source(path):
         data = git("cat-file", "blob", revision + ":" + path)
-        expected = SOURCE_BLOBS[path]
+        expected = source_blobs[path]
         actual = hashlib.sha1(f"blob {len(data)}\0".encode() + data).hexdigest()
         if actual != expected:
             raise RuntimeError(f"Git-блоб не совпал: {path}: ожидался {expected}, получен {actual}")
@@ -89,7 +101,7 @@ def extract_sources(repository, source_revision):
     writer = "internal fun writeDiagnosticFile("
     if file_io.count(writer) != 1:
         raise RuntimeError("Изменилась граница файлового примитива")
-    return {
+    sources = {
         OWNER: journal,
         "TransportLogStore.kt": source(DIAGNOSTICS + "TransportLogStore.kt"),
         "TransportJournalModels.kt": source(DIAGNOSTICS + "TransportJournalModels.kt"),
@@ -102,6 +114,19 @@ def extract_sources(repository, source_revision):
         ),
         "JournalAutomaticDrain.kt": (HERE / "JournalAutomaticDrain.kt").read_bytes().decode("utf-8"),
     }
+
+
+    if not historical:
+        combined = source(DIAGNOSTICS + "CombinedDiagnosticReport.kt")
+        start = "internal fun TransportJournalView.storageText("
+        end = "\nfun combinedDiagnosticReport("
+        if combined.count(start) != 1 or combined.count(end) != 1 or combined.index(start) >= combined.index(end):
+            raise RuntimeError("Изменилась граница форматирования снимка журнала")
+        sources["TransportJournalStorageText.kt"] = (
+            "package org.adaptivedpi.android.vpn.diagnostics\n\n"
+            + combined[combined.index(start):combined.index(end)]
+        )
+    return sources
 
 
 def classpaths(cache):

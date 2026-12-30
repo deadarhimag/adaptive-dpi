@@ -240,11 +240,14 @@ internal class TransportJournal(
         flushLocked()
         val snapshot = current.value
         writer.appendLine("Журнал транспорта adaptive-dpi-android")
-        writer.appendLine("На диске ${snapshot.bytes} байт. Сохранено записей ${snapshot.storedRecords}.")
-        if (snapshot.storageError) writer.appendLine("В журнале обнаружена ошибка хранения. Некоторые записи недоступны.")
         snapshot.session?.let { writer.appendLine(it.text()) }
         writer.appendLine()
-        store?.forEachEntry { writer.appendLine(it.text()) }
+        val disk = store
+        disk?.forEachEntry { writer.appendLine(it.text()) }
+        val readError = disk?.storageError == true
+        writer.appendLine()
+        writer.appendLine(snapshot.storageText(readError = readError))
+        if (snapshot.storageError || readError) writer.appendLine(TRANSPORT_STORAGE_WARNING)
     }
 
     private fun flushLocked() {
@@ -289,9 +292,18 @@ internal class TransportJournal(
 
     private fun publish() {
         val disk = store
+        val size = disk?.measureBytes()
+        val complete = size?.complete == true
+        val indexed = disk?.indexComplete == true
         current.value = TransportJournalView(
-            disk?.entries.orEmpty(), selected.get()?.summary() ?: lastSummary, disk?.bytes ?: 0,
-            disk?.storedRecords ?: 0, ready = true, storageError = storageError || disk?.storageError == true,
+            entries = disk?.entries.orEmpty(),
+            session = selected.get()?.summary() ?: lastSummary,
+            bytes = size?.value,
+            storedRecords = disk?.storedRecords,
+            bytesComplete = complete,
+            indexComplete = indexed,
+            ready = true,
+            storageError = storageError || disk?.storageError == true || !complete || !indexed,
         )
     }
 
