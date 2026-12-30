@@ -419,6 +419,7 @@ class ExtendedTunTransportInstrumentedTest {
             val before = snapshot()
             val measured = counterCheck.startsWith("measured/")
             val tcpFailures = AtomicReferenceArray<TcpWorkerFailure>(TCP_WORKERS)
+            val workerFailures = AtomicReferenceArray<RepeatedWorkerFailure>(TCP_WORKERS)
             val workloads = List(TCP_WORKERS) { worker ->
                 pool.submit<Pair<Int, Int>> {
                     var sent = 0
@@ -430,13 +431,32 @@ class ExtendedTunTransportInstrumentedTest {
                             }
                         }
                         val tcpReadAttempt = firstTcpReadAttempt?.plus(worker * exchangesPerWorker + exchange)
-                        fixture.exchangeAll(ip, onTcpFailure, tcpReadAttempt = tcpReadAttempt, onUdpReceiveTimeout = { kind ->
-                            Log.e(
-                                TAG,
-                                "repeatedSessions phase=udpReceive kind=${kind.name} iteration=$counterCheck " +
-                                    "worker=${worker + 1} exchange=${exchange + 1}",
-                            )
-                        }) { _, up, down -> sent += up; received += down }
+                        var area: RepeatedWorkerArea? = RepeatedWorkerArea.TCP
+                        var udpReceiveReported = false
+                        try {
+                            fixture.exchangeAll(ip, onTcpFailure, tcpReadAttempt = tcpReadAttempt, onUdpReceiveTimeout = { kind ->
+                                udpReceiveReported = true
+                                Log.e(
+                                    TAG,
+                                    "repeatedSessions phase=udpReceive kind=${kind.name} iteration=$counterCheck " +
+                                        "worker=${worker + 1} exchange=${exchange + 1}",
+                                )
+                            }) { verified, up, down ->
+                                sent += up
+                                received += down
+                                area = when (verified) {
+                                    "TCP" -> RepeatedWorkerArea.UDP
+                                    "UDP" -> RepeatedWorkerArea.DNS
+                                    else -> null
+                                }
+                            }
+                        } catch (failure: Throwable) {
+                            val failedArea = area
+                            if (!udpReceiveReported && failedArea != null) {
+                                workerFailures.set(worker, RepeatedWorkerFailure(failedArea, failure))
+                            }
+                            throw failure
+                        }
                     }
                     sent to received
                 }
@@ -470,6 +490,10 @@ class ExtendedTunTransportInstrumentedTest {
                             }
                             runCatching { Log.e(TAG, "TCP_READ_CLIENT attempt=$attempt outcome=$outcome") }
                         }
+                    } else {
+                        runCatching {
+                            repeatedWorkerMarker(workerFailures.get(worker), error.cause)?.let { Log.e(TAG, it) }
+                        }
                     }
                     throw error
                 }
@@ -478,6 +502,24 @@ class ExtendedTunTransportInstrumentedTest {
         } finally {
             stop(timeoutIteration = counterCheck)
         }
+    }
+
+    private enum class RepeatedWorkerArea { TCP, UDP, DNS }
+
+    private data class RepeatedWorkerFailure(val area: RepeatedWorkerArea, val error: Throwable)
+
+    private fun repeatedWorkerMarker(failure: RepeatedWorkerFailure?, cause: Throwable?): String? {
+        if (failure == null || cause == null || cause !== failure.error) return null
+        val code = when (cause.javaClass) {
+            java.net.ConnectException::class.java -> "connect"
+            SocketTimeoutException::class.java -> "socketTimeout"
+            EOFException::class.java -> "eof"
+            SocketException::class.java -> "socket"
+            IOException::class.java -> "io"
+            AssertionError::class.java, org.junit.internal.ArrayComparisonFailure::class.java -> "assertion"
+            else -> return null
+        }
+        return "repeatedWorkerFailure area=${failure.area} cause=$code"
     }
 
     private data class TcpWorkerFailure(val phase: String, val exchange: Int, val error: IOException)
