@@ -7,6 +7,7 @@ import json
 import socketserver
 import ssl
 import struct
+import sys
 import threading
 import time
 
@@ -55,7 +56,20 @@ class TcpObservation:
 
 
 
-def record_tcp_read_fixture(attempt, sent, failure, eof):
+def record_tcp_read_fixture(attempt, connection, fields):
+    if not 0 < connection <= 9_223_372_036_854_775_807:
+        return
+    try:
+        with OBSERVATION_LOCK:
+            sys.stdout.write(f"TCP_READ_FIXTURE attempt={attempt} connection={connection} {fields}\n")
+            sys.stdout.flush()
+    except Exception:
+        # Отказ вывода метки не меняет прежний исход обработчика.
+        pass
+
+
+def record_tcp_read_terminal(attempt, observation, failure, eof):
+    sent = observation.sent
     reply = "complete" if sent == 5 else "partial" if sent else "none"
     if failure is None:
         outcome = "eof" if eof else "other"
@@ -65,11 +79,7 @@ def record_tcp_read_fixture(attempt, sent, failure, eof):
         outcome = "reset"
     else:
         outcome = "io"
-    try:
-        print(f"TCP_READ_FIXTURE attempt={attempt} reply={reply} outcome={outcome}", flush=True)
-    except Exception:
-        # Отказ вывода метки не меняет прежний исход обработчика.
-        pass
+    record_tcp_read_fixture(attempt, observation.connection, f"reply={reply} outcome={outcome}")
 
 
 class TcpEcho(socketserver.BaseRequestHandler):
@@ -77,6 +87,8 @@ class TcpEcho(socketserver.BaseRequestHandler):
         self.request.settimeout(10)
         observation = TcpObservation("echo", getattr(self.server, "trace_attempt", None))
         prefix = bytearray() if getattr(self.server, "observe_tcp_reads", False) else None
+        attempt = None
+        invalid = False
         failure = None
         eof = False
         try:
@@ -84,17 +96,24 @@ class TcpEcho(socketserver.BaseRequestHandler):
                 observation.read(chunk)
                 if prefix is not None and len(prefix) < 5:
                     prefix.extend(chunk[:5 - len(prefix)])
+                    if len(prefix) == 5 and prefix[:4] == b"TCR1" and prefix[4] < 128:
+                        attempt = prefix[4]
+                        record_tcp_read_fixture(attempt, observation.connection, "phase=request")
+                if attempt is not None and not invalid and observation.received > 5:
+                    invalid = True
+                    record_tcp_read_fixture(attempt, observation.connection, "phase=invalid")
                 self.request.sendall(chunk)
                 observation.sent += len(chunk)
+                if attempt is not None and not invalid and observation.sent == 5:
+                    record_tcp_read_fixture(attempt, observation.connection, "phase=reply")
                 print(f"TCP echo: {len(chunk)} bytes", flush=True)
             eof = True
         except OSError as error:
             failure = error
         finally:
             observation.record("finish", failure)
-            if (prefix is not None and len(prefix) == observation.received == 5
-                    and prefix[:4] == b"TCR1" and prefix[4] < 128):
-                record_tcp_read_fixture(prefix[4], observation.sent, failure, eof)
+            if attempt is not None and not invalid:
+                record_tcp_read_terminal(attempt, observation, failure, eof)
 
 
 class UdpEcho(socketserver.BaseRequestHandler):

@@ -138,6 +138,13 @@ cleanup() {
       fi
     fi
   fi
+  # Snapshot the flushed fixture milestones before either process is stopped.
+  if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
+      [[ "$mode" == --extended && "$log_stop" == requested &&
+        ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
+    python3 .github/scripts/project-extended-tcp-read.py \
+      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
+  fi
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
     if [[ -n "$emulator_pid" ]]; then
@@ -164,12 +171,6 @@ cleanup() {
   fi
   if [[ -n "$fixture_pid" ]]; then
     kill "$fixture_pid" 2>/dev/null || true
-  fi
-  if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
-      [[ "$mode" == --extended && "$log_stop" == requested &&
-        ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
-    python3 .github/scripts/project-extended-tcp-read.py \
-      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
   if $blackhole_installed; then
     sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true

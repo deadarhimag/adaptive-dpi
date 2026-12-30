@@ -7,24 +7,68 @@ import sys
 
 ATTEMPT = rb"([0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])"
 CLIENT = re.compile(rb"TCP_READ_CLIENT attempt=" + ATTEMPT + rb" outcome=(eof|timeout|socket|io)")
-FIXTURE = re.compile(
-    rb"TCP_READ_FIXTURE attempt=" + ATTEMPT + rb" reply=(none|partial|complete)"
-    rb" outcome=(eof|timeout|reset|io|other)"
+FIXTURE_KEY = rb"TCP_READ_FIXTURE attempt=" + ATTEMPT + rb" connection=([1-9][0-9]{0,18})"
+FIXTURE_PHASE = re.compile(FIXTURE_KEY + rb" phase=(request|reply|invalid)")
+FIXTURE_TERMINAL = re.compile(
+    FIXTURE_KEY + rb" reply=(none|partial|complete) outcome=(eof|timeout|reset|io|other)"
 )
 
 
+class Unconfirmed(ValueError):
+    """Fixed reason for withholding an observation."""
+
+
 def read_lines(path, limit):
-    with path.open("rb") as stream:
-        data = stream.read(limit + 1)
-    if len(data) > limit or (data and not data.endswith(b"\n")):
-        raise ValueError("unavailable observation")
+    try:
+        with path.open("rb") as stream:
+            data = stream.read(limit + 1)
+    except OSError:
+        raise Unconfirmed("log-unavailable") from None
+    if len(data) > limit:
+        raise Unconfirmed("log-limit")
+    if data and not data.endswith(b"\n"):
+        raise Unconfirmed("log-incomplete")
     return data.split(b"\n")[:-1]
+
+
+def fixture_progress(lines, attempt):
+    events = []
+    for line in lines:
+        if b"TCP_READ_FIXTURE" not in line:
+            continue
+        phase = FIXTURE_PHASE.fullmatch(line)
+        terminal = FIXTURE_TERMINAL.fullmatch(line)
+        record = phase or terminal
+        if record is None or int(record[2]) > 2**63 - 1:
+            raise Unconfirmed("record-invalid")
+        if record[1] == attempt:
+            events.append((record[2], phase[3] if phase else b"terminal", terminal))
+    if not events:
+        raise Unconfirmed("attempt-unobserved")
+    if len({event[0] for event in events}) != 1:
+        raise Unconfirmed("attempt-ambiguous")
+
+    sequence = [event[1] for event in events]
+    if sequence == [b"request"]:
+        return {"fixtureProgress": "request-observed"}
+    if sequence == [b"request", b"reply"]:
+        return {"fixtureProgress": "reply-written", "fixtureLocalReply": "complete"}
+    if sequence not in ([b"request", b"terminal"], [b"request", b"reply", b"terminal"]):
+        raise Unconfirmed("sequence-invalid")
+    terminal = events[-1][2]
+    if (terminal[3] == b"complete") != (b"reply" in sequence):
+        raise Unconfirmed("sequence-invalid")
+    return {
+        "fixtureProgress": "handler-finished",
+        "fixtureLocalReply": terminal[3].decode("ascii"),
+        "fixtureHandlerOutcome": terminal[4].decode("ascii"),
+    }
 
 
 def project(client_path, fixture_path):
     try:
         lines = read_lines(client_path, 8192)
-    except (OSError, ValueError):
+    except Unconfirmed:
         return {"relation": "client-unconfirmed"}
     client = CLIENT.fullmatch(lines[0]) if len(lines) == 1 else None
     if client is None:
@@ -33,23 +77,10 @@ def project(client_path, fixture_path):
     report = {"attempt": int(attempt), "clientReadOutcome": outcome.decode("ascii")}
 
     try:
-        rows = [FIXTURE.fullmatch(line) for line in read_lines(fixture_path, 256 * 1024)
-                if line.startswith(b"TCP_READ_FIXTURE")]
-    except (OSError, ValueError):
-        return {**report, "relation": "fixture-unconfirmed"}
-
-    if any(row is None for row in rows):
-        return {**report, "relation": "fixture-unconfirmed"}
-    matched = [row for row in rows if row[1] == attempt]
-    if len(matched) != 1:
-        return {**report, "relation": "fixture-unconfirmed"}
-
-    return {
-        **report,
-        "relation": "same-exchange",
-        "fixtureLocalReply": matched[0][2].decode("ascii"),
-        "fixtureHandlerOutcome": matched[0][3].decode("ascii"),
-    }
+        observed = fixture_progress(read_lines(fixture_path, 256 * 1024), attempt)
+    except Unconfirmed as error:
+        return {**report, "relation": "fixture-unconfirmed", "fixtureReason": str(error)}
+    return {**report, "relation": "same-exchange", **observed}
 
 
 if __name__ == "__main__":
