@@ -1,0 +1,6 @@
+/attention-state/
+/bin/
+/obj/
+/*.exe
+/*.pdb
+/*.log

@@ -123,6 +123,8 @@
     <string name="about_unknown">неизвестно</string>
     <string name="about_github">Проект на GitHub</string>
     <string name="about_licenses">Лицензии</string>
+    <string name="about_notice_loading">Загрузка уведомления о лицензии</string>
+    <string name="about_notice_unavailable">Не удалось прочитать уведомление о лицензии</string>
     <string name="about_mit">Проект — MIT</string>
     <string name="about_androidx">AndroidX — Apache 2.0</string>
     <string name="about_kotlin">Kotlin — Apache 2.0</string>
