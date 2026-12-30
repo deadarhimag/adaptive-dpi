@@ -82,10 +82,12 @@ internal class DiagnosticJournal(
         return elapsed < maxAgeMillis
     }
 
-    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds) {
+    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds): List<DiagnosticEvent> {
         val header = diagnosticLossHeader(historyLosses) + exitIdsHeader(exitIds)
-        writeFile(journal, header, bounded(events, exitIds))
+        val retained = bounded(events, exitIds)
+        writeFile(journal, header, retained)
         processExitIds = exitIds
+        return retained
     }
 
     fun writeCrash(event: DiagnosticEvent) = crash.replace(event)

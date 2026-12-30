@@ -26,6 +26,7 @@ internal class DiagnosticCenter(
     val unreadableRecords get() = journal.unreadableRecords
     private val collectingCrash = AtomicBoolean()
     private var historyRead = false
+    private var pendingRecoveryCleanup: ((List<DiagnosticEvent>) -> Unit)? = null
     @Volatile private var publishedErrorHistory = DiagnosticErrorReportSnapshot()
     val errorReport: DiagnosticErrorReportSnapshot
         get() {
@@ -153,9 +154,10 @@ internal class DiagnosticCenter(
             stopped
         }
         if (crash == null && interrupted == null) return emptyList()
+        val crashCoversInterruption = crash?.vpn?.mayHaveActiveVpn == true
         val recovered = buildList {
             if (crash != null) add(crash)
-            if (interrupted != null && crash?.vpn?.mayHaveActiveVpn != true) {
+            if (interrupted != null && !crashCoversInterruption) {
                 add(journal.stamp(interrupted.copy(timeMillis = journal.now())))
             }
         }
@@ -164,15 +166,16 @@ internal class DiagnosticCenter(
             val previous = current.value.firstOrNull { it.id == event.id }
             previous == null || event.code == DiagnosticCode.AppCrash && previous.code != DiagnosticCode.AppCrash
         }
-        val merged = newEvents + current.value
-        if (store(merged)) {
-            if (crash != null && current.value.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }) {
-                runCatching { journal.clearCrashIfUnchanged(crash) }
-            }
-            if (interrupted != null && current.value.any { it.id == interrupted.id || it.id == crash?.id }) {
-                runCatching { journal.clearActiveIfUnchanged(interrupted) }
+        // Первой успешной записью после отказа может стать сохранение отметки оповещения или подтверждения.
+        pendingRecoveryCleanup = { persisted ->
+            val crashSaved = crash != null && persisted.any { it.id == crash.id && it.code == DiagnosticCode.AppCrash }
+            if (crashSaved) runCatching { journal.clearCrashIfUnchanged(crash) }
+            if (interrupted != null) {
+                val transferred = if (crashCoversInterruption) crashSaved else persisted.any { it.id == interrupted.id }
+                if (transferred) runCatching { journal.clearActiveIfUnchanged(interrupted) }
             }
         }
+        store(newEvents + current.value)
         return newEvents.map { event ->
             val sessionId = active?.id?.takeIf { it == event.id }
             event to sessionId
@@ -187,7 +190,11 @@ internal class DiagnosticCenter(
         val bounded = journal.bounded(mergeHistory(entries, unread.orEmpty()), ids)
         current.value = bounded
         publishErrorReport()
-        return historyRead && runCatching { journal.write(bounded, ids) }.isSuccess
+        if (!historyRead) return false
+        val persisted = runCatching { journal.write(bounded, ids) }.getOrNull() ?: return false
+        pendingRecoveryCleanup?.invoke(persisted)
+        pendingRecoveryCleanup = null
+        return true
     }
 
     private fun mergeHistory(entries: List<DiagnosticEvent>, history: List<DiagnosticEvent>): List<DiagnosticEvent> {
