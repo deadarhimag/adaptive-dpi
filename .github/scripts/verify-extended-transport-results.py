@@ -161,9 +161,19 @@ def marker_stage(marker, failed_method):
     number = r"[0-9]{1,19}"
     boolean = r"(?:true|false)"
     iteration = rf"(?:warmup|measured)/{number}"
+    upload = "tcpUploadSurvivesSeventySecondsThroughTun"
     repeated = "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources"
+    if failed_method == upload and re.fullmatch(
+        rf"tcpUpload phase=writeInt failedOrdinal={number} completedWrites={number}\n", marker
+    ):
+        return "writeInt"
     if failed_method != repeated:
         return None
+    for stage in ("tcpConnect", "tcpWrite", "tcpReadFully"):
+        if re.fullmatch(
+            rf"repeatedSessions phase={stage} iteration={iteration} worker={number} exchange={number}\n", marker
+        ):
+            return stage
     counters = (
         rf"examined sameSession={boolean} beforeSessionKnown={boolean} lastSessionKnown={boolean}"
         rf" tunSent={number}>{number}:{boolean} tunReceived={number}>{number}:{boolean}"

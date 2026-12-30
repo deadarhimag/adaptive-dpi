@@ -17,6 +17,8 @@ emulator_log="$log_dir/emulator.log"
 emulator_pid=
 fixture_pid=
 extended_log_pid=
+tcp_read_pair_dir=
+tcp_read_pair_enabled=false
 extended_filter_pid=
 extended_verifier_failed=false
 tls_dir=
@@ -135,6 +137,13 @@ cleanup() {
         printf '::error title=Extended::%s\n' "$annotation" >&2 || true
       fi
     fi
+  fi
+  # Snapshot the flushed fixture milestones before either process is stopped.
+  if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
+      [[ "$mode" == --extended && "$log_stop" == requested &&
+        ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
+    python3 .github/scripts/project-extended-tcp-read.py \
+      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
   if (( status != 0 )); then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
@@ -286,6 +295,12 @@ check_app_anr() {
   fi
 }
 fixture_log="$log_dir/fixture.log"
+if [[ "$mode" == --extended ]] &&
+    pair_dir=$(mktemp -d "$log_dir/tcp-read-pair.XXXXXXXX") &&
+    { : > "$fixture_log"; } 2>/dev/null; then
+  tcp_read_pair_dir=$pair_dir
+  tcp_read_pair_enabled=true
+fi
 # 10.0.2.2 в госте — адрес loopback хоста для обоих сценариев TUN.
 tls_dir=$(mktemp -d "$RUNNER_TEMP/transport-tls.XXXXXX")
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
@@ -311,20 +326,44 @@ if [[ "$mode" == --extended ]]; then
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
   # Сохраняем только структурированные маркеры отказа. Raw logcat и stderr не выгружаются.
-  exec {extended_log_fd}> >(LC_ALL=C awk '
+  tcp_read_client_log=
+  if $tcp_read_pair_enabled; then tcp_read_client_log="$tcp_read_pair_dir/client.log"; fi
+  exec {extended_log_fd}> >(LC_ALL=C awk -v tcp_client="$tcp_read_client_log" -v session_timeout_log="$log_dir/repeated-session-timeouts.log" '
     BEGIN {
       n = "[0-9]{1,19}"
       b = "(true|false)"
+      ordinal = "([0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])"
+      tcp_read = "^TCP_READ_CLIENT attempt=" ordinal " outcome=(eof|timeout|socket|io)$"
       iteration = "(warmup|measured)/" n
       upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
-      exchange = "^repeatedSessions phase=(tcpConnect|tcpWrite|tcpReadFully) iteration=" iteration " worker=" n " exchange=" n "$"
+      # SAMPLES is 281. The failing read can follow 0 through 280 completed reads.
+      reads = "([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-7][0-9]|280)"
+      download = "^tcpDownload phase=readInt outcome=(eof|timeout|socket|io) completedReads=" reads "$"
+      exchange = "^repeatedSessions (phase=(tcpConnect|tcpWrite|tcpReadFully)|phase=udpReceive kind=(UDP_ECHO|DNS_UDP)) iteration=" iteration " worker=" n " exchange=" n "$"
+      prepare = "^raceStop phase=prepareWait mode=(held|blocking) dial=(notStarted|connecting|connected|ioFailure)$"
+      stopudp = "^udpStop phase=journal receive=" b " expected=" b " cancelOther=" b " timeout=" b " other=" b " dropped=" b " storageError=" b "$"
+      sessionIteration = "(preflight|warmup/[12]|measured/([1-9]|10))"
+      sessionTimeout = "^repeatedSessionTimeout (phase=(engineRunning|fixtureRoute|sessionIdle) iteration=" sessionIteration \
+        "|phase=(preflightReceiverWait|preflightSnapshot|preflightJournal) iteration=preflight" \
+        "|phase=resourceSettle iteration=measured/([1-9]|10)" \
+        "|phase=activityCleanupIdle iteration=activity)$"
       prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
       counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
         " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
     }
-    $0 ~ upload || $0 ~ exchange || $0 ~ (prefix "none$") || $0 ~ counters {
-      if (++accepted <= 1024) { print; fflush() }
+    $0 ~ tcp_read {
+      if (!length(tcp_client)) next
+      if (++paired <= 128) print > tcp_client
+      else if (paired == 129) print "overflow" > tcp_client
+      fflush(tcp_client)
+      next
+    }
+    $0 ~ upload || $0 ~ download || $0 ~ exchange || $0 ~ prepare || $0 ~ stopudp || $0 ~ (prefix "none$") || $0 ~ counters || $0 ~ sessionTimeout {
+      if (++accepted <= 1024) {
+        if ($0 ~ sessionTimeout) { print > session_timeout_log; fflush(session_timeout_log) }
+        else { print; fflush() }
+      }
     }
     END { if (accepted > 1024) exit 3 }
   ' > "$log_dir/extended-live.log" 2>/dev/null)
@@ -335,6 +374,7 @@ if [[ "$mode" == --extended ]]; then
   exec {extended_log_fd}>&-
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
+    -e pairTcpRead "$tcp_read_pair_enabled" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
