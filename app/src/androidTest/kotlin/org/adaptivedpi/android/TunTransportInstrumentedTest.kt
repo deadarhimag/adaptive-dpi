@@ -248,9 +248,15 @@ class TunTransportInstrumentedTest {
         ip: InetAddress,
         onTcpFailure: ((String, IOException) -> Unit)? = null,
         onUdpReceiveTimeout: ((UdpExchange) -> Unit)? = null,
+        tcpReadAttempt: Int? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
-        val tcp = byteArrayOf(1, 2, 3, 4, 97)
+        val tcp = if (tcpReadAttempt == null) {
+            byteArrayOf(1, 2, 3, 4, 97)
+        } else {
+            // TCR1 and the ordinal occupy the same five bytes as the untagged echo.
+            byteArrayOf(0x54, 0x43, 0x52, 0x31, tcpReadAttempt.toByte())
+        }
         Socket(Proxy.NO_PROXY).use { client ->
             assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, onTcpFailure))
         }
