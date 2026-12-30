@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import org.adaptivedpi.android.vpn.R
-import org.adaptivedpi.android.vpn.VpnNotificationLanguage
 import org.adaptivedpi.android.vpn.VpnController
 import java.io.File
 import java.util.UUID
@@ -39,9 +38,8 @@ object VpnDiagnostics {
     @Volatile private var startup: Deferred<DiagnosticCenter>? = null
     @Volatile private var activeVpn: Pair<UUID, VpnSnapshot>? = null
     private var notifications: CriticalNotifications? = null
-    private var readExits: (() -> List<ProcessExitRecord>)? = null
     @Volatile private var center: DiagnosticCenter? = null
-    val unreadableRecords get() = center?.unreadableRecords ?: 0L
+    val errorReport get() = center?.errorReport ?: DiagnosticErrorReportSnapshot()
 
     val events = current.asStateFlow()
 
@@ -75,7 +73,6 @@ object VpnDiagnostics {
         )
         center = initialized
         notifications = dispatcher
-        readExits = { ExitReasonReader.read(app) }
         initialized.recovered.forEach { (event, sessionId) ->
             val type = if (event.code == DiagnosticCode.AppCrash) VpnEventType.ProcessCrash else VpnEventType.InterruptedSession
             VpnEventHistory.record(type, sessionId, event.code, event.vpn.state, id = event.id)
@@ -103,13 +100,6 @@ object VpnDiagnostics {
     fun prune() {
         enqueue { it.prune() }
     }
-
-    suspend fun clearLogs(): Boolean = io.async {
-        val recorder = startup?.await() ?: return@async false
-        val cleared = recorder.clearLogs(activeVpn, checkNotNull(readExits))
-        val notices = runCatching { notifications?.clear() }.isSuccess
-        cleared && notices
-    }.await()
 
     fun acknowledge(id: UUID) {
         enqueue { center ->
@@ -189,7 +179,7 @@ object VpnDiagnostics {
             manager?.createNotificationChannel(
                 NotificationChannel(
                     CHANNEL_ID,
-                    VpnNotificationLanguage.context(context).getString(R.string.vpn_error_channel),
+                    context.getString(R.string.vpn_error_channel),
                     NotificationManager.IMPORTANCE_HIGH,
                 ),
             )
@@ -203,7 +193,6 @@ object VpnDiagnostics {
             if (!manager.areNotificationsEnabled()) return false
             ensureChannel()
             if (manager.getNotificationChannel(CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE) return false
-            val localized = VpnNotificationLanguage.context(context)
 
             val intent = context.packageManager.getLaunchIntentForPackage(context.packageName) ?: return false
             intent.setAction(ACTION_DETAILS)
@@ -212,14 +201,14 @@ object VpnDiagnostics {
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             val details = PendingIntent.getActivity(context, 0, intent, PendingIntent.FLAG_IMMUTABLE)
             val title = when {
-                event.code == DiagnosticCode.VpnInterrupted -> localized.getString(event.code.descriptionRes)
-                event.vpnStopped -> localized.getString(R.string.vpn_error_title)
-                else -> localized.getString(event.code.descriptionRes)
+                event.code == DiagnosticCode.VpnInterrupted -> event.code.description
+                event.vpnStopped -> context.getString(R.string.vpn_error_title)
+                else -> event.code.description
             }
             val message = if (event.vpnStopped) {
-                "${localized.getString(R.string.vpn_error_stopped)} ${localized.getString(event.connectionNoticeRes)}"
+                "${context.getString(R.string.vpn_error_stopped)} ${event.connectionNotice()}"
             } else {
-                localized.getString(R.string.vpn_error_report_available)
+                context.getString(R.string.vpn_error_report_available)
             }
             val notification = Notification.Builder(context, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_vpn_notification)
@@ -227,7 +216,7 @@ object VpnDiagnostics {
                 .setContentText(message)
                 .setStyle(Notification.BigTextStyle().bigText(message))
                 .setContentIntent(details)
-                .addAction(Notification.Action.Builder(null, localized.getString(R.string.vpn_error_details), details).build())
+                .addAction(Notification.Action.Builder(null, context.getString(R.string.vpn_error_details), details).build())
                 .setAutoCancel(true)
                 .setOnlyAlertOnce(true)
                 .setCategory(Notification.CATEGORY_ERROR)
@@ -239,12 +228,6 @@ object VpnDiagnostics {
 
         fun cancel(id: UUID) {
             manager?.cancel(id.toString(), NOTIFICATION_ID)
-        }
-
-        fun clear() {
-            val manager = manager ?: return
-            manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.notification.channelId == CHANNEL_ID }
-                .forEach { manager.cancel(it.tag, it.id) }
         }
     }
 }

@@ -6,9 +6,18 @@ emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
 mode="${1:-baseline}"
+d01_dir=
+d01_instrument_pid=
+d01_avd_dir=
 case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
+  --d01)
+    avd_name=d01-ci
+    port=5558
+    d01_dir=$(mktemp -d "${RUNNER_TEMP:?}/d01-private.XXXXXXXX")
+    log_dir="$d01_dir"
+    ;;
   *) echo "Неизвестный набор Android-тестов: $mode" >&2; exit 2 ;;
 esac
 serial="emulator-$port"
@@ -16,6 +25,14 @@ mkdir -p "$log_dir"
 emulator_log="$log_dir/emulator.log"
 emulator_pid=
 fixture_pid=
+extended_log_pid=
+tcp_read_pair_dir=
+tcp_read_pair_enabled=false
+extended_filter_pid=
+extended_verifier_failed=false
+extended_invocation_started=false
+extended_new_projection_ready=false
+extended_startup_failure=
 tls_dir=
 consent_in_progress=false
 blackhole_installed=false
@@ -24,6 +41,30 @@ blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment ad
 fail() {
   echo "::error::$*" >&2
   exit 1
+}
+
+extended_annotation_checkout_matches() {
+  [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true &&
+    "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+    [[ "$(git rev-parse HEAD 2>/dev/null)" == "$GITHUB_SHA" ]]
+}
+
+repeated_origin_checkout_matches() {
+  local head_sha
+  [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true &&
+    "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+    head_sha=$(git rev-parse HEAD 2>/dev/null) &&
+    [[ "$head_sha" == "$GITHUB_SHA" ]]
+}
+
+extended_startup_fail() {
+  extended_startup_failure=$1
+  shift
+  if extended_annotation_checkout_matches; then
+    printf '%s\n' "$*" >&2
+    exit 1
+  fi
+  fail "$@"
 }
 
 capture_consent_diagnostics() {
@@ -113,9 +154,148 @@ capture_vpn_journal() {
   fi
 }
 
+confirm_d01_teardown() {
+  local original_status=$1 pid attempt running adb_result
+  d01_teardown_stage=producer-scope
+  [[ "$serial" == emulator-5556 && ! -e "$D01_HANDOFF/extended-teardown" ]] || return 1
+  d01_teardown_stage=owned-processes
+  for pid in "$emulator_pid" "$fixture_pid"; do
+    [[ -n "$pid" ]] || continue
+    for ((attempt=0; attempt<40; attempt++)); do
+      running=$(jobs -pr && jobs -ps) || return 1
+      if [[ $'\n'$running$'\n' != *$'\n'"$pid"$'\n'* ]] && ! kill -0 "$pid" 2>/dev/null; then break; fi
+      sleep 0.1
+    done
+    running=$(jobs -pr && jobs -ps) || return 1
+    [[ $'\n'$running$'\n' != *$'\n'"$pid"$'\n'* ]] && ! kill -0 "$pid" 2>/dev/null || return 1
+    wait "$pid" 2>/dev/null || true
+  done
+  adb_result=$(bash .github/scripts/check-d01-runner-idle.sh --wait-for-extended-serial) || {
+    d01_teardown_stage=$adb_result
+    return 1
+  }
+  d01_teardown_stage=adb-invalid
+  [[ "$adb_result" == adb-absent || "$adb_result" == adb-disappeared ]] || return 1
+  d01_teardown_stage=receipt-write
+  printf '%s\n' "serial=$serial" "emulatorPid=${emulator_pid:-none}" \
+    "fixturePid=${fixture_pid:-none}" "extendedExit=$original_status" "adb=$adb_result" > "$D01_HANDOFF/extended-teardown.partial" &&
+    mv -- "$D01_HANDOFF/extended-teardown.partial" "$D01_HANDOFF/extended-teardown"
+}
+
 cleanup() {
-  local status=$?
-  if (( status != 0 )); then
+  local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
+  local basic_head connect_category_line=
+  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
+      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
+    local basic_stage=unknown
+    case "$extended_startup_failure" in
+      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
+    esac
+    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
+  fi
+  if [[ -n "$extended_log_pid" ]]; then
+    if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
+    wait "$extended_log_pid" || log_status=$?
+    wait "$extended_filter_pid" || filter_status=$?
+    printf 'stop=%s\nexit=%s\nfilter=%s\n' "$log_stop" "$log_status" "$filter_status" \
+      > "$log_dir/extended-live-log-status.txt" || true
+    if (( status != 0 )) && $extended_verifier_failed &&
+        [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true &&
+          "$log_stop" == requested && "$filter_status" == 0 &&
+          ( "$log_status" == 0 || "$log_status" == 143 ) ]]; then
+      # Only the existing terminal annotation and an allowlisted connect category may leave the collector.
+      local connect_head connect_annotation connect_pattern
+      local -a connect_args=()
+      if $extended_invocation_started && [[ "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+          connect_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$connect_head" == "$GITHUB_SHA" ]]; then
+        connect_args=(--include-tcp-connect-category)
+      fi
+      annotation=$(python3 .github/scripts/verify-extended-transport-results.py \
+          "${connect_args[@]}" --failure-annotation "$log_dir/extended-live.log" \
+          "$log_dir/extended-instrumentation.log" 2>/dev/null) || annotation=
+      if [[ "$annotation" == *$'\n'* ]]; then
+        connect_annotation='method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpConnect'
+        connect_pattern='^Extended TCP connect category=(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|EACCES|EPERM|java-timeout|other-errno)$'
+        if (( ${#connect_args[@]} == 1 )) && [[ "${annotation%%$'\n'*}" == "$connect_annotation" &&
+            "${annotation#*$'\n'}" =~ $connect_pattern ]]; then
+          connect_category_line=${annotation#*$'\n'}
+          annotation=$connect_annotation
+        else
+          annotation=
+        fi
+      fi
+    fi
+  fi
+  if [[ -z "$annotation" ]] && (( status != 0 )) && extended_annotation_checkout_matches; then
+    if ! $extended_invocation_started && [[ -z "$extended_log_pid" && ! -e "$log_dir/extended-instrumentation.log" ]]; then
+      case "$extended_startup_failure" in
+        saf-preflight|vpn-consent|fixture-ready) annotation="classification=startup-failure stage=$extended_startup_failure" ;;
+      esac
+    elif $extended_invocation_started && $extended_verifier_failed && $extended_new_projection_ready &&
+        [[ "$log_stop" == requested && "$filter_status" == 0 &&
+          ( "$log_status" == 0 || "$log_status" == 143 ) ]]; then
+      annotation=$(python3 -B .github/scripts/project-extended-failure.py "$log_dir" 2>/dev/null) || annotation=
+    fi
+    annotation=${annotation:-classification=unavailable}
+  fi
+  if [[ -n "$annotation" ]]; then
+    printf '::error title=Extended::%s\n' "$annotation" >&2 || true
+    if [[ -n "$connect_category_line" ]]; then
+      printf '%s\n' "$connect_category_line" >&2 || true
+    fi
+  fi
+  if (( status != 0 )) && $extended_invocation_started && $extended_verifier_failed &&
+      repeated_origin_checkout_matches && [[ "${repeated_origin_slot:-}" =~ ^[0-9a-f]{32}$ ]]; then
+    if [[ "$log_stop" == requested && "$filter_status" == 0 &&
+          ( "$log_status" == 0 || "$log_status" == 143 ) ]]; then
+      local repeated_origin_value
+      repeated_origin_value=$(python3 -B .github/scripts/project-repeated-origin.py \
+          "$log_dir/extended-instrumentation.log" "$log_dir/extended-live.log" \
+          "$adb" "$serial" "$repeated_origin_slot" 2>/dev/null) || repeated_origin_value=
+      case "$repeated_origin_value" in
+        complete|unknown) printf 'Extended repeated origin=%s\n' "$repeated_origin_value" || true ;;
+      esac
+    fi
+  fi
+  # Snapshot the flushed fixture milestones before either process is stopped.
+  local pair_ready=false
+  if (( status != 0 && filter_status == 0 )) && $extended_verifier_failed &&
+      [[ "$mode" == --extended && "$log_stop" == requested &&
+        ( "$log_status" == 0 || "$log_status" == 143 ) && -n "$tcp_read_pair_dir" && -s "$tcp_read_pair_dir/client.log" ]]; then
+    pair_ready=true
+  fi
+  local pair_head
+  if (( status != 0 )) && $extended_verifier_failed &&
+      [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      pair_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$pair_head" == "$GITHUB_SHA" ]] &&
+      [[ "$annotation" == 'method=repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources classification=test-failure stage=tcpReadFully' ]]; then
+    local pair_line pair_status=gate-not-produced
+    if $pair_ready && $tcp_read_pair_enabled; then
+      pair_status=reducer-rejected
+      local pair_pattern='^Extended TCP read pair=same-exchange clientOutcome=(eof|timeout|socket|io) fixtureProgress=(request-observed|reply-written fixtureLocalReply=complete|handler-finished fixtureLocalReply=(none|partial|complete) handlerOutcome=(eof|timeout|reset|io|other))$'
+      if pair_line=$(python3 .github/scripts/project-extended-tcp-read.py \
+          "$tcp_read_pair_dir/client.log" "$fixture_log" --pair-json "$tcp_read_pair_dir/pair.json" 2>/dev/null); then
+        case "$pair_line" in
+          'Extended TCP read pairStatus=client-unconfirmed') pair_status=client-unconfirmed ;;
+          'Extended TCP read pairStatus=fixture-unconfirmed') pair_status=fixture-unconfirmed ;;
+          *)
+            if [[ "$pair_line" =~ $pair_pattern ]]; then
+              printf '%s\n' "$pair_line" || true
+              pair_status=
+            fi
+            ;;
+        esac
+      fi
+    fi
+    if [[ -n "$pair_status" ]]; then
+      printf 'Extended TCP read pairStatus=%s\n' "$pair_status" || true
+    fi
+  elif $pair_ready; then
+    python3 .github/scripts/project-extended-tcp-read.py \
+      "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
+  fi
+  if (( status != 0 )) && [[ "$mode" != --d01 ]]; then
     printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
@@ -123,7 +303,7 @@ cleanup() {
       fi
       timeout 10s "$adb" devices -l > "$log_dir/adb-devices.txt" 2>&1 || true
       timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v threadtime \
-        TunTransportTest:I AppTransportTest:I ExtendedTunTest:I VpnLifecycleTest:I AdaptiveHev:I AdaptiveTun:I Vpn:I AndroidRuntime:E TestRunner:I '*:S' \
+        TunTransportTest:I AppTransportTest:I VpnLifecycleTest:I AdaptiveHev:I AdaptiveTun:I Vpn:I AndroidRuntime:E TestRunner:I '*:S' \
         > "$log_dir/android.log" 2>&1 || true
       timeout 10s "$adb" -s "$serial" logcat -b main -d -v threadtime RelayWaitDiag:I '*:S' \
         > "$log_dir/relay-wait.log" 2>&1 || true
@@ -143,12 +323,41 @@ cleanup() {
     kill "$fixture_pid" 2>/dev/null || true
   fi
   if $blackhole_installed; then
-    sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true
-    sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
+    timeout 8s sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt" || true
+    timeout 8s sudo iptables -w -D OUTPUT "${blackhole[@]}" || true
+  fi
+  if [[ -n "$d01_instrument_pid" ]]; then
+    kill "$d01_instrument_pid" 2>/dev/null || true
+    wait "$d01_instrument_pid" 2>/dev/null || true
+  fi
+  if [[ -n "$d01_dir" ]]; then
+    for pid in "$emulator_pid" "$fixture_pid"; do
+      [[ -n "$pid" ]] || continue
+      for ((tick=0; tick<30; tick++)); do
+        if ! jobs -p | grep -Fxq "$pid"; then break; fi
+        sleep 0.1
+      done
+      if jobs -p | grep -Fxq "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
+      wait "$pid" 2>/dev/null || true
+    done
+    if [[ -n "$d01_avd_dir" ]]; then rm -rf -- "$d01_avd_dir"; fi
+    rm -rf -- "$d01_dir"
   fi
   if [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem"
+    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port"
     rmdir -- "$tls_dir"
+  fi
+  if [[ "$mode" == --extended && -n "${D01_HANDOFF:-}" ]]; then
+    # Observe and wait for children from their owning shell.
+    local d01_teardown_stage=unavailable
+    if ! confirm_d01_teardown "$status" 2>/dev/null; then
+      case "$d01_teardown_stage" in
+        producer-scope|owned-processes|adb-query|adb-invalid|adb-serial-device|adb-serial-offline|adb-serial-other|syn-rule|listeners|receipt-write)
+          { printf '%s\n' "$d01_teardown_stage" > "$D01_HANDOFF/extended-teardown-stage"; } 2>/dev/null || true
+          ;;
+      esac
+    fi
+    exit "$status"
   fi
 }
 trap cleanup EXIT
@@ -160,6 +369,7 @@ sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить �
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
 export ANDROID_AVD_HOME
+if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
 avd_path="$ANDROID_AVD_HOME/$avd_name.avd"
 echo "Создание AVD $avd_name в $ANDROID_AVD_HOME"
 if ! "$sdk/avdmanager" --verbose create avd --name "$avd_name" --package "$image" \
@@ -216,7 +426,7 @@ run_saf_preflight() {
         grep -Eq 'Process: org\.adaptivedpi\.android(\.test)?,' "$directory/crash.log"; then
       kill "$process" 2>/dev/null || true
       wait "$process" 2>/dev/null || true
-      fail 'Авария процесса при предварительной проверке SAF. См. saf-fixture/crash.log.'
+      extended_startup_fail saf-preflight 'Авария процесса при предварительной проверке SAF. См. saf-fixture/crash.log.'
     fi
     sleep 1
   done
@@ -224,24 +434,34 @@ run_saf_preflight() {
   timeout 3s "$adb" -s "$serial" logcat -b crash -d -v brief AndroidRuntime:E '*:S' \
     > "$directory/crash.log" 2>&1 || true
   if grep -Eq 'Process: org\.adaptivedpi\.android(\.test)?,' "$directory/crash.log"; then
-    fail 'Авария процесса при предварительной проверке SAF. См. saf-fixture/crash.log.'
+    extended_startup_fail saf-preflight 'Авария процесса при предварительной проверке SAF. См. saf-fixture/crash.log.'
   fi
   if (( status != 0 )); then
-    fail "Не завершился запуск предварительной проверки SAF (код $status). См. saf-fixture/."
+    extended_startup_fail saf-preflight "Не завершился запуск предварительной проверки SAF (код $status). См. saf-fixture/."
   fi
   python3 .github/scripts/verify-extended-transport-results.py --saf-fixture \
     "$directory/instrumentation.log" "$directory/TEST-SafFixture.xml" "$directory/results.json" ||
-    fail 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
+    extended_startup_fail saf-preflight 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
 }
-run_saf_preflight
+if [[ "$mode" != --d01 ]]; then run_saf_preflight; fi
 "$adb" -s "$serial" shell pm grant org.adaptivedpi.android android.permission.POST_NOTIFICATIONS
 consent_in_progress=true
+run_fresh_consent() {
 timeout 60s "$adb" -s "$serial" shell am instrument -w -r \
   -e class org.adaptivedpi.android.VpnConsentInstrumentedTest#grantsVpnThroughAndroidConfirmationDialog \
   -e verifyFreshVpnConsent true -e captureVpnConsentFailure true \
-  org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
-  | tr -d '\r' | tee "$log_dir/consent.log"
-grep -Fxq 'OK (1 test)' "$log_dir/consent.log" || fail 'Системный диалог согласия VPN не пройден.'
+  org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner
+}
+if [[ "$mode" == --d01 ]]; then
+  run_fresh_consent 2> "$d01_dir/consent-error.log" | tr -d '\r' > "$log_dir/consent.log"
+else
+  run_fresh_consent | tr -d '\r' | tee "$log_dir/consent.log" || {
+    status=$?
+    extended_startup_failure=vpn-consent
+    exit "$status"
+  }
+fi
+grep -Fxq 'OK (1 test)' "$log_dir/consent.log" || extended_startup_fail vpn-consent 'Системный диалог согласия VPN не пройден.'
 consent_in_progress=false
 # Диалоги ANR скрыты, поэтому ANR приложения проверяется по журналу событий отдельно от лаунчера.
 check_app_anr() {
@@ -265,6 +485,12 @@ check_app_anr() {
   fi
 }
 fixture_log="$log_dir/fixture.log"
+if [[ "$mode" == --extended ]] &&
+    pair_dir=$(mktemp -d "$log_dir/tcp-read-pair.XXXXXXXX") &&
+    { : > "$fixture_log"; } 2>/dev/null; then
+  tcp_read_pair_dir=$pair_dir
+  tcp_read_pair_enabled=true
+fi
 # 10.0.2.2 в госте — адрес loopback хоста для обоих сценариев TUN.
 tls_dir=$(mktemp -d "$RUNNER_TEMP/transport-tls.XXXXXX")
 openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
@@ -272,7 +498,16 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
-if [[ "$mode" == --extended ]]; then fixture_args+=(--extended); fi
+case "$mode" in
+  --extended) fixture_args+=(--extended --held-tcp-port-file "$tls_dir/held-tcp-port") ;;
+  --d01) fixture_args+=(--d01-peer-evidence "$d01_dir/peer.log") ;;
+esac
+repeated_origin_args=()
+if [[ "$mode" == --extended && "${ADAPTIVE_REPEATED_ORIGIN:-}" == 1 ]]; then
+  repeated_origin_slot=$(python3 -c 'import secrets; print(secrets.token_hex(16))')
+  repeated_origin_args=(-e repeatedOrigin true -e repeatedOriginSlot "$repeated_origin_slot")
+  fixture_args+=(--repeated-origin)
+fi
 python3 scripts/transport-fixture.py --bind 127.0.0.1 "${fixture_args[@]}" \
   --https-certificate "$tls_dir/cert.pem" --https-key "$tls_dir/key.pem" > "$fixture_log" 2>&1 &
 fixture_pid=$!
@@ -282,23 +517,146 @@ for ((attempt=0; attempt<20; attempt++)); do
   sleep 1
 done
 if ! grep -qx ready "$fixture_log"; then
-  cat "$fixture_log" >&2
-  fail "Локальный стенд TCP/UDP/DNS не запустился."
+  if [[ "$mode" != --d01 ]]; then cat "$fixture_log" >&2; fi
+  extended_startup_fail fixture-ready "Локальный стенд TCP/UDP/DNS не запустился."
+fi
+if [[ "$mode" == --d01 ]]; then
+  # The dedicated AVD has already obtained system VPN consent on the exact Debug pair.
+  timeout 10s "$adb" -s "$serial" shell am force-stop org.adaptivedpi.android
+  timeout 10s "$adb" -s "$serial" logcat -b main -c
+  timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary begin
+  ( timeout 75s "$adb" -s "$serial" shell am instrument -w -r \
+    -e class 'org.adaptivedpi.android.D01OutboundCloseInstrumentedTest#outboundRetryKeepsStartBlockedUntilSocketRelease' \
+    -e d01OwnedEcho true -e transportTarget 10.0.2.2 \
+    org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
+    2>&1 | tr -d '\r' | head -c 65537 > "$d01_dir/instrumentation.log" ) &
+  d01_instrument_pid=$!
+  d01_pid=
+  while kill -0 "$d01_instrument_pid" 2>/dev/null; do
+    if d01_pid=$(timeout 3s "$adb" -s "$serial" shell pidof org.adaptivedpi.android 2>> "$d01_dir/pidof-error.log" | tr -d '\r') &&
+       [[ "$d01_pid" =~ ^[1-9][0-9]{0,9}$ ]]; then
+      break
+    fi
+    d01_pid=
+    sleep 0.1
+  done
+  wait "$d01_instrument_pid" || fail 'The D01 instrumentation command failed.'
+  d01_instrument_pid=
+  [[ "$d01_pid" =~ ^[1-9][0-9]{0,9}$ ]] || fail 'The D01 target process was not observed.'
+  [[ $(wc -c < "$d01_dir/instrumentation.log") -le 65536 ]] || fail 'D01 instrumentation output exceeded its limit.'
+  python3 .github/scripts/verify-extended-transport-results.py --d01 \
+    "$d01_dir/instrumentation.log" "$d01_dir/junit.xml" "$d01_dir/protocol.json" \
+    > "$d01_dir/protocol.log" 2>&1 || fail 'The exact D01 selector did not pass.'
+  timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary end
+  timeout 10s "$adb" -s "$serial" logcat -b main -d -v brief \
+    ExtendedTunTest:I RelayWaitDiag:I D01ReceiptBoundary:I '*:S' \
+    2> "$d01_dir/logcat-error.log" | tr -d '\r' | LC_ALL=C awk '
+      /^I\/D01ReceiptBoundary\([[:space:]]*[1-9][0-9]*\): begin$/ {
+        if (state != 0) { invalid = 1; exit }
+        state = 1
+        next
+      }
+      /^I\/D01ReceiptBoundary\([[:space:]]*[1-9][0-9]*\): end$/ {
+        if (state != 1) { invalid = 1; exit }
+        state = 2
+        next
+      }
+      /D01_OWNED_ECHO|D01_RETRY_HELD|D01_NEXT_EXCHANGE|S1_TERMINAL_V1/ {
+        total += length($0) + 1
+        if (state != 1 || total > 4096) { invalid = 1; exit }
+        print
+      }
+      END { if (invalid || state != 2) exit 3 }
+    ' > "$d01_dir/android.log"
+  check_app_anr
+  python3 .github/scripts/verify-d01-stop-start.py --expected-pid "$d01_pid" "$d01_dir/android.log" "$d01_dir/peer.log"
+  exit 0
 fi
 if [[ "$mode" == --extended ]]; then
+  # Файл принадлежит этому запуску. Стенд удерживает сокет до конца теста.
+  held_port_file="$tls_dir/held-tcp-port"
+  if [[ ! -r "$held_port_file" ]] ||
+      ! IFS= read -r held_tcp_port < "$held_port_file" ||
+      [[ ! "$held_tcp_port" =~ ^[1-9][0-9]{0,4}$ ]] ||
+      ! (( held_tcp_port >= 1024 && held_tcp_port <= 65535 &&
+        (held_tcp_port < 39052 || held_tcp_port > 39058) )) ||
+      ! cmp -s -- "$held_port_file" <(printf '%s\n' "$held_tcp_port") ||
+      ! kill -0 "$fixture_pid" 2>/dev/null; then
+    fail "Стенд не подтвердил порт сценария held TCP."
+  fi
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
+  if { : > "$log_dir/repeated-worker-failure.log" && : > "$log_dir/repeated-session-timeouts.log"; } 2>/dev/null; then
+    extended_new_projection_ready=true
+  fi
+  # Сохраняем только структурированные маркеры отказа. Raw logcat и stderr не выгружаются.
+  tcp_read_client_log=
+  if $tcp_read_pair_enabled; then tcp_read_client_log="$tcp_read_pair_dir/client.log"; fi
+  exec {extended_log_fd}> >(LC_ALL=C awk -v tcp_client="$tcp_read_client_log" -v session_timeout_log="$log_dir/repeated-session-timeouts.log" -v worker_failure_log="$log_dir/repeated-worker-failure.log" '
+    BEGIN {
+      n = "[0-9]{1,19}"
+      b = "(true|false)"
+      ordinal = "([0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])"
+      tcp_read = "^TCP_READ_CLIENT attempt=" ordinal " outcome=(eof|timeout|socket|io)$"
+      iteration = "(warmup|measured)/" n
+      upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
+      # SAMPLES is 281. The failing read can follow 0 through 280 completed reads.
+      reads = "([0-9]|[1-9][0-9]|1[0-9][0-9]|2[0-7][0-9]|280)"
+      download = "^tcpDownload phase=readInt outcome=(eof|timeout|socket|io) completedReads=" reads "$"
+      exchange = "^repeatedSessions (phase=(tcpConnect|tcpWrite|tcpReadFully)|phase=udpReceive kind=(UDP_ECHO|DNS_UDP)) iteration=" iteration " worker=" n " exchange=" n "$"
+      prepare = "^raceStop phase=prepareWait mode=(held|blocking) dial=(notStarted|connecting|connected|ioFailure)$"
+      stopudp = "^udpStop phase=journal receive=" b " expected=" b " cancelOther=" b " timeout=" b " other=" b " dropped=" b " storageError=" b "$"
+      sessionIteration = "(preflight|warmup/[12]|measured/([1-9]|10))"
+      sessionTimeout = "^repeatedSessionTimeout (phase=(engineRunning|fixtureRoute|sessionIdle) iteration=" sessionIteration \
+        "|phase=(preflightReceiverWait|preflightSnapshot|preflightJournal) iteration=preflight" \
+        "|phase=resourceSettle iteration=measured/([1-9]|10)" \
+        "|phase=activityCleanupIdle iteration=activity)$"
+      workerFailure = "^repeatedWorkerFailure area=(TCP|UDP|DNS) cause=(connect|socketTimeout|eof|socket|io|assertion)$"
+      prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
+      counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
+        " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
+        " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
+    }
+    $0 ~ tcp_read {
+      if (!length(tcp_client)) next
+      if (++paired <= 128) print > tcp_client
+      else if (paired == 129) print "overflow" > tcp_client
+      fflush(tcp_client)
+      next
+    }
+    $0 ~ upload || $0 ~ download || $0 ~ exchange || $0 ~ prepare || $0 ~ stopudp || $0 ~ (prefix "none$") || $0 ~ counters || $0 ~ sessionTimeout || $0 ~ workerFailure {
+      if (++accepted <= 1024) {
+        if ($0 ~ sessionTimeout) { print > session_timeout_log; fflush(session_timeout_log) }
+        else if ($0 ~ workerFailure) { print > worker_failure_log; fflush(worker_failure_log) }
+        else { print; fflush() }
+      }
+    }
+    END { if (accepted > 1024) exit 3 }
+  ' > "$log_dir/extended-live.log" 2>/dev/null)
+  extended_filter_pid=$!
+  timeout -k 3s 550s "$adb" -s "$serial" logcat -b main -T 200 -v raw \
+    ExtendedTunTest:E '*:S' >&"$extended_log_fd" 2>/dev/null &
+  extended_log_pid=$!
+  exec {extended_log_fd}>&-
+  extended_invocation_started=true
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
+    -e pairTcpRead "$tcp_read_pair_enabled" \
+    "${repeated_origin_args[@]}" \
+    -e heldTcpPort "$held_tcp_port" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
   python3 .github/scripts/verify-extended-transport-results.py \
-    "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json"
+    "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
+    status=$?
+    extended_verifier_failed=true
+    exit "$status"
+  }
   sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
   grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
-  timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief ExtendedTunTest:I AdaptiveTun:I '*:S' \
+  timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AdaptiveTun:I '*:S' \
     > "$log_dir/extended-android.log" || true
   check_app_anr
   exit 0

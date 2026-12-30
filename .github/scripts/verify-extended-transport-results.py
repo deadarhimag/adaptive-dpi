@@ -118,6 +118,199 @@ def read_protocol(text, suite=SUITE, tests=TESTS):
     return completed, elapsed
 
 
+# Только для публичной аннотации. Обычная проверка протокола остаётся прежней.
+TRACE = (
+    r"[A-Za-z_$][A-Za-z0-9_$.]*(?:: [^\n]*)?\n"
+    r"(?:(?:\t+(?:at [^\n]+|\.{3} [0-9]+ (?:more|trimmed))|(?:Caused by: |\t+Suppressed: )[^\n]+)\n)+"
+)
+
+
+def framed_failure(text, completed, failed_method):
+    # am -r печатает поля Bundle по порядку ключей. Произвольный stream
+    # или stack не может служить границей следующего статуса.
+    suite = re.escape(SUITE)
+    parts = []
+    for current, (method, status) in enumerate(completed.items(), 1):
+        header = (
+            rf"INSTRUMENTATION_STATUS: class={suite}\n"
+            rf"INSTRUMENTATION_STATUS: current={current}\n"
+            r"INSTRUMENTATION_STATUS: id=AndroidJUnitRunner\n"
+            rf"INSTRUMENTATION_STATUS: numtests={len(TESTS)}\n"
+        )
+        footer = rf"INSTRUMENTATION_STATUS: test={re.escape(method)}\nINSTRUMENTATION_STATUS_CODE: "
+        first_stream = rf"{suite}:\n" if current == 1 else ""
+        parts.append(header + r"INSTRUMENTATION_STATUS: stream=\n" + first_stream + footer + r"1\n")
+        if status == -2:
+            stream = (
+                rf"INSTRUMENTATION_STATUS: stack=(?P<trace>{TRACE})\n"
+                rf"INSTRUMENTATION_STATUS: stream=\nError in {re.escape(method)}\({suite}\):\n"
+                r"(?P=trace)\n"
+            )
+        else:
+            stream = r"INSTRUMENTATION_STATUS: stream=\.\n"
+        parts.append(header + stream + footer + rf"{status}\n")
+    parts.append(
+        r"INSTRUMENTATION_RESULT: stream=\n{1,3}Time: [0-9]+(?:[.,][0-9]+)?\n"
+        rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n(?P<summary_trace>{TRACE})\n"
+        rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n{{2,4}}INSTRUMENTATION_CODE: -1\n"
+    )
+    return re.fullmatch("".join(parts), text)
+
+
+def has_framed_failure(text, completed, failed_method):
+    return framed_failure(text, completed, failed_method) is not None
+
+
+def marker_stage(marker, failed_method):
+    number = r"[0-9]{1,19}"
+    boolean = r"(?:true|false)"
+    iteration = rf"(?:warmup|measured)/{number}"
+    upload = "tcpUploadSurvivesSeventySecondsThroughTun"
+    repeated = "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources"
+    if failed_method == upload and re.fullmatch(
+        rf"tcpUpload phase=writeInt failedOrdinal={number} completedWrites={number}\n", marker
+    ):
+        return "writeInt"
+    if failed_method != repeated:
+        return None
+    for stage in ("tcpConnect", "tcpWrite", "tcpReadFully"):
+        if re.fullmatch(
+            rf"repeatedSessions phase={stage} iteration={iteration} worker={number} exchange={number}\n", marker
+        ):
+            return stage
+    counters = (
+        rf"examined sameSession={boolean} beforeSessionKnown={boolean} lastSessionKnown={boolean}"
+        rf" tunSent={number}>{number}:{boolean} tunReceived={number}>{number}:{boolean}"
+        rf" payloadSent={number}=={number}:{boolean} payloadReceived={number}=={number}:{boolean}"
+    )
+    if re.fullmatch(rf"repeatedSessions phase=verifyCounters iteration={iteration} snapshot=(?:none|{counters})\n",
+                    marker):
+        return "verifyCounters"
+    return None
+
+
+def counter_comparisons(marker):
+    # The caller has already checked the complete marker against the allowlist.
+    fields = dict(field.split("=", 1) for field in marker.split()[1:])
+    phase, ordinal = fields["iteration"].split("/")
+    index = int(ordinal)
+    if not 1 <= index <= {"warmup": 2, "measured": 10}[phase]:
+        return ""
+    iteration = f" iteration={phase}/{index}"
+    if fields["snapshot"] == "none":
+        return iteration + " counterSnapshot=none"
+    if fields["beforeSessionKnown"] != "true" or fields["lastSessionKnown"] != "true":
+        return iteration + " counterSnapshot=session-unknown"
+    if fields["sameSession"] != "true":
+        return iteration + " counterSnapshot=other-session"
+
+    growth = []
+    for key in ("tunSent", "tunReceived"):
+        values, reported = fields[key].split(":")
+        actual, baseline = map(int, values.split(">"))
+        grew = actual > baseline
+        if grew != (reported == "true"):
+            return ""
+        growth.append(f"{key}Grew={'true' if grew else 'false'}")
+
+    relations = []
+    for key in ("payloadSent", "payloadReceived"):
+        values, equality = fields[key].split(":")
+        actual, expected = map(int, values.split("=="))
+        if (actual == expected) != (equality == "true"):
+            return ""
+        if actual < expected:
+            relation = "below"
+        elif actual > expected:
+            relation = "above"
+        else:
+            relation = "equal"
+        relations.append(f"{key}Relation={relation}")
+    return iteration + " counterSnapshot=baseline-session " + " ".join(growth + relations)
+
+
+def tcp_connect_evidence(trace, marker):
+    coordinates = re.fullmatch(
+        r"repeatedSessions phase=tcpConnect (iteration=measured/(?:[1-9]|10) worker=[1-4] exchange=[1-3])\n",
+        marker,
+    )
+    if coordinates is None:
+        return None
+
+    outer, separator, cause = trace.partition("\nCaused by: ")
+    heading, _, body = outer.partition("\n")
+    if not separator or not re.fullmatch(r"java\.util\.concurrent\.ExecutionException(?:: .*)?", heading):
+        return None
+    outer_frames = re.match(r"(?:\tat [^\n]+\n)+", body + "\n")
+    if outer_frames is None:
+        return None
+    frames = outer_frames[0].splitlines()
+    first_project = next((index for index, frame in enumerate(frames)
+                          if frame.startswith("\tat org.adaptivedpi.android.")), 0)
+    if (first_project < 1
+            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:622)"
+            or not re.fullmatch(r"\tat java\.util\.concurrent\.FutureTask\.get\(FutureTask\.java:[1-9][0-9]*\)",
+                                frames[first_project - 1])):
+        return None
+
+    cause_match = re.match(
+        r"(java\.(?:net\.(?:ConnectException|SocketException|SocketTimeoutException)|io\.IOException))"
+        r"(?:: [^\n]*)?\n((?:\tat [^\n]+\n)+)",
+        cause,
+    )
+    connect_frame = "\tat org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:329)"
+    if cause_match is None or next((frame for frame in cause_match[2].splitlines()
+                                    if frame.startswith("\tat org.adaptivedpi.android.")), None) != connect_frame:
+        return None
+
+    evidence = "org.adaptivedpi.android.TcpConnectEvidence"
+    if trace.count(evidence) != 1:
+        return None
+    match = re.search(
+        rf"(?m)^\tSuppressed: {re.escape(evidence)}: scenario=repeatedSessions "
+        rf"{re.escape(coordinates[1])} category=(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|EACCES|EPERM|java-timeout|other-errno)$",
+        outer,
+    )
+    if match is None or (match[1] == "java-timeout" and cause_match[1] != "java.net.SocketTimeoutException"):
+        return None
+    return match[1], cause_match[1]
+
+
+
+def failure_annotation(instrumentation, filtered_log, include_connect_category=False):
+    # Читаем ограниченный объём и различаем конец строки и обрыв файла.
+    limit = 256 * 1024
+    with instrumentation.open("rb") as source:
+        raw = source.read(limit + 1)
+    if len(raw) > limit:
+        return None
+    text = raw.decode("utf-8")
+    if re.search(r"::|##\[|[\x00-\x08\x0b-\x1f\x7f]", text):
+        return None
+    completed, _ = read_protocol(text)
+    failures = [method for method, status in completed.items() if status == -2]
+    if len(failures) != 1 or any(status not in (0, -2) for status in completed.values()):
+        return None
+    method = failures[0]
+    framed = framed_failure(text, completed, method)
+    if framed is None:
+        return None
+    with filtered_log.open("rb") as source:
+        marker = source.read(1024).decode("ascii")
+    stage = marker_stage(marker, method)
+    if stage is None:
+        return None
+    annotation = f"method={method} classification=test-failure stage={stage}"
+    if stage == "verifyCounters":
+        annotation += counter_comparisons(marker)
+    elif stage == "tcpConnect" and include_connect_category:
+        evidence = tcp_connect_evidence(framed["trace"], marker)
+        if evidence and evidence == tcp_connect_evidence(framed["summary_trace"], marker):
+            category, _ = evidence
+            annotation += f"\nExtended TCP connect category={category}"
+    return annotation
+
+
 def write_junit(path, completed, elapsed, class_name=SUITE):
     suite = ET.Element("testsuite", name=class_name, tests=str(len(completed)))
     for outcome, attribute in (("failure", "failures"), ("error", "errors"), ("skipped", "skipped")):
@@ -151,11 +344,28 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-recovery", action="store_true")
     mode.add_argument("--saf-fixture", action="store_true")
+    mode.add_argument("--d01", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
+    mode.add_argument("--failure-annotation", type=Path, metavar="FILTERED_LOG")
+    parser.add_argument("--include-tcp-connect-category", action="store_true")
     parser.add_argument("instrumentation", type=Path)
     parser.add_argument("junit", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.include_tcp_connect_category and args.failure_annotation is None:
+        parser.error("--include-tcp-connect-category requires --failure-annotation")
+    if args.failure_annotation is not None:
+        if args.junit is not None or args.output is not None:
+            parser.error("Для аннотации нужны только протокол и отфильтрованный журнал")
+        try:
+            annotation = failure_annotation(
+                args.instrumentation, args.failure_annotation, args.include_tcp_connect_category,
+            )
+        except (OSError, ValueError):
+            return
+        if annotation is not None:
+            print(annotation)
+        return
     if args.ready_run is not None:
         if args.junit is not None or args.output is not None:
             parser.error("Для READY укажите только журнал")
@@ -173,6 +383,10 @@ def main():
         suite = "org.adaptivedpi.android.DiagnosticsInstrumentedTest"
         tests = {"anAbortedVpnProcessIsReportedAfterTheNextLaunch"}
         label = "Восстановление процесса"
+    elif args.d01:
+        suite = "org.adaptivedpi.android.D01OutboundCloseInstrumentedTest"
+        tests = {"outboundRetryKeepsStartBlockedUntilSocketRelease"}
+        label = "D01 Stop → Start"
     elif args.saf_fixture:
         suite, tests = SAF_SUITE, SAF_TESTS
         label = "Предварительная проверка SAF"

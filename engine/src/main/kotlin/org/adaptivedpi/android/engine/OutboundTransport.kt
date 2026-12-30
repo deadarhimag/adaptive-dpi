@@ -43,6 +43,9 @@ class OutboundTransport(
     private val connectTimeoutMillis: Int = 5_000,
     private val readTimeoutMillis: Int = 15_000,
     private val failures: TransportFailureReporter = TransportFailureReporter(),
+    private val observeTcpPrepare: ((InetSocketAddress) -> ((Socket) -> Unit)?)? = null,
+    private val closeOutboundSocket: (Closeable) -> Unit = Closeable::close,
+    private val observeTcpWrite: ((InetSocketAddress, Socket) -> ((ByteArray, Int, Int) -> Unit)?)? = null,
 ) : Closeable {
     private val lock = Any()
     private val tcpConnectGate = Any()
@@ -78,10 +81,24 @@ class OutboundTransport(
         val endpoint = endpoint(address, port)
         val site = TransportSite(if (port == 53) TransportSubsystem.DNS else TransportSubsystem.TCP, TransportOperation.CONNECT,
             TransportProtocol.TCP, TransportDirection.OUTBOUND)
-        val socket = open(site, { Socket(Proxy.NO_PROXY) }, OutboundSocketPolicy::prepare) { candidate ->
+        val observeSocket = observeTcpPrepare?.let { observer ->
+            runCatching { observer(endpoint) }.getOrNull()
+        }
+        val prepare: (OutboundSocketPolicy, Socket) -> Unit = if (observeSocket == null) {
+            OutboundSocketPolicy::prepare
+        } else {
+            { policy, candidate ->
+                runCatching { observeSocket(candidate) }
+                policy.prepare(candidate)
+            }
+        }
+        val lease = open(site, { Socket(Proxy.NO_PROXY) }, prepare) { candidate ->
             candidate.connect(endpoint, connectTimeoutMillis)
         }
-        return TcpConnection(socket, site)
+        val writeObserver = observeTcpWrite?.let { observer ->
+            runCatching { observer(endpoint, lease.socket) }.getOrNull()
+        }
+        return TcpConnection(lease, site, writeObserver)
     }
 
     fun connectUdp(address: InetAddress, port: Int): UdpConnection {
@@ -137,7 +154,11 @@ class OutboundTransport(
         closeAll(TransportCancellation.SESSION)
     }
 
-    inner class TcpConnection internal constructor(private val lease: SocketLease<Socket>, site: TransportSite) : Closeable {
+    inner class TcpConnection internal constructor(
+        private val lease: SocketLease<Socket>,
+        site: TransportSite,
+        private val writeObserver: ((ByteArray, Int, Int) -> Unit)?,
+    ) : Closeable {
         private val socket = lease.socket
         private val readSite = site.copy(operation = TransportOperation.READ, direction = TransportDirection.INBOUND)
         private val writeSite = site.copy(operation = TransportOperation.WRITE)
@@ -164,6 +185,7 @@ class OutboundTransport(
         ) {
             socket.getOutputStream().write(buffer, offset, length)
             sentBytes.addAndGet(length.toLong())
+            writeObserver?.let { observer -> runCatching { observer(buffer, offset, length) } }
             Unit
         }
 
@@ -306,7 +328,7 @@ class OutboundTransport(
         lease.cancellation = reason
         val socket = lease.socket
         val protocol = if (socket is Socket) TransportProtocol.TCP else TransportProtocol.UDP
-        closures.close(socket) { error ->
+        closures.close(socket, closeOutboundSocket) { error ->
             failedOperations.incrementAndGet()
             failures.recordError(TransportSite(TransportSubsystem.SOCKET, TransportOperation.CLOSE, protocol), error,
                 fallback = TransportCategory.CLEANUP)

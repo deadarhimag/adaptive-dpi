@@ -4,18 +4,15 @@ import android.content.Context
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.vpn.VpnState
 import java.util.UUID
+import java.util.concurrent.Semaphore
 import java.util.concurrent.atomic.AtomicLong
 
 data class VpnEventHistoryState(
@@ -58,7 +55,7 @@ object VpnEventHistory {
         writer?.record(event)
     }
 
-    suspend fun clear(resetDrops: Boolean = false): Boolean = writer?.clear(resetDrops) ?: false
+    suspend fun clear(): Boolean = writer?.clear() ?: false
 }
 
 internal class VpnEventWriter(
@@ -68,25 +65,15 @@ internal class VpnEventWriter(
 ) {
     private sealed interface Command {
         data class Append(val event: VpnJournalEvent) : Command
-        data class Clear(
-            val completed: CompletableDeferred<Boolean>,
-            val resetDrops: Boolean,
-            val informational: Long,
-            val critical: Long,
-        ) : Command
+        data class Clear(val completed: CompletableDeferred<Boolean>) : Command
     }
 
-    private val admission = Any()
-    private var queuedOrdinary = 0
-    private var queuedAppends = 0
-    // У Clear есть отдельное место даже при заполненных очередях событий.
-    private val commands = Channel<Command>(capacity = MAX_APPENDS + 1)
+    private val ordinarySlots = Semaphore(256)
+    private val commands = Channel<Command>(capacity = 288)
     private val droppedInformational = AtomicLong()
     private val droppedCritical = AtomicLong()
-    private val evictedCritical = AtomicLong()
     private val unreadableRecords = AtomicLong()
     private val unpersistedCritical = mutableSetOf<UUID>()
-    private val clearLock = Mutex()
     val state = current.asStateFlow()
     private var diskHistoryRead = false
 
@@ -99,23 +86,13 @@ internal class VpnEventWriter(
             for (command in commands) {
                 when (command) {
                     is Command.Append -> {
-                        synchronized(admission) {
-                            queuedAppends--
-                            if (!command.event.critical) queuedOrdinary--
-                        }
+                        if (!command.event.critical) ordinarySlots.release()
                         append(command.event)
                     }
                     is Command.Clear -> {
+                        ordinarySlots.release()
                         val saved = persist(emptyList(), keepOnError = true, clearLosses = true)
-                        if (saved) {
-                            diskHistoryRead = true
-                            if (command.resetDrops) {
-                                droppedInformational.addAndGet(-command.informational)
-                                droppedCritical.addAndGet(-command.critical)
-                                evictedCritical.set(0)
-                                publish(current.value)
-                            }
-                        }
+                        if (saved) diskHistoryRead = true
                         command.completed.complete(saved)
                     }
                 }
@@ -123,15 +100,12 @@ internal class VpnEventWriter(
         }
     }
 
-    fun record(event: VpnJournalEvent): Boolean = synchronized(admission) {
+    fun record(event: VpnJournalEvent): Boolean {
         val ordinary = !event.critical
-        if (queuedAppends == MAX_APPENDS || ordinary && queuedOrdinary == MAX_ORDINARY) return reject(event)
-        queuedAppends++
-        if (ordinary) queuedOrdinary++
+        if (ordinary && !ordinarySlots.tryAcquire()) return reject(event)
         if (commands.trySend(Command.Append(event)).isSuccess) return true
-        queuedAppends--
-        if (ordinary) queuedOrdinary--
-        reject(event)
+        if (ordinary) ordinarySlots.release()
+        return reject(event)
     }
 
     private fun reject(event: VpnJournalEvent): Boolean {
@@ -142,7 +116,7 @@ internal class VpnEventWriter(
 
     private fun VpnEventHistoryState.withLosses() = copy(
         droppedInformational = this@VpnEventWriter.droppedInformational.get(),
-        droppedCritical = this@VpnEventWriter.droppedCritical.get() + evictedCritical.get(),
+        droppedCritical = this@VpnEventWriter.droppedCritical.get(),
         unreadableRecords = this@VpnEventWriter.unreadableRecords.get(),
     )
 
@@ -150,13 +124,14 @@ internal class VpnEventWriter(
         current.update { next.withLosses() }
     }
 
-    suspend fun clear(resetDrops: Boolean = false): Boolean = clearLock.withLock {
+    suspend fun clear(): Boolean {
+        if (!ordinarySlots.tryAcquire()) return false
         val completed = CompletableDeferred<Boolean>()
-        val queued = synchronized(admission) {
-            commands.trySend(Command.Clear(completed, resetDrops, droppedInformational.get(), droppedCritical.get())).isSuccess
+        if (!commands.trySend(Command.Clear(completed)).isSuccess) {
+            ordinarySlots.release()
+            return false
         }
-        if (!queued) return@withLock false
-        withContext(NonCancellable) { completed.await() }
+        return completed.await()
     }
 
     private fun append(event: VpnJournalEvent) {
@@ -204,12 +179,10 @@ internal class VpnEventWriter(
         if (unpersistedCritical.isEmpty()) return
         val missing = unpersistedCritical.filter { id -> entries.none { it.id == id } }
         unpersistedCritical.removeAll(missing.toSet())
-        evictedCritical.addAndGet(missing.size.toLong())
+        droppedCritical.addAndGet(missing.size.toLong())
     }
 
     private companion object {
-        const val MAX_ORDINARY = 256
-        const val MAX_APPENDS = 288
         val completedSessions = setOf(VpnEventType.Stopped, VpnEventType.SystemRevoked, VpnEventType.UnexpectedStop)
     }
 }

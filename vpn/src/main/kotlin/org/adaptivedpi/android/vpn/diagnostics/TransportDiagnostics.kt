@@ -15,13 +15,6 @@ import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.engine.TransportCategory
 import org.adaptivedpi.android.engine.TransportDisposition
 import org.adaptivedpi.android.engine.TransportFailure
-import org.adaptivedpi.android.engine.TransportCode
-import org.adaptivedpi.android.engine.flow.EpochUdpObserver
-import org.adaptivedpi.android.engine.flow.FlowObservationGeneration
-import org.adaptivedpi.android.engine.flow.FlowOutcomeRecorder
-import org.adaptivedpi.android.engine.flow.FlowRecord
-import org.adaptivedpi.android.engine.flow.UdpRecord
-import org.adaptivedpi.android.vpn.HevBridge
 import org.adaptivedpi.android.vpn.VpnState
 import java.io.File
 import java.io.Writer
@@ -46,10 +39,9 @@ object TransportDiagnostics {
         journal = TransportJournal(
             CoroutineScope(SupervisorJob() + Dispatchers.IO), current = current,
             exportFile = { File(application.cacheDir, "transport-journal-export.tmp") },
-            deleteExportFile = { deleteDiagnosticFile(File(application.cacheDir, "transport-journal-export.tmp")) },
-            directoryProvider = { File(checkNotNull(application.noBackupFilesDir), "transport-diagnostics") },
-            resetNative = { HevBridge.clearFaults() },
-        ) { directory -> TransportLogStore(checkNotNull(directory)) }
+        ) {
+            TransportLogStore(File(application.noBackupFilesDir, "transport-diagnostics"))
+        }
     }
 
     internal fun newSession(id: UUID): TransportSessionDiagnostics =
@@ -58,8 +50,6 @@ object TransportDiagnostics {
     suspend fun export(writer: Writer) = withContext(Dispatchers.IO) {
         checkNotNull(journal) { "Хранилище журнала транспорта недоступно" }.export(writer)
     }
-
-    suspend fun clearLogs(): Boolean = withContext(Dispatchers.IO) { journal?.clear() ?: false }
 }
 
 internal class TransportSessionDiagnostics(val id: UUID, private val journal: TransportJournal?) {
@@ -73,14 +63,9 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     private val last = AtomicLong(Long.MIN_VALUE)
     private val finished = AtomicBoolean()
     private val flowText = AtomicReference<String?>()
-    private var flowRecorder = FlowOutcomeRecorder()
-    private var version = 0L
     private val vpnState = AtomicReference(VpnState.Starting)
     val total get() = operations.get()
-    val problems get() = synchronized(countsLock) {
-        refresh()
-        problemOperations.get()
-    }
+    val problems get() = problemOperations.get()
     val state get() = vpnState.get()
 
     fun stateChanged(state: VpnState) { vpnState.set(state) }
@@ -89,68 +74,26 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
         recordBatch(state, failure, millis, millis, 1)
     }
 
-    fun recordBatch(state: VpnState, failure: TransportFailure, first: Long, end: Long, count: Long, nativeEpoch: Long? = null) {
-        synchronized(countsLock) {
-            if (nativeEpoch != null && journal != null && nativeEpoch != journal.nativeEpoch) return
-            refresh()
-            incrementCounts(failure.category, end, count)
-            journal?.let {
-                merge(count - 1)
-                it.offer(this, state, failure, first, end, count, version)
-            }
+    fun recordBatch(state: VpnState, failure: TransportFailure, first: Long, end: Long, count: Long) {
+        incrementCounts(failure.category, end, count)
+        journal?.let {
+            merge(count - 1)
+            it.offer(this, state, failure, first, end, count)
         }
     }
 
-    fun recordDropped(category: TransportCategory, end: Long, count: Long, nativeEpoch: Long? = null) = synchronized(countsLock) {
-        if (nativeEpoch != null && journal != null && nativeEpoch != journal.nativeEpoch) return@synchronized
-        refresh()
+    fun recordDropped(category: TransportCategory, end: Long, count: Long) {
         incrementCounts(category, end, count)
         drop(TransportDropSource.NATIVE, count)
         journal?.requestFlush()
     }
 
-    fun acceptNative(block: () -> Unit) {
-        if (journal == null) block() else synchronized(journal.nativeLock, block)
-    }
-
-    private fun incrementCounts(category: TransportCategory, end: Long, count: Long) {
+    private fun incrementCounts(category: TransportCategory, end: Long, count: Long) = synchronized(countsLock) {
         counts.addAndGet(category.ordinal, count)
         operations.addAndGet(count)
         if (category.disposition != TransportDisposition.EXPECTED) problemOperations.addAndGet(count)
         last.accumulateAndGet(end, ::maxOf)
     }
-
-    // Сброс касается агрегатов журнала. Транспорт сохраняет счётчик операций за весь сеанс.
-    private fun refresh() {
-        val current = journal?.version ?: return
-        if (version == current) return
-        version = current
-        for (i in TransportCategory.entries.indices) counts.set(i, 0)
-        for (i in TransportDropSource.entries.indices) dropped.set(i, 0)
-        merged.set(0)
-        problemOperations.set(0)
-        last.set(Long.MIN_VALUE)
-        flowText.set(null)
-        flowRecorder = FlowOutcomeRecorder()
-    }
-
-    val flowObserver: EpochUdpObserver = object : EpochUdpObserver {
-        override val generation get() = journal?.flowGeneration
-        override fun onOutcome(outcome: FlowRecord) = onOutcome(outcome, epoch)
-        override fun onUdp(association: UdpRecord) = onUdp(association, epoch)
-        override fun onOutcome(outcome: FlowRecord, epoch: Long) = observe(epoch) { onOutcome(outcome) }
-        override fun onUdp(association: UdpRecord, epoch: Long) = observe(epoch) { onUdp(association) }
-        override fun onInternalRefusal(code: TransportCode) = observe { onInternalRefusal(code) }
-        override fun onActive(active: Int) = onActive(active, epoch)
-        override fun onActive(active: Int, epoch: Long) = observe(epoch) { onActive(active) }
-    }
-
-    private inline fun observe(epoch: Long? = null, block: FlowOutcomeRecorder.() -> Unit) = synchronized(countsLock) {
-        refresh()
-        if (epoch == null || epoch == version) flowRecorder.block()
-    }
-
-    fun finishFlowSummary(limit: Int?) = observe { recordFlowSummary(snapshot().text(limit)) }
 
     /** Агрегаты телеметрии сеанса: попадают в итоговую сводку, которую записывает [finish]. Табуляция разделяет поля файла. */
     fun recordFlowSummary(text: String) {
@@ -165,7 +108,6 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     }
 
     fun summary(): TransportSessionSummary = synchronized(countsLock) {
-        refresh()
         val dropsBySource = buildMap {
             for (source in TransportDropSource.entries) {
                 val count = dropped.get(source.ordinal)
@@ -216,15 +158,11 @@ internal class TransportJournal(
     private val batchMillis: Long = 1_000,
     private val current: MutableStateFlow<TransportJournalView> = MutableStateFlow(TransportJournalView()),
     private val exportFile: () -> File = { File.createTempFile("transport-journal-", ".tmp") },
-    private val deleteExportFile: () -> Unit = {},
-    private val directoryProvider: () -> File? = { null },
-    private val resetNative: () -> Long = { 0 },
-    private val storeFactory: (File?) -> TransportLogStore,
+    private val storeFactory: () -> TransportLogStore,
 ) {
     private data class Key(val session: UUID, val state: VpnState, val failure: TransportFailure)
     private data class Bucket(val session: TransportSessionDiagnostics, var first: Long, var last: Long, var repeats: Long)
     private val pendingLock = ReentrantLock()
-    val nativeLock = Any()
     private val pending = LinkedHashMap<Key, Bucket>()
     private val wake = Channel<Unit>(Channel.CONFLATED)
     private val io = Mutex()
@@ -232,19 +170,15 @@ internal class TransportJournal(
     private val selected = AtomicReference<TransportSessionDiagnostics?>()
     private val completed = AtomicReference<TransportSessionDiagnostics?>()
     private var store: TransportLogStore? = null
-    private var lastCompletedSummary: TransportSessionSummary? = null
+    private var lastSummary: TransportSessionSummary? = null
     private var persistedSummary: TransportSessionSummary? = null
     private var lastCompletedSession: TransportSessionDiagnostics? = null
     private var storageError = false
-    val flowGeneration = FlowObservationGeneration()
-    val version get() = flowGeneration.current
-    @Volatile var nativeEpoch = 0L
-        private set
     val state = current.asStateFlow()
 
     init {
         scope.launch {
-            io.withLock { publish(ensureStore()) }
+            io.withLock { ensureStore(); publish() }
             for (signal in wake) {
                 delay(batchMillis)
                 flush()
@@ -253,7 +187,7 @@ internal class TransportJournal(
     }
 
     fun useSession(session: TransportSessionDiagnostics) {
-        synchronized(nativeLock) { selected.set(session) }
+        selected.set(session)
         requestFlush()
     }
 
@@ -264,12 +198,11 @@ internal class TransportJournal(
 
     fun requestFlush() { wake.trySend(Unit) }
 
-    fun offer(session: TransportSessionDiagnostics, state: VpnState, failure: TransportFailure, first: Long, last: Long, count: Long, version: Long) {
+    fun offer(session: TransportSessionDiagnostics, state: VpnState, failure: TransportFailure, first: Long, last: Long, count: Long) {
         if (!pendingLock.tryLock()) {
             session.drop(TransportDropSource.BUSY, count)
         } else {
             try {
-                if (version != this.version) return
                 val key = Key(session.id, state, failure)
                 val bucket = pending[key]
                 when {
@@ -291,29 +224,6 @@ internal class TransportJournal(
 
     suspend fun flush() = io.withLock { flushLocked() }
 
-    suspend fun clear(): Boolean = exportIo.withLock {
-        io.withLock {
-            val directory = ensureStore()
-            val native = synchronized(nativeLock) {
-                pendingLock.withThreadLock {
-                    val reset = if (selected.get() == null) true else runCatching(resetNative).onSuccess { nativeEpoch = it }.isSuccess
-                    flowGeneration.advance()
-                    pending.clear()
-                    completed.set(null)
-                    reset
-                }
-            }
-            lastCompletedSession = null
-            lastCompletedSummary = null
-            val disk = store?.clear() == true
-            persistedSummary = if (disk) null else store?.readSummary()
-            val temporary = runCatching { deleteExportFile() }.isSuccess
-            storageError = !disk || !temporary || !native
-            publish(directory)
-            !storageError
-        }
-    }
-
     suspend fun export(writer: Writer) {
         exportIo.withLock {
             val file = exportFile()
@@ -330,7 +240,7 @@ internal class TransportJournal(
         flushLocked()
         val snapshot = current.value
         writer.appendLine("Журнал транспорта adaptive-dpi-android")
-        snapshot.reportSummary()?.let { writer.appendLine(it) }
+        snapshot.session?.let { writer.appendLine(it.text()) }
         writer.appendLine()
         val disk = store
         disk?.forEachEntry { writer.appendLine(it.text()) }
@@ -341,8 +251,7 @@ internal class TransportJournal(
     }
 
     private fun flushLocked() {
-        val directory = ensureStore()
-        val disk = store
+        val disk = ensureStore()
         completed.getAndSet(null)?.let { lastCompletedSession = it }
         val batch = pendingLock.withThreadLock {
             ArrayDeque(pending.entries.map { it.key to it.value }).also { pending.clear() }
@@ -362,48 +271,39 @@ internal class TransportJournal(
         }
         lastCompletedSession?.let { session ->
             val snapshot = session.summary()
-            lastCompletedSummary = snapshot
+            lastSummary = snapshot
             if (disk != null && snapshot != persistedSummary) {
                 runCatching { disk.saveSummary(snapshot) }
                     .onSuccess { persistedSummary = snapshot }
                     .onFailure { storageError = true }
             }
         }
-        publish(directory)
+        publish()
     }
 
-    private fun ensureStore(): File? {
-        store?.let { return it.directory }
-        val directory = runCatching(directoryProvider).getOrElse {
-            storageError = true
-            return null
-        }
-        runCatching { storeFactory(directory) }.onSuccess {
+    private fun ensureStore(): TransportLogStore? {
+        store?.let { return it }
+        return runCatching(storeFactory).onSuccess {
             store = it
             persistedSummary = it.readSummary()
-        }.onFailure { storageError = true }
-        return store?.directory ?: directory
+            if (lastSummary == null) lastSummary = persistedSummary
+        }.onFailure { storageError = true }.getOrNull()
     }
 
-    private fun publish(directory: File?) {
+    private fun publish() {
         val disk = store
-        val size = directory?.let(::measureJournalBytes)
+        val size = disk?.measureBytes()
         val complete = size?.complete == true
         val indexed = disk?.indexComplete == true
-        val currentSummary = selected.get()?.summary()?.takeUnless {
-            version > 0 && it.finished && it.total == 0L && it.flowText == null
-        } ?: lastCompletedSummary
         current.value = TransportJournalView(
             entries = disk?.entries.orEmpty(),
-            session = currentSummary ?: persistedSummary,
+            session = selected.get()?.summary() ?: lastSummary,
             bytes = size?.value,
             storedRecords = disk?.storedRecords,
             bytesComplete = complete,
             indexComplete = indexed,
             ready = true,
             storageError = storageError || disk?.storageError == true || !complete || !indexed,
-            restoredSummary = currentSummary == null && persistedSummary != null,
-            cleared = version > 0,
         )
     }
 

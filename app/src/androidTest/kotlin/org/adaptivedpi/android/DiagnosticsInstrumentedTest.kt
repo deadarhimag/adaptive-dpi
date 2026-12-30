@@ -9,11 +9,9 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
 import android.os.SystemClock
 import android.util.Log
 import android.provider.OpenableColumns
@@ -29,8 +27,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
-import org.adaptivedpi.android.vpn.ExperimentalTarget
-import org.adaptivedpi.android.vpn.R as VpnR
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
@@ -43,8 +39,6 @@ import org.adaptivedpi.android.vpn.VpnState
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -52,7 +46,6 @@ import org.junit.Test
 import java.io.File
 import java.io.StringWriter
 import java.io.DataInputStream
-import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Proxy
 import java.net.Socket
@@ -174,71 +167,6 @@ class DiagnosticsInstrumentedTest {
     }
 
     @Test
-    fun firstTransportSafResultAfterRecreateWritesTheReviewedSnapshotOnce() {
-        val instrumentation = InstrumentationRegistry.getInstrumentation()
-        val fixture = SafFixture(context)
-        val report = listOf("Синтетический снимок транспорта ✓\r\n", "Код: VpnInterrupted\n")
-        val bytes = report.joinToString("").toByteArray(Charsets.UTF_8)
-        val monitor = instrumentation.addMonitor(
-            IntentFilter(Intent.ACTION_CREATE_DOCUMENT).apply {
-                addDataType("text/plain")
-                addCategory(Intent.CATEGORY_OPENABLE)
-            },
-            null,
-            true,
-        )
-        try {
-            SafFixture.assertHealthy(checkNotNull(fixture.reset("success", bytes.size).getBundle("previous")))
-            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-                lateinit var before: MainActivity
-                lateinit var owner: DiagnosticSnapshotPreparation
-                lateinit var picker: DiagnosticSnapshotPreparation.Picker
-                var requestCode = -1
-                scenario.onActivity { activity ->
-                    before = activity
-                    owner = ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java]
-                    val accepted = MainActivity::class.java
-                        .getDeclaredMethod("requestSaveTransportJournal", List::class.java)
-                        .apply { isAccessible = true }
-                        .invoke(activity, report)
-                    assertEquals(true, accepted)
-                    picker = checkNotNull(owner.picker)
-                    // AndroidX 1.10.1 сохраняет ключи и коды запусков в параллельных списках.
-                    val state = Bundle().also(activity.activityResultRegistry::onSaveInstanceState)
-                    val key = checkNotNull(picker.key)
-                    val launched = checkNotNull(state.getStringArrayList("KEY_COMPONENT_ACTIVITY_LAUNCHED_KEYS"))
-                    val keys = checkNotNull(state.getStringArrayList("KEY_COMPONENT_ACTIVITY_REGISTERED_KEYS"))
-                    val codes = checkNotNull(state.getIntegerArrayList("KEY_COMPONENT_ACTIVITY_REGISTERED_RCS"))
-                    assertTrue(key in launched)
-                    requestCode = keys.zip(codes).single { it.first == key }.second
-                }
-                assertEquals(1, monitor.hits)
-                assertEquals(0, fixture.healthyState().getInt("opened"))
-                scenario.recreate()
-                fixture.release()
-                scenario.onActivity { recreated ->
-                    assertTrue(recreated !== before)
-                    assertSame(owner, ViewModelProvider(recreated)[DiagnosticSnapshotPreparation::class.java])
-                    assertSame(picker, owner.picker)
-                    assertTrue(recreated.activityResultRegistry.dispatchResult(
-                        requestCode, Activity.RESULT_OK, Intent().setData(fixture.uri),
-                    ))
-                }
-                await {
-                    val result = fixture.healthyState()
-                    result.getBoolean("finished") && result.getInt("bytes") == bytes.size &&
-                        result.getString("digest") == digest(bytes)
-                }
-                assertEquals(1, fixture.healthyState().getInt("opened"))
-                assertEquals(1, monitor.hits)
-            }
-        } finally {
-            fixture.release()
-            instrumentation.removeMonitor(monitor)
-        }
-    }
-
-    @Test
     fun recreatingAfterSafResultBeforeReadPreservesThePendingWrite() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val report = "До чтения ✓"
@@ -263,7 +191,7 @@ class DiagnosticsInstrumentedTest {
                     scenario.onActivity { activity ->
                         val fileName = DiagnosticExports.COMBINED_FILE_NAME
                         activity.javaClass.getDeclaredMethod("requestSave", String::class.java, String::class.java)
-                            .apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:${DiagnosticExports.fingerprint(report)}:$name", fileName)
+                            .apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:$name", fileName)
                     }
                     await {
                         var received = false
@@ -334,39 +262,8 @@ class DiagnosticsInstrumentedTest {
         DiagnosticDocumentRecoveryChecks(context).queuedCancellationPreservesAnAlreadyClaimedSnapshot()
 
     @Test
-    fun restoringSafWithoutSnapshotUnblocksFutureExport() {
+    fun restoringSafWithoutSnapshotUnblocksFutureExport() =
         DiagnosticDocumentRecoveryChecks(context).missingSnapshotUnblocksAnotherExport()
-        val directory = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "log-clear-saf-").toFile()
-        try {
-            val synthetic = object : ContextWrapper(context) {
-                override fun getCacheDir(): File = File(directory, "cache")
-                override fun getNoBackupFilesDir(): File = File(directory, "no-backup")
-            }
-            val ready = DiagnosticExports.storePending(synthetic, "Old private preview")
-            val writing = DiagnosticExports.storePending(synthetic, "Old interrupted preview")
-            assertEquals(DiagnosticExports.WriteClaim.Claimed, DiagnosticExports.claimWrite(synthetic, writing))
-            val draft = DiagnosticExports.prepareShare(synthetic, DiagnosticExports.COMBINED_FILE_NAME, "Old draft")
-            val handed = File(draft.file.parentFile, "handed-off.txt").apply { writeText("External attachment") }
-            val settings = File(synthetic.noBackupFilesDir, "settings").apply { writeText("Keep settings") }
-
-            assertEquals(PendingExportClear(true, true), DiagnosticExports.clearPending(synthetic))
-            assertNull(DiagnosticExports.reviewPending(synthetic, ready))
-            assertNull(DiagnosticExports.reviewPending(synthetic, writing))
-            assertEquals(DiagnosticExports.PreparedSnapshot.Missing, DiagnosticExports.armRetry(synthetic, writing))
-            assertEquals(DiagnosticExports.WriteClaim.Missing, DiagnosticExports.claimWrite(synthetic, ready))
-            assertFalse(draft.file.exists())
-            assertEquals("External attachment", handed.readText())
-            assertEquals("Keep settings", settings.readText())
-            val expired = DiagnosticExports.epoch - 1
-            val unused = Uri.parse("content://org.adaptivedpi.android.test.unused/old")
-            assertFalse(DiagnosticExports.save(synthetic, unused, "Old private preview", expired))
-            assertFalse(DiagnosticExports.saveTransportJournal(synthetic, unused, listOf("Old transport"), expired))
-            val next = DiagnosticExports.storePending(synthetic, "New preview")
-            assertEquals("New preview", DiagnosticExports.reviewPending(synthetic, next))
-        } finally {
-            directory.deleteRecursively()
-        }
-    }
 
     @Test
     fun recreatingActivityTwiceKeepsOneSafRecovery() =
@@ -424,8 +321,8 @@ class DiagnosticsInstrumentedTest {
                         try {
                             scenario.onActivity { activity ->
                                 val owner = androidx.lifecycle.ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java]
-                                val id = checkNotNull(owner.retry.value)
-                                activity.retryPendingExport(id, confirmed = id)
+                                activity.javaClass.getDeclaredMethod("retrySnapshot", String::class.java)
+                                    .apply { isAccessible = true }.invoke(activity, checkNotNull(owner.retry.value))
                             }
                             await { saved.readText() == report && (pending.list().orEmpty().toSet() - previous).isEmpty() }
                             assertEquals(1, recovery.hits)
@@ -454,7 +351,7 @@ class DiagnosticsInstrumentedTest {
         val name = DiagnosticExports.storePending(context, report)
         val ready = File(directory, name)
         val writing = File(directory, "$name.writing")
-        val id = "snapshot:${DiagnosticExports.COMBINED_FILE_NAME}:${DiagnosticExports.fingerprint(report)}:$name"
+        val id = "snapshot:${DiagnosticExports.COMBINED_FILE_NAME}:$name"
         var created: File? = null
         var registered: Instrumentation.ActivityMonitor? = null
         try {
@@ -475,7 +372,7 @@ class DiagnosticsInstrumentedTest {
                 if (interrupted) {
                     scenario.onActivity { activity ->
                         ViewModelProvider(activity)[DiagnosticSnapshotPreparation::class.java].retry.value = id
-                        activity.retryPendingExport(id, confirmed = id)
+                        activity.retryPendingExport(id)
                     }
                 } else {
                     scenario.onActivity { activity -> preparingReportField().set(activity, id) }
@@ -496,7 +393,7 @@ class DiagnosticsInstrumentedTest {
                     assertTrue(ready.setReadable(true, true))
                 }
                 assertEquals(report, DiagnosticExports.readPending(context, name))
-                scenario.onActivity { it.retryPendingExport(id, confirmed = id) }
+                scenario.onActivity { it.retryPendingExport(id) }
                 await { destination.readText() == report && !ready.exists() && !writing.exists() }
                 assertEquals(1, monitor.hits)
             }
@@ -566,9 +463,8 @@ class DiagnosticsInstrumentedTest {
     private fun preparingReportField() =
         MainActivity::class.java.getDeclaredField("preparingReportId").apply { isAccessible = true }
 
-    private fun MainActivity.retryPendingExport(id: String, confirmed: String) {
-        javaClass.getDeclaredMethod("retrySnapshot", String::class.java, String::class.java)
-            .apply { isAccessible = true }.invoke(this, id, confirmed)
+    private fun MainActivity.retryPendingExport(id: String) {
+        javaClass.getDeclaredMethod("retrySnapshot", String::class.java).apply { isAccessible = true }.invoke(this, id)
     }
 
     @Test
@@ -733,9 +629,7 @@ class DiagnosticsInstrumentedTest {
     @Test
     fun savesAndSharesIdenticalTransportTextAndKeepsRecentAttachmentsReadable() = runBlocking(Dispatchers.IO) {
         val report = StringWriter().also { TransportDiagnostics.export(it) }.toString()
-        val snapshot = DiagnosticExports.transportReport()
-        assertEquals(report, snapshot.joinToString(""))
-        val send = DiagnosticExports.shareTransportJournal(context, snapshot)
+        val send = DiagnosticExports.shareTransportJournal(context)
         val uri = checkNotNull(IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java))
         val resolver = context.contentResolver
         val directory = File(context.cacheDir, "diagnostic-reports")
@@ -746,7 +640,7 @@ class DiagnosticsInstrumentedTest {
         try {
             assertTrue(expired.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000L))
             repeat(17) { recent += File.createTempFile("recent-test-", ".txt", directory) }
-            val nextSend = DiagnosticExports.shareTransportJournal(context, snapshot)
+            val nextSend = DiagnosticExports.shareTransportJournal(context)
             next = checkNotNull(nextSend.clipData).getItemAt(0).uri
             assertFalse(expired.exists())
             assertTrue(recent.all { it.exists() })
@@ -757,7 +651,7 @@ class DiagnosticsInstrumentedTest {
             assertEquals("text/plain", document.type)
             assertEquals("adaptive-dpi-transport.txt", document.getStringExtra(Intent.EXTRA_TITLE))
             val documentUri = FileProvider.getUriForFile(context, checkNotNull(uri.authority), destination)
-            DiagnosticExports.saveTransportJournal(context, documentUri, snapshot)
+            DiagnosticExports.saveTransportJournal(context, documentUri)
 
             assertEquals(Intent.ACTION_SEND, send.action)
             assertEquals("text/plain", send.type)
@@ -829,11 +723,8 @@ class DiagnosticsInstrumentedTest {
             await { notifications.activeNotifications.any { it.tag == tag } }
             val posted = notifications.activeNotifications.single { it.tag == tag }
             assertEquals(VpnDiagnostics.CHANNEL_ID, posted.notification.channelId)
-            assertEquals(
-                context.getString(VpnR.string.vpn_error_title),
-                posted.notification.extras.getCharSequence("android.title").toString(),
-            )
-            assertEquals(context.getString(VpnR.string.vpn_error_details), posted.notification.actions.single().title.toString())
+            assertEquals("VPN отключён из-за ошибки", posted.notification.extras.getCharSequence("android.title").toString())
+            assertEquals("Подробнее", posted.notification.actions.single().title.toString())
 
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             ActivityScenario.launch(TransportTestActivity::class.java).use {
@@ -888,32 +779,18 @@ class DiagnosticsInstrumentedTest {
         val experiment = checkNotNull(arguments.getString("recoveryRunId"))
         require(UUID.fromString(experiment).toString() == experiment)
         val target = checkNotNull(arguments.getString("transportTarget"))
-        val fixtureAddress = checkNotNull(ExperimentalTarget.parse(target))
-        val connectivity = checkNotNull(context.getSystemService(ConnectivityManager::class.java))
-        val fixture = TunTransportInstrumentedTest()
         ActivityScenario.launch(TransportTestActivity::class.java).use { scenario ->
             try {
-                var requestedSession: UUID? = null
                 scenario.onActivity {
                     assertEquals(null, VpnService.prepare(it))
-                    val previousSession = VpnController.currentSessionId
                     assertEquals(null, VpnController.requestStart(it, target))
-                    if (VpnController.state.value == VpnState.Starting) {
-                        requestedSession = VpnController.currentSessionId?.takeIf { id -> id != previousSession }
-                    }
                 }
-                val session = checkNotNull(requestedSession) { "Не принят новый сеанс VPN" }
-                await {
-                    VpnController.state.value == VpnState.EngineRunning &&
-                        fixture.assertOnlyFixtureRouteIfPresent(connectivity, fixtureAddress)
-                }
-                assertRecoverySessionRunning(session)
-                assertFixtureEcho(target, requireTunSource = true)
+                await { VpnController.state.value == VpnState.EngineRunning }
+                val session = checkNotNull(VpnController.currentSessionId)
+                assertFixtureEcho(target)
                 assertTrue(androidVpnExists())
                 await { File(context.noBackupFilesDir, "diagnostics/active-vpn").length() > 0L }
-                assertRecoverySessionRunning(session) {
-                    Log.i("VpnRecoveryTest", "READY $experiment ${android.os.Process.myPid()} $session")
-                }
+                Log.i("VpnRecoveryTest", "READY $experiment ${android.os.Process.myPid()} $session")
                 CountDownLatch(1).await(40, TimeUnit.SECONDS)
                 error("Управляющий сценарий не уничтожил процесс")
             } finally {
@@ -961,31 +838,11 @@ class DiagnosticsInstrumentedTest {
         return manager.allNetworks.any { manager.getNetworkCapabilities(it)?.hasTransport(NetworkCapabilities.TRANSPORT_VPN) == true }
     }
 
-    private fun assertRecoverySessionRunning(session: UUID, onConfirmed: () -> Unit = {}) {
-        var running = false
-        InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            running = VpnController.state.value == VpnState.EngineRunning && VpnController.currentSessionId == session
-            if (running) onConfirmed()
-        }
-        assertTrue("Сеанс VPN сменился или остановлен до READY", running)
-    }
-
-    private fun assertFixtureEcho(target: String, requireTunSource: Boolean = false) {
+    private fun assertFixtureEcho(target: String) {
         val expected = "vpn-system-recovery ✓".toByteArray()
         Socket(Proxy.NO_PROXY).use { socket ->
             socket.soTimeout = 5_000
-            if (requireTunSource) Log.i("VpnRecoveryTest", "Начало TCP-подключения перед READY")
-            try {
-                socket.connect(InetSocketAddress(target, 39052), 5_000)
-            } catch (error: IOException) {
-                if (requireTunSource) {
-                    Log.w("VpnRecoveryTest", "TCP-подключение перед READY завершилось ошибкой ${error.javaClass.simpleName}")
-                }
-                throw error
-            }
-            if (requireTunSource) {
-                assertTrue("Для эха перед READY нужен локальный адрес TUN", socket.localAddress.hostAddress == "192.0.2.1")
-            }
+            socket.connect(InetSocketAddress(target, 39052), 5_000)
             socket.getOutputStream().write(expected)
             val received = ByteArray(expected.size)
             DataInputStream(socket.getInputStream()).readFully(received)

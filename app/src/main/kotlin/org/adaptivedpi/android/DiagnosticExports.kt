@@ -5,8 +5,6 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import java.io.File
@@ -17,7 +15,6 @@ import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
-import java.security.MessageDigest
 
 class DiagnosticFileProvider : FileProvider()
 
@@ -25,85 +22,35 @@ internal object DiagnosticExports {
     private const val CACHE_DIR = "diagnostic-reports"
     private const val PENDING_DIR = "pending-export"
     private val pendingName = Regex("[0-9a-f-]{36}\\.txt")
-    private val draftName = Regex("\\.draft-[0-9a-f-]{36}\\.tmp")
     private const val MAX_CACHE_AGE_MILLIS = 24 * 60 * 60 * 1000L
     private const val MAX_PENDING_FILES = 8
     private const val MAX_PENDING_BYTES = 1_048_576
     private val retained = mutableSetOf<String>()
-    @Volatile private var pendingUnavailable = false
-    private val outputBoundary = DiagnosticOutputBoundary()
-    val epoch get() = outputBoundary.epoch
-    val visibleEpoch = mutableLongStateOf(0L)
-    val clearingLogs = mutableStateOf(false)
-
-    // Вызовы с Main меняют поколение до запуска дисковых операций.
-    fun invalidatePreviews(): Boolean {
-        val documentUnconfirmed = outputBoundary.revoke()
-        visibleEpoch.longValue = epoch
-        return documentUnconfirmed
-    }
 
     const val COMBINED_FILE_NAME = "adaptive-dpi-diagnostics.txt"
     const val TRANSPORT_FILE_NAME = "adaptive-dpi-transport.txt"
 
     fun fileName(event: DiagnosticEvent) = "adaptive-dpi-${event.id}.txt"
 
-    fun save(context: Context, uri: Uri, report: String, epoch: Long = this.epoch): Boolean =
-        save(context, uri, epoch) { it.write(report) }
+    fun save(context: Context, uri: Uri, report: String) = save(context, uri) { it.write(report) }
 
-    // Храним строки вместе с разделителями. Журнал может быть больше квоты pending-export.
-    suspend fun transportReport(): List<String> {
-        val lines = ArrayList<String>()
-        val writer = object : Writer() {
-            private val line = StringBuilder()
-            override fun write(buffer: CharArray, offset: Int, length: Int) {
-                for (i in offset until offset + length) {
-                    line.append(buffer[i])
-                    if (buffer[i] == '\n') flush()
-                }
-            }
-
-            override fun flush() {
-                if (line.isNotEmpty()) {
-                    lines.add(line.toString())
-                    line.clear()
-                }
-            }
-
-            override fun close() = flush()
-        }
-        writer.use { TransportDiagnostics.export(it) }
-        return java.util.Collections.unmodifiableList(lines)
+    suspend fun saveTransportJournal(context: Context, uri: Uri) = save(context, uri) {
+        TransportDiagnostics.export(it)
     }
 
-    fun saveTransportJournal(context: Context, uri: Uri, report: List<String>, epoch: Long = this.epoch): Boolean =
-        save(context, uri, epoch) { writer -> report.forEach { writer.write(it) } }
-
-    private fun save(context: Context, uri: Uri, epoch: Long, write: (Writer) -> Unit): Boolean {
+    private inline fun save(context: Context, uri: Uri, write: (Writer) -> Unit) {
         require(uri.scheme == "content")
-        return outputBoundary.write(epoch) {
-            checkNotNull(context.contentResolver.openOutputStream(uri, "wt"))
-                .bufferedWriter(Charsets.UTF_8).use(write)
-        }
+        checkNotNull(context.contentResolver.openOutputStream(uri, "wt")).bufferedWriter(Charsets.UTF_8).use(write)
     }
 
     fun shareIntent(context: Context, event: DiagnosticEvent): Intent = shareIntent(context, fileName(event), event.report())
 
     fun shareIntent(context: Context, fileName: String, report: String): Intent =
-        shareIntent(context, prepareShare(context, fileName, report))
+        shareIntent(context, fileName) { it.write(report) }
 
-    fun shareTransportJournal(context: Context, report: List<String>): Intent =
-        shareIntent(context, prepareTransportShare(context, report))
-
-    data class ShareDraft(val file: File, val label: String)
-
-    @Synchronized
-    fun prepareShare(context: Context, fileName: String, report: String, epoch: Long = this.epoch): ShareDraft =
-        prepareShare(context, fileName, epoch) { it.write(report) }
-
-    @Synchronized
-    fun prepareTransportShare(context: Context, report: List<String>, epoch: Long = this.epoch): ShareDraft =
-        prepareShare(context, TRANSPORT_FILE_NAME, epoch) { writer -> report.forEach { writer.write(it) } }
+    suspend fun shareTransportJournal(context: Context): Intent = shareIntent(context, TRANSPORT_FILE_NAME) {
+        TransportDiagnostics.export(it)
+    }
 
     fun shareChooser(send: Intent, title: CharSequence): Intent = Intent.createChooser(send, title)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
@@ -128,9 +75,8 @@ internal object DiagnosticExports {
 
     @Synchronized
     fun prunePending(context: Context) {
-        if (pendingUnavailable) return
         val cutoff = System.currentTimeMillis() - MAX_CACHE_AGE_MILLIS
-        pendingDirectory(context)?.listFiles().orEmpty()
+        File(context.noBackupFilesDir, PENDING_DIR).listFiles().orEmpty()
             .filter(::isOrphan)
             .filter { it.name.endsWith(".tmp") || it.lastModified() < cutoff }
             .forEach(File::delete)
@@ -143,17 +89,16 @@ internal object DiagnosticExports {
 
     /**
      * Показанный пользователю снимок общего отчёта на время системного диалога сохранения.
-     * Файл приватный и переживает гибель процесса; в состоянии Activity хранятся ID с отпечатком и ключ, без текста.
+     * Файл приватный и переживает гибель процесса; в сохранённом состоянии Activity хранится только имя.
      */
     @Synchronized
-    fun storePending(context: Context, report: String, name: String = "${java.util.UUID.randomUUID()}.txt", epoch: Long = this.epoch): String {
-        check(epoch == this.epoch)
+    fun storePending(context: Context, report: String, name: String = "${java.util.UUID.randomUUID()}.txt"): String {
         require(pendingName.matches(name))
         require(report.length <= MAX_PENDING_BYTES)
         val bytes = report.toByteArray(Charsets.UTF_8)
         require(bytes.size <= MAX_PENDING_BYTES)
         prunePending(context)
-        val directory = checkNotNull(pendingDirectory(context))
+        val directory = File(context.noBackupFilesDir, PENDING_DIR)
         directory.mkdirs()
         check(directory.isDirectory)
         val files = checkNotNull(directory.listFiles()).filter(File::isFile)
@@ -175,66 +120,12 @@ internal object DiagnosticExports {
         return name
     }
 
-    private fun pendingDirectory(context: Context): File? {
-        if (pendingUnavailable) return null
-        val root = File(context.noBackupFilesDir, PENDING_DIR)
-        return root.resolvePendingGeneration()
-    }
-
-    // Снимки предыдущего поколения недоступны восстановлению, даже если удаление отдельного файла не удалось.
-    @Synchronized
-    fun clearPending(context: Context): PendingExportClear {
-        retained.clear()
-        val root = File(context.noBackupFilesDir, PENDING_DIR)
-        val retired = rotatePendingGeneration(root)
-        pendingUnavailable = !retired.rotated
-        val drafts = clearShareDrafts(context)
-        return retired.copy(deleted = retired.deleted && drafts)
-    }
-
-    private fun clearShareDrafts(context: Context): Boolean = runCatching {
-        val directory = File(context.cacheDir, CACHE_DIR).toPath()
-        val files = try {
-            Files.newDirectoryStream(directory) { draftName.matches(it.fileName.toString()) }
-        } catch (_: NoSuchFileException) {
-            return true
-        }
-        files.use { it.map { file ->
-            runCatching {
-                check(Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS))
-                Files.deleteIfExists(file)
-            }.isSuccess
-        }.all { it } }
-    }.getOrDefault(false)
-
-    fun fingerprint(report: String): String =
-        MessageDigest.getInstance("SHA-256").digest(report.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-
-    fun expectedFingerprint(id: String): String? {
-        val parts = id.split(':')
-        if (parts.size != 4 || parts[0] != "snapshot" || parts[1].isEmpty() ||
-            !pendingName.matches(parts[3])) return null
-        return parts[2].takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-    }
-
-    // Читаем ровно тот файл, который будет возвращён в Ready после явного повтора.
-    @Synchronized
-    fun reviewPending(context: Context, name: String): String? {
-        val file = when (inspectPrepared(context, name)) {
-            PreparedSnapshot.Ready -> name
-            PreparedSnapshot.Interrupted -> "$name.writing"
-            PreparedSnapshot.Missing, PreparedSnapshot.Invalid -> return null
-        }
-        return File(pendingDirectory(context) ?: return null, file).readText(Charsets.UTF_8)
-    }
-
     fun readPending(context: Context, name: String): String? = pendingFile(context, name)?.readText(Charsets.UTF_8)
 
     fun hasPending(context: Context, name: String): Boolean = pendingFile(context, name) != null
 
     fun hasInterruptedWrite(context: Context, name: String): Boolean =
-        pendingName.matches(name) && pendingDirectory(context)?.let { File(it, "$name.writing").isFile } == true
+        pendingName.matches(name) && File(File(context.noBackupFilesDir, PENDING_DIR), "$name.writing").isFile
 
     @Synchronized
     fun cancelPending(context: Context, name: String): Boolean {
@@ -244,8 +135,8 @@ internal object DiagnosticExports {
     }
 
     private fun pendingFile(context: Context, name: String): File? {
-        if (pendingUnavailable || !pendingName.matches(name)) return null
-        val directory = pendingDirectory(context) ?: return null
+        if (!pendingName.matches(name)) return null
+        val directory = File(context.noBackupFilesDir, PENDING_DIR)
         val file = File(directory, name).takeIf(File::isFile) ?: File(directory, "$name.writing")
         return file.takeIf { it.isFile && it.length() <= MAX_PENDING_BYTES }
     }
@@ -256,7 +147,7 @@ internal object DiagnosticExports {
     @Synchronized
     fun claimWrite(context: Context, name: String): WriteClaim {
         require(pendingName.matches(name))
-        val directory = pendingDirectory(context) ?: return WriteClaim.Missing
+        val directory = File(context.noBackupFilesDir, PENDING_DIR)
         val writing = File(directory, "$name.writing")
         if (writing.isFile) return WriteClaim.Interrupted
         val pending = File(directory, name)
@@ -274,8 +165,8 @@ internal object DiagnosticExports {
     fun armRetry(context: Context, name: String): PreparedSnapshot = inspectPrepared(context, name, retry = true)
 
     private fun inspectPrepared(context: Context, name: String, retry: Boolean): PreparedSnapshot {
-        if (pendingUnavailable || !pendingName.matches(name)) return PreparedSnapshot.Invalid
-        val ready = (pendingDirectory(context) ?: return PreparedSnapshot.Missing).toPath().resolve(name)
+        if (!pendingName.matches(name)) return PreparedSnapshot.Invalid
+        val ready = File(context.noBackupFilesDir, PENDING_DIR).toPath().resolve(name)
         val writing = ready.resolveSibling("$name.writing")
         // Маркер прерванной записи имеет приоритет, даже если рядом обнаружен другой файл.
         val state = inspectSnapshotFile(writing) ?: return inspectSnapshotFile(ready) ?: PreparedSnapshot.Missing
@@ -305,55 +196,34 @@ internal object DiagnosticExports {
     @Synchronized
     fun deletePending(context: Context, name: String) {
         retained.remove(name)
-        if (pendingUnavailable || !pendingName.matches(name)) return
-        val directory = pendingDirectory(context) ?: return
+        if (!pendingName.matches(name)) return
+        val directory = File(context.noBackupFilesDir, PENDING_DIR)
         File(directory, name).delete()
         File(directory, "$name.tmp").delete()
         File(directory, "$name.writing").delete()
     }
 
-    private inline fun prepareShare(
-        context: Context,
-        fileName: String,
-        epoch: Long,
-        write: (Writer) -> Unit,
-    ): ShareDraft {
-        check(epoch == this.epoch)
+    private inline fun shareIntent(context: Context, fileName: String, write: (Writer) -> Unit): Intent {
         val directory = File(context.cacheDir, CACHE_DIR)
         directory.mkdirs()
         check(directory.isDirectory)
         pruneExpiredShares(context)
 
-        val file = File(directory, ".draft-${java.util.UUID.randomUUID()}.tmp")
-        check(file.createNewFile())
+        val file = File.createTempFile(fileName.removeSuffix(".txt") + "-", ".txt", directory)
         var prepared = false
         try {
             file.bufferedWriter(Charsets.UTF_8).use(write)
-            prepared = true
-            return ShareDraft(file, fileName)
-        } finally {
-            if (!prepared) file.delete()
-        }
-    }
-
-    // У читателей URI остаётся стабильным. До системного вызова черновик можно удалить при очистке.
-    fun shareIntent(context: Context, draft: ShareDraft, onHandoff: ((File) -> Unit)? = null): Intent {
-        val file = File(draft.file.parentFile, draft.label.removeSuffix(".txt") + "-${java.util.UUID.randomUUID()}.txt")
-        try {
-            Files.move(draft.file.toPath(), file.toPath())
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostic-reports", file, draft.label)
-            val intent = Intent(Intent.ACTION_SEND)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostic-reports", file, fileName)
+            return Intent(Intent.ACTION_SEND)
                 .setType("text/plain")
                 .putExtra(Intent.EXTRA_STREAM, uri)
                 .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                .apply { clipData = ClipData.newUri(context.contentResolver, draft.label, uri) }
-            onHandoff?.invoke(file)
-            return intent
-        } catch (error: Exception) {
-            file.delete()
-            throw error
+                .apply {
+                    clipData = ClipData.newUri(context.contentResolver, fileName, uri)
+                    prepared = true
+                }
         } finally {
-            draft.file.delete()
+            if (!prepared) file.delete()
         }
     }
 }

@@ -41,7 +41,6 @@ object VpnController {
         require(target == null || applicationPackage == null)
         val id = "$processId:${UUID.randomUUID()}"
         if (!lifecycle.beginConsent(id)) return null
-        VpnRevokedNotice.cancel(context)
         transportSnapshot.value = null
 
         return try {
@@ -59,20 +58,11 @@ object VpnController {
         }
     }
 
-    fun consumeRevokedRestart(context: Context, intent: Intent): Boolean {
-        val ticket = VpnRevokedNotice.ticket(intent) ?: return false
-        if (!lifecycle.consumeRevokedRestart(ticket)) return false
-        VpnRevokedNotice.cancel(context)
-        return true
-    }
-
     fun consentLaunched(id: String) = lifecycle.permissionResult(id, VpnEventType.PermissionRequested)
 
     fun completeConsent(context: Context, id: String, granted: Boolean, target: String? = null, applicationPackage: String? = null) {
         // В новом процессе восстанавливается только запрос, для которого Android доставил результат.
-        if (!id.startsWith("$processId:") && lifecycle.beginConsent(id, restoring = true)) {
-            VpnRevokedNotice.cancel(context)
-        }
+        if (!id.startsWith("$processId:")) lifecycle.beginConsent(id, restoring = true)
         if (!lifecycle.isAwaitingConsent(id)) return
 
         if (!granted) {
@@ -110,11 +100,7 @@ object VpnController {
     internal fun attachService(id: String, stop: () -> Unit) = lifecycle.attachService(id, stop)
     internal fun serviceStarted(id: String) = lifecycle.update(id, VpnEvent.ServiceStarted)
     internal fun transportTunCreated(id: String) = lifecycle.update(id, VpnEvent.TransportTunCreated)
-    internal fun updateTransport(snapshot: TransportSnapshot) {
-        recordC1PublishOffer(snapshot)
-        transportSnapshot.value = snapshot
-        recordC1PublishResult(snapshot) { transportSnapshot.value === snapshot }
-    }
+    internal fun updateTransport(snapshot: TransportSnapshot) { transportSnapshot.value = snapshot }
     internal fun engineConfirmed(id: String) = lifecycle.update(id, VpnEvent.EngineConfirmed)
     internal fun serviceStopping(id: String) = lifecycle.update(id, VpnEvent.StopRequested)
     internal fun cleanupDelayed(id: String, step: String) = lifecycle.cleanupDelayed(id, step)

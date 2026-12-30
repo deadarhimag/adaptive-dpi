@@ -9,10 +9,11 @@ from xml.etree import ElementTree
 PACKAGE = "org.adaptivedpi.android."
 CONSENT_CLASS = PACKAGE + "VpnConsentInstrumentedTest"
 CONSENT_METHOD = "grantsVpnThroughAndroidConfirmationDialog"
+CALLBACK_CLASS = PACKAGE + "VpnCallbackHandlerInstrumentedTest"
+CALLBACK_METHOD = "partialRegistrationRemovesItsCallbackBeforeQueuedAppWorkRuns"
 # Точные имена: замена одного теста другим при том же количестве должна обнаруживаться.
 # При намеренном изменении набора список обновляется вместе с тестами.
 CLASSES = {
-    PACKAGE + "DataPanelWidthTest": ("dataPanelWidensTextOnPhoneAndKeepsWideAndStandardPanels",),
     PACKAGE + "BuildAndDiagnosticsUiTest": (
         "uiTracksTheRunningServiceAndReturnsToIdleAfterStop",
         "diagnosticsShowsExportAndVpnHistoryWithoutScrollingPastTheStatus",
@@ -38,6 +39,7 @@ CLASSES = {
     ),
     PACKAGE + "ApplicationTransportInstrumentedTest": ("separatePackageUsesTcpUdpDnsAndHttpsAcrossTwoVpnSessions",),
     PACKAGE + "KernelCapabilitiesInstrumentedTest": ("everyOperationReportsOkOrErrnoOnALoopbackPair",),
+    CALLBACK_CLASS: (CALLBACK_METHOD,),
 }
 DIAGNOSTICS_CLASS = PACKAGE + "DiagnosticsInstrumentedTest"
 DIAGNOSTICS_METHODS = (
@@ -108,13 +110,19 @@ def verify(results, consent_log):
             "systemVpnConsent": 1, "classes": dict(sorted({**counts, CONSENT_CLASS: 1}.items()))}
 
 
+def selected_methods():
+    return [f"{class_name}#{method}" for class_name, methods in
+            {**CLASSES, DIAGNOSTICS_CLASS: DIAGNOSTICS_METHODS}.items() for method in methods]
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--filter", action="store_true")
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
     if args.filter:
-        print(",".join((*CLASSES, *(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS))))
+        class_filters = (name if name != CALLBACK_CLASS else f"{name}#{CALLBACK_METHOD}" for name in CLASSES)
+        print(",".join((*class_filters, *(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS))))
         return
     if len(args.paths) != 3:
         parser.error("Укажите каталог отчётов, протокол согласия и путь итогового JSON")
