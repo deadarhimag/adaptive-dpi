@@ -5,6 +5,10 @@ import android.app.Instrumentation
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -17,6 +21,7 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.platform.app.InstrumentationRegistry
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
+import org.adaptivedpi.android.ui.AboutScreen
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
@@ -160,6 +165,9 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(activity.getString(R.string.about_version, info.versionName)).assertIsDisplayed()
         compose.onNodeWithText(expectedBuild).assertIsDisplayed()
         compose.onNodeWithText(activity.getString(R.string.about_git_commit, expectedCommit)).assertIsDisplayed()
+
+        assertPackagedLwipNotice()
+        assertMissingNativeNotice()
     }
 
     @Test
@@ -178,6 +186,39 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.nav_home)).performClick()
         compose.onNode(hasText(string(R.string.nav_home)) and isSelected()).assertExists()
         compose.onNodeWithText(string(R.string.vpn_start)).assertExists()
+    }
+
+    private fun assertPackagedLwipNotice() {
+        val expected = compose.activity.assets.open("native-licenses/lwip.txt")
+            .bufferedReader(Charsets.UTF_8).use { it.readText() }
+        assertTrue(expected.isNotBlank())
+        compose.onNode(hasText("lwIP") and hasClickAction()).performScrollTo().performClick()
+        assertNoticeDisplayed(expected)
+        compose.onNodeWithText(string(R.string.diagnostic_close)).performClick()
+        compose.onNodeWithText(expected).assertDoesNotExist()
+    }
+
+    private fun assertMissingNativeNotice() {
+        val assets = compose.activity.assets
+        compose.runOnIdle {
+            compose.activity.setContent {
+                AdaptiveDpiTheme(ThemeMode.System) {
+                    Column(Modifier.verticalScroll(rememberScrollState())) {
+                        AboutScreen(openNotice = { assets.open("native-licenses/l03-test-missing.txt") })
+                    }
+                }
+            }
+        }
+        compose.onNode(hasText("lwIP") and hasClickAction()).performScrollTo().performClick()
+        assertNoticeDisplayed(string(R.string.about_notice_unavailable))
+    }
+
+    private fun assertNoticeDisplayed(expected: String) {
+        val text = hasText(expected)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            compose.onAllNodes(text).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onNode(text).assertIsDisplayed()
     }
 
     @Test
