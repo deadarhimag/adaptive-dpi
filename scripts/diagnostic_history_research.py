@@ -87,6 +87,30 @@ class Interest:
     app: str
 
 
+class ReleaseReason(Enum):
+    RELEASED = "released"
+    WAIT_EXHAUSTED = "wait-exhausted"
+    CANCELLED = "cancelled"
+
+
+@dataclass(frozen=True)
+class InterestEnded:
+    interest: Interest
+    reason: ReleaseReason
+    retired_work: bool
+
+
+@dataclass(frozen=True)
+class WorkExpired:
+    interests: tuple[Interest, ...]
+
+
+@dataclass(frozen=True)
+class WorkCompleted:
+    interests: tuple[Interest, ...]
+    result: Result
+
+
 @dataclass(frozen=True)
 class Admission:
     status: str
@@ -328,31 +352,55 @@ class Diagnostics:
 
     def release(self, interest):
         """A consumer may finish waiting or withdraw. Return whether the task retired."""
+        event = self.release_event(interest)
+        return event is not None and event.retired_work
+
+    def release_event(self, interest: Interest, *,
+                      wait_exhausted: bool = False) -> InterestEnded | None:
+        """Принять адресное снятие, в том числе по внешнему сигналу исчерпания ожидания."""
+        if type(wait_exhausted) is not bool:
+            raise ValueError("invalid wait exhaustion signal")
+        reason = ReleaseReason.WAIT_EXHAUSTED if wait_exhausted else ReleaseReason.RELEASED
+        return self._end_interest(interest, reason)
+
+    def _end_interest(self, interest: Interest, reason: ReleaseReason) -> InterestEnded | None:
         interests = self._interests(interest)
-        if interests is not None:
-            del interests[interest.app]
-            if not interests:
-                del self._jobs[interest.work.key]
-                return True
-        return False
+        if interests is None:
+            return None
+        del interests[interest.app]
+        retired_work = not interests
+        if retired_work:
+            del self._jobs[interest.work.key]
+        return InterestEnded(interest, reason, retired_work)
 
     def cancel(self, work, app):
         """Immediate withdrawal by the serialized owner. Delayed events use Interest."""
+        event = self.cancel_event(work, app)
+        return event is not None and event.retired_work
+
+    def cancel_event(self, work: Work, app: str) -> InterestEnded | None:
+        """Немедленная отмена текущего интереса владельцем в том же проходе сериализации."""
         job = self._job(work)
-        return self.release(job.interests[app][0]) if job and app in job.interests else False
+        if job is None or app not in job.interests:
+            return None
+        return self._end_interest(job.interests[app][0], ReleaseReason.CANCELLED)
 
     def expire_pending(self, *, now):
         """Expose removals when the serialized owner services its deadline timer."""
-        return self._prune(now)
+        return tuple(job.work for job in self._prune(now))
 
-    def _prune(self, now):
+    def expire_pending_events(self, *, now: int) -> tuple[WorkExpired, ...]:
+        return tuple(WorkExpired(tuple(binding[0] for binding in job.interests.values()))
+                     for job in self._prune(now))
+
+    def _prune(self, now: int) -> tuple[_Job, ...]:
         if type(now) is not int or now < self.last_time:
             raise ValueError("invalid or regressing clock")
         self.last_time = now
-        expired = tuple(job.work for job in self._jobs.values()
+        expired = tuple(job for job in self._jobs.values()
                         if job.deadline is not None and now >= job.deadline)
-        for work in expired:
-            del self._jobs[work.key]
+        for job in expired:
+            del self._jobs[job.work.key]
         self._history = [row for row in self._history if 0 <= now - row.observed_at < self.retention]
         for key, outcomes in list(self._current.items()):
             ttl = self._ttl[key[1]]
@@ -364,19 +412,23 @@ class Diagnostics:
         return expired
 
     def finish(self, work, result, origin, *, now):
+        return self.finish_event(work, result, origin, now=now) is not None
+
+    def finish_event(self, work: Work, result: Result, origin: str, *, now: int) -> WorkCompleted | None:
         if not self._job(work):
-            return False
+            return None
         if not isinstance(result, Result) or origin not in ORIGINS:
             raise ValueError("unsupported observation")
         if result == Result.LOCAL_POLICY and work.scope is None:
-            return False
+            return None
         self._prune(now)
         job = self._job(work)
         if job is None or job.deadline is not None:
-            return False
+            return None
+        event = WorkCompleted(tuple(binding[0] for binding in job.interests.values()), result)
         del self._jobs[work.key]
         if result == Result.LOCAL_POLICY:
-            return True
+            return event
         if result in CONFIRMED:
             self._current.setdefault(work.key, {})[result] = now
             if len(self._current) > self.limit:
@@ -386,7 +438,7 @@ class Diagnostics:
             evidence = Evidence(work.resource, self.profile, work.question, result, origin, now, 1,
                                 work.resource_revision, work.scope, work.app_version)
             self._remember(evidence)
-        return True
+        return event
 
     @property
     def history(self):
