@@ -122,6 +122,9 @@ private class PreflightReceiverWaitEvidence(message: String) : Exception(message
 
 private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
 
+private class UdpStopJournalEvidence(projected: Boolean) :
+    Exception(if (projected) "projection=projected" else "projection=rejected", null, false, false)
+
 class ExtendedTunTransportInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val target = checkNotNull(InstrumentationRegistry.getArguments().getString("transportTarget"))
@@ -513,13 +516,20 @@ class ExtendedTunTransportInstrumentedTest {
             it.contains("UDP / RECEIVE /") && it.contains("(CANCELLED, EXPECTED)") &&
                 (it.contains("SESSION_CANCELLED") || it.contains("FLOW_CANCELLED"))
         }
+        var projected: Boolean? = null
         if (!expectedCancellation) {
             runCatching {
-                stopUdpJournalMarker(journal, (finalView.session?.dropped ?: 0L) > 0L, finalView.storageError)
-                    ?.let { Log.e(TAG, it) }
+                val marker = stopUdpJournalMarker(journal, (finalView.session?.dropped ?: 0L) > 0L, finalView.storageError)
+                projected = marker != null
+                marker?.let { Log.e(TAG, it) }
             }
         }
-        assertTrue("Ожидалась отмена UDP RECEIVE при Stop. Журнал: $journal", expectedCancellation)
+        try {
+            assertTrue("Ожидалась отмена UDP RECEIVE при Stop. Журнал: $journal", expectedCancellation)
+        } catch (failure: AssertionError) {
+            runCatching { projected?.let { failure.addSuppressed(UdpStopJournalEvidence(it)) } }
+            throw failure
+        }
         Log.i(TAG, "UDP: Stop завершил активное ожидание ответа, соединения освобождены")
     }
 
