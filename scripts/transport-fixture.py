@@ -2,6 +2,8 @@
 
 import argparse
 import http.server
+import itertools
+import json
 import socketserver
 import ssl
 import struct
@@ -14,15 +16,85 @@ ANSWER = QUERY[:2] + bytes.fromhex("81800001000100000000") + QUERY[12:]
 ANSWER += bytes.fromhex("c00c000100010000003c0004c000022d")
 
 
+CONNECTIONS = itertools.count(1)
+OBSERVATION_LOCK = threading.Lock()
+
+
+class TcpObservation:
+    def __init__(self, fixture, attempt=None):
+        self.fixture = fixture
+        self.attempt = attempt
+        self.received = self.payload_received = self.sent = 0
+        with OBSERVATION_LOCK:
+            self.connection = next(CONNECTIONS)
+        self.record("handler-start")
+
+    def record(self, event, error=None):
+        # В переносимую диагностику не попадают адрес, нагрузка и текст исключения.
+        with OBSERVATION_LOCK:
+            print("TCP_EVENT " + json.dumps({
+                "fixture": self.fixture, "connection": self.connection,
+                **({} if self.attempt is None else {"attempt": self.attempt}),
+                "event": event, "monotonicNs": time.monotonic_ns(),
+                "received": self.received, "payloadReceived": self.payload_received, "sent": self.sent,
+                "error": type(error).__name__ if error else None,
+                "errno": error.errno if error else None,
+            }, separators=(",", ":")), flush=True)
+
+    def read(self, data, *, command=False):
+        if not data:
+            return
+        self.received += len(data)
+        if command:
+            self.record("command-read")
+            return
+        first = self.payload_received == 0
+        self.payload_received += len(data)
+        if first:
+            self.record("payload-start" if self.fixture == "long" else "first-read")
+
+
+
+def record_tcp_read_fixture(attempt, sent, failure, eof):
+    reply = "complete" if sent == 5 else "partial" if sent else "none"
+    if failure is None:
+        outcome = "eof" if eof else "other"
+    elif isinstance(failure, TimeoutError):
+        outcome = "timeout"
+    elif isinstance(failure, ConnectionResetError):
+        outcome = "reset"
+    else:
+        outcome = "io"
+    try:
+        print(f"TCP_READ_FIXTURE attempt={attempt} reply={reply} outcome={outcome}", flush=True)
+    except Exception:
+        # Отказ вывода метки не меняет прежний исход обработчика.
+        pass
+
+
 class TcpEcho(socketserver.BaseRequestHandler):
     def handle(self):
         self.request.settimeout(10)
+        observation = TcpObservation("echo", getattr(self.server, "trace_attempt", None))
+        prefix = bytearray() if getattr(self.server, "observe_tcp_reads", False) else None
+        failure = None
+        eof = False
         try:
             while chunk := self.request.recv(4096):
+                observation.read(chunk)
+                if prefix is not None and len(prefix) < 5:
+                    prefix.extend(chunk[:5 - len(prefix)])
                 self.request.sendall(chunk)
+                observation.sent += len(chunk)
                 print(f"TCP echo: {len(chunk)} bytes", flush=True)
-        except OSError:
-            pass
+            eof = True
+        except OSError as error:
+            failure = error
+        finally:
+            observation.record("finish", failure)
+            if (prefix is not None and len(prefix) == observation.received == 5
+                    and prefix[:4] == b"TCR1" and prefix[4] < 128):
+                record_tcp_read_fixture(prefix[4], observation.sent, failure, eof)
 
 
 class UdpEcho(socketserver.BaseRequestHandler):
@@ -75,23 +147,40 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
 class LongTcpFixture(socketserver.StreamRequestHandler):
     def handle(self):
         self.request.settimeout(85)
+        observation = TcpObservation("long")
+        failure = None
+
+        def write(data):
+            self.wfile.write(data)
+            observation.sent += len(data)
+
         try:
             mode = self.rfile.read(1)
+            observation.read(mode, command=True)
             if mode == b"D":
                 tick = time.monotonic()
                 for sample in range(281):
                     time.sleep(max(0, tick - time.monotonic()))
-                    self.wfile.write(struct.pack("!I", sample))
+                    write(struct.pack("!I", sample))
                     tick += .25
             elif mode == b"U":
                 expected = b"".join(struct.pack("!I", sample) for sample in range(281))
-                data = self.rfile.read(len(expected))
-                self.wfile.write(b"OK" if data == expected else b"NO")
+                data = bytearray()
+                while len(data) < len(expected):
+                    # read1 отдаёт буфер до следующего чтения, которое может завершиться ошибкой.
+                    chunk = self.rfile.read1(len(expected) - len(data))
+                    if not chunk:
+                        break
+                    observation.read(chunk)
+                    data.extend(chunk)
+                write(b"OK" if data == expected else b"NO")
             elif mode == b"I":
-                self.wfile.write(b"I")
-                self.rfile.read(1)
-        except OSError:
-            pass
+                write(b"I")
+                observation.read(self.rfile.read(1))
+        except OSError as error:
+            failure = error
+        finally:
+            observation.record("finish", failure)
 
 
 class FixtureCounter(socketserver.BaseRequestHandler):
@@ -125,6 +214,7 @@ def main():
         socketserver.UDPServer((address, 39052), UdpEcho) as udp,
         socketserver.UDPServer((address, 39053), DnsFixture) as dns,
     ):
+        tcp.observe_tcp_reads = args.extended
         servers = [tcp, udp]
         if args.https_certificate:
             servers.append(start_https(address, args.https_certificate, args.https_key))
