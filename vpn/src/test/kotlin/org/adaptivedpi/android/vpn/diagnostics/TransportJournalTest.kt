@@ -20,6 +20,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.File
 import java.io.StringWriter
 import java.io.Writer
 import java.net.SocketException
@@ -32,6 +33,220 @@ class TransportJournalTest {
     @get:Rule val temporary = TemporaryFolder()
     private val site = TransportSite(TransportSubsystem.UDP, TransportOperation.RECEIVE)
     private val timeout = TransportFailure(site, TransportCategory.TIMEOUT)
+
+
+    @Test
+    fun appendAfterRemovalBeforeMeasurementRetainsNewRecord() = runBlocking {
+        exerciseRemovalBeforeMeasurement(append = true)
+    }
+
+    @Test
+    fun directExportAfterRemovalIncludesWarning() = runBlocking {
+        exerciseRemovalBeforeMeasurement(append = false)
+    }
+
+    private suspend fun exerciseRemovalBeforeMeasurement(append: Boolean) {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            journal.flush()
+            val old = journal.state.value.entries.single()
+            assertTrue(journal.state.value.indexComplete)
+            java.nio.file.Files.delete(File(directory, "transport-log-0").toPath())
+
+            val expected = if (append) {
+                session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+                journal.flush()
+                journal.state.value.entries.single().text()
+            } else null
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+            assertFalse(old.text() in lines)
+            if (expected != null) assertEquals(1, lines.count { it == expected })
+            assertFalse(journal.state.value.indexComplete)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun missingIndexedSegmentIsNotPublishedAsMeasuredZero() = runBlocking {
+        val directory = temporary.newFolder()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000) { TransportLogStore(directory) }
+            journal.flush()
+            val empty = journal.state.value
+            assertEquals(0L, empty.bytes)
+            assertTrue(empty.bytesComplete && empty.indexComplete && !empty.storageError)
+
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout, 1)
+            journal.flush()
+            val before = journal.state.value
+            assertEquals(1, before.storedRecords)
+            assertTrue(before.bytesComplete && before.indexComplete && !before.storageError)
+            assertTrue(checkNotNull(before.bytes) > 0)
+
+            java.nio.file.Files.delete(File(directory, "transport-log-0").toPath())
+            journal.flush()
+            val missing = journal.state.value
+            assertEquals(null, missing.bytes)
+            assertFalse(missing.bytesComplete)
+            assertFalse(missing.indexComplete)
+            assertTrue(missing.storageError)
+            assertTrue(before.bytesComplete && before.indexComplete)
+
+            File(directory, "empty").createNewFile()
+            journal.flush()
+            val partial = journal.state.value
+            assertEquals(0L, partial.bytes)
+            assertFalse(partial.bytesComplete)
+            assertFalse(partial.indexComplete)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun appendAfterConfirmedSegmentLossExportsNewRecordWithoutRestoringIndexCompleteness() = runBlocking {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            journal.flush()
+            val before = journal.state.value
+            val old = before.entries.single()
+            assertTrue(before.bytesComplete && before.indexComplete)
+
+            java.nio.file.Files.delete(File(directory, "transport-log-0").toPath())
+            journal.flush()
+            val missing = journal.state.value
+            assertFalse(missing.indexComplete)
+            assertFalse(missing.bytesComplete)
+            assertEquals(null, missing.bytes)
+
+            session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+            journal.flush()
+            val appended = journal.state.value
+            assertFalse(appended.indexComplete)
+            val new = appended.entries.single { it.firstTime.toEpochMilli() == 2000L }
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(listOf(new.text()), lines.filter { it == old.text() || it == new.text() })
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+
+            val after = journal.state.value
+            assertFalse(after.indexComplete)
+            assertTrue(after.storageError)
+            assertTrue(after.bytesComplete)
+            assertTrue(checkNotNull(after.bytes) > 0)
+            assertEquals(1, after.storedRecords)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun exportDetectsMissingWholeRecordAtEndOfIndexedSegment() = runBlocking {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+            journal.flush()
+            val original = journal.state.value
+            val (last, first) = original.entries
+            assertEquals(2, original.storedRecords)
+            assertTrue(original.indexComplete && original.bytesComplete)
+
+            val segment = File(directory, "transport-log-0")
+            val data = segment.readBytes()
+            assertEquals(3, data.count { it == '\n'.code.toByte() })
+            assertEquals('\n'.code.toByte(), data.last())
+            val prefixLength = data.copyOf(data.lastIndex).lastIndexOf('\n'.code.toByte()) + 1
+            java.io.RandomAccessFile(segment, "rw").use { it.setLength(prefixLength.toLong()) }
+            journal.flush()
+            val measured = journal.state.value
+            assertEquals(prefixLength.toLong(), measured.bytes)
+            assertTrue(measured.bytesComplete && measured.indexComplete)
+            assertEquals(2, measured.storedRecords)
+
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(listOf(first.text()), lines.filter { it == first.text() || it == last.text() })
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+
+            journal.flush()
+            val observed = journal.state.value
+            assertFalse(observed.indexComplete)
+            assertTrue(observed.storageError && observed.bytesComplete)
+            assertEquals(prefixLength.toLong(), observed.bytes)
+            assertEquals(2, observed.storedRecords)
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun exportKeepsFirstRecordAppendedAfterActiveSegmentWasEmptied() = runBlocking {
+        val directory = temporary.newFolder()
+        val export = File(temporary.newFolder(), "transport-export")
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val journal = TransportJournal(scope, batchMillis = 60_000, exportFile = { export }) {
+                TransportLogStore(directory)
+            }
+            val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
+            session.record(VpnState.EngineRunning, timeout.copy(result = 1), 1000)
+            journal.flush()
+            val before = journal.state.value
+            val old = before.entries.single()
+            assertEquals(1, before.storedRecords)
+            assertTrue(before.indexComplete && before.bytesComplete)
+
+            val segment = File(directory, "transport-log-0")
+            assertTrue(segment.isFile && segment.length() > 0L)
+            java.io.RandomAccessFile(segment, "rw").use { it.setLength(0) }
+            assertTrue(segment.isFile)
+            assertEquals(0L, segment.length())
+
+            session.record(VpnState.EngineRunning, timeout.copy(result = 2), 2000)
+            journal.flush()
+            val appended = journal.state.value
+            val new = appended.entries.single { it.firstTime.toEpochMilli() == 2000L }
+            val output = StringWriter()
+            journal.export(output)
+            val lines = output.toString().lines()
+            assertEquals(listOf(new.text()), lines.filter { it == old.text() || it == new.text() })
+            assertEquals(1, lines.count { it == TRANSPORT_STORAGE_WARNING })
+            assertFalse(appended.indexComplete)
+            assertTrue(appended.bytesComplete)
+            assertEquals(1, appended.storedRecords)
+        } finally {
+            scope.cancel()
+        }
+    }
 
     @Test
     fun tenThousandIdenticalFailuresRemainOneRecordAndFullCounters() = runBlocking {
