@@ -58,7 +58,6 @@ import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.ExperimentalApplication
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
-import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
 import java.util.UUID
@@ -102,8 +101,12 @@ internal fun AdaptiveDpiApp(
     onStartApplicationTransport: (String) -> Unit,
     transport: TransportSnapshot?,
     transportJournal: TransportJournalView,
-    onSaveTransportJournal: () -> Unit,
-    onShareTransportJournal: () -> Unit,
+    transportPreview: List<String>?,
+    transportPreparing: Boolean,
+    onPrepareTransportJournal: () -> Unit,
+    onSaveTransportJournal: (List<String>) -> Unit,
+    onShareTransportJournal: (List<String>) -> Unit,
+    onCancelTransportJournal: (List<String>) -> Unit,
     onStopVpn: () -> Unit,
     onVpnSettings: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
@@ -111,6 +114,8 @@ internal fun AdaptiveDpiApp(
 ) {
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
+    var exportRequest by rememberSaveable { mutableStateOf<DiagnosticExportRequest?>(null) }
+    val openExport: (UUID) -> Unit = { exportRequest = DiagnosticExportRequest(it) }
     LaunchedEffect(diagnosticRequest) {
         if (diagnosticRequest != null) {
             screen = Screen.Diagnostics
@@ -147,8 +152,7 @@ internal fun AdaptiveDpiApp(
                             event = notice,
                             canStartVpn = vpnState.canStart && !resourcesBlocked,
                             onStartVpn = onStartVpn,
-                            onSave = onSaveDiagnostic,
-                            onShare = onShareDiagnostic,
+                            onExport = openExport,
                             onClose = {
                                 diagnosticEvents.filter { it.isCrashNotice && !it.acknowledged }
                                     .forEach { onDiagnosticAcknowledge(it.id) }
@@ -201,7 +205,15 @@ internal fun AdaptiveDpiApp(
                     if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
                     cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
                     VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
-                    TransportJournalPanel(transportJournal, onSaveTransportJournal, onShareTransportJournal)
+                    TransportJournalPanel(
+                        journal = transportJournal,
+                        preview = transportPreview,
+                        preparing = transportPreparing,
+                        onPrepare = onPrepareTransportJournal,
+                        onSave = onSaveTransportJournal,
+                        onShare = onShareTransportJournal,
+                        onCancel = onCancelTransportJournal,
+                    )
                     VpnStopHelp(onVpnSettings)
                     DiagnosticHistory(diagnosticEvents) { selectedEventId = it.id.toString() }
                 }
@@ -216,8 +228,7 @@ internal fun AdaptiveDpiApp(
             }
         }
     }
-    val event = diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
-        ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
+    val event = selectedDiagnosticEvent(diagnosticEvents, selectedEventId)
     if (event != null) {
         DiagnosticErrorDialog(
             event = event,
@@ -227,12 +238,36 @@ internal fun AdaptiveDpiApp(
                 onDiagnosticAcknowledge(event.id)
                 selectedEventId = null
             },
-            onSave = onSaveDiagnostic,
-            onShare = onShareDiagnostic,
+            exportOpen = exportRequest != null,
+            onExport = openExport,
             onStartVpn = onStartVpn,
             onStopVpn = onStopVpn,
             onVpnSettings = onVpnSettings,
         )
+    }
+    val request = exportRequest
+    if (request != null) {
+        DiagnosticEventExport(
+            request = request,
+            events = diagnosticEvents,
+            finish = {
+                val current = exportRequest == request
+                if (current) {
+                    exportRequest = null
+                    if (selectedEventId == request.eventId.toString() && request.resolve(diagnosticEvents) == null) {
+                        selectedEventId = null
+                    }
+                }
+                current
+            },
+            markUnavailable = {
+                if (exportRequest == request) exportRequest = request.copy(unavailable = true)
+            },
+            onSave = onSaveDiagnostic,
+            onShare = onShareDiagnostic,
+        )
+    } else if (event == null && selectedEventId != null) {
+        DiagnosticUnavailableDialog { selectedEventId = null }
     }
 }
 

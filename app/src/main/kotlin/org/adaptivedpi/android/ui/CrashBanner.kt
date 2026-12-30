@@ -9,10 +9,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -20,6 +16,7 @@ import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import java.util.UUID
 
 /** События, о которых говорит плашка на главном экране, а не окно при запуске. */
 internal val DiagnosticEvent.isCrashNotice: Boolean
@@ -37,19 +34,9 @@ internal fun CrashBanner(
     event: DiagnosticEvent,
     canStartVpn: Boolean,
     onStartVpn: () -> Unit,
-    onSave: (DiagnosticEvent) -> Unit,
-    onShare: (DiagnosticEvent) -> Unit,
+    onExport: (UUID) -> Unit,
     onClose: () -> Unit,
 ) {
-    var showExport by rememberSaveable(event.id.toString()) { mutableStateOf(false) }
-    if (showExport) {
-        DiagnosticExportDialog(
-            R.string.diagnostic_export_error,
-            onSave = { onSave(event) },
-            onShare = { onShare(event) },
-            onCancel = { showExport = false },
-        )
-    }
     AdaptivePanel {
         Text(
             stringResource(if (event.vpnStopped) R.string.crash_banner_vpn_stopped else R.string.crash_banner_title),
@@ -62,7 +49,7 @@ internal fun CrashBanner(
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { showExport = true }) { Text(stringResource(R.string.crash_banner_send)) }
+            OutlinedButton(onClick = { onExport(event.id) }) { Text(stringResource(R.string.crash_banner_send)) }
             TextButton(onClick = onClose) { Text(stringResource(R.string.diagnostic_close)) }
         }
     }
