@@ -70,6 +70,11 @@ android {
         compose = true
     }
 
+    // Локальный подготовщик создаёт профиль только для AndroidTest.
+    sourceSets.getByName("androidTest").assets.srcDir(
+        layout.buildDirectory.dir("generated/capacity-test-profile/assets")
+    )
+
     if (githubActions) {
         val ciDebug = signingConfigs.create("ciDebug") {
             storeFile = file(requiredCiVariable("ANDROID_CI_DEBUG_KEYSTORE_PATH")).also {

@@ -1,5 +1,16 @@
 package org.adaptivedpi.android.vpn
 
+import org.adaptivedpi.android.engine.TransportCategory
+import org.adaptivedpi.android.engine.TransportCode
+import org.adaptivedpi.android.engine.TransportDirection
+import org.adaptivedpi.android.engine.TransportFailure
+import org.adaptivedpi.android.engine.TransportOperation
+import org.adaptivedpi.android.engine.TransportProtocol
+import org.adaptivedpi.android.engine.TransportSubsystem
+import org.adaptivedpi.android.engine.flow.FlowObserver
+import org.adaptivedpi.android.engine.flow.FlowRecord
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import android.net.Network
 import android.net.VpnService
 import android.util.Log
@@ -36,6 +47,84 @@ object TransportTestHooks {
         RepeatedOriginHooks.ready(session, fixture, port)
 
     init { System.loadLibrary("adaptive-hev") }
+
+    external fun beginTunScope(address: ByteArray): Long
+    external fun finishTunScope(token: Long): LongArray?
+    external fun cancelTunScope(token: Long)
+
+    data class UdpReceiveFailure(
+        val category: String,
+        val code: String,
+        val errno: Int?,
+        val transportState: VpnState,
+        val controllerState: VpnState,
+    ) {
+        fun isStopCancellation() = transportState == VpnState.Stopping && controllerState == VpnState.Stopping &&
+            category == TransportCategory.CANCELLED.name &&
+            (code == TransportCode.SESSION_CANCELLED.name || code == TransportCode.FLOW_CANCELLED.name)
+    }
+
+    @Volatile var onUdpReceiveFailure: ((UUID, Thread, UdpReceiveFailure) -> Unit)? = null
+
+    internal fun failureRecorded(sessionId: UUID, state: VpnState, failure: TransportFailure) {
+        val observer = onUdpReceiveFailure ?: return
+        val site = failure.site
+        if (site.subsystem == TransportSubsystem.UDP && site.operation == TransportOperation.RECEIVE &&
+            site.protocol == TransportProtocol.UDP && site.direction == TransportDirection.INBOUND
+        ) {
+            observer(sessionId, Thread.currentThread(),
+                UdpReceiveFailure(failure.category.name, failure.code.name, failure.errno, state, VpnController.state.value))
+        }
+    }
+
+    // One scoped capture per instrumentation invocation. No Logcat or waits on relay workers.
+    @Volatile private var tcpCapture: TcpBoundaryCapture? = null
+
+    class TcpBoundaryCapture internal constructor(internal val scopedApplication: Boolean) {
+        private val count = AtomicInteger()
+        private val entries = ConcurrentLinkedQueue<String>()
+
+        internal fun add(port: Int, id: UUID, observation: String) {
+            if (count.incrementAndGet() <= 384) {
+                entries.add("TCP_RELAY session=$id attempt=${port - 39_060} $observation")
+            }
+        }
+
+        fun observations(): List<String> =
+            if (count.get() > 384) listOf("TCP_RELAY_OVERFLOW") else entries.toList()
+    }
+
+    fun beginTcpBoundaryCapture(scopedApplication: Boolean = false): TcpBoundaryCapture {
+        check(tcpCapture == null)
+        return TcpBoundaryCapture(scopedApplication).also { tcpCapture = it }
+    }
+
+    fun endTcpBoundaryCapture(capture: TcpBoundaryCapture) {
+        check(tcpCapture === capture)
+        tcpCapture = null
+    }
+
+    internal fun observeTcpOutcomes(target: InetAddress?, id: UUID, flows: FlowObserver): FlowObserver {
+        val capture = tcpCapture?.takeIf { target != null || it.scopedApplication } ?: return flows
+        return object : FlowObserver by flows {
+            override fun onOutcome(outcome: FlowRecord) {
+                flows.onOutcome(outcome)
+                if (outcome.port !in 39_060..39_187) return
+                val failure = outcome.failure
+                capture.add(outcome.port, id, "phase=outcome stage=${outcome.stage.name} " +
+                    "sent=${outcome.bytesToServer} read=${outcome.bytesFromServer} connectMs=${outcome.connectMillis} " +
+                    "category=${failure?.category?.name} code=${failure?.code?.name} errno=${failure?.errno} " +
+                    "operation=${failure?.operation?.name}")
+            }
+        }
+    }
+
+    internal fun tcpFirstRead(target: InetAddress?, id: UUID): ((Int, Int) -> Unit)? {
+        val capture = tcpCapture?.takeIf { target != null || it.scopedApplication } ?: return null
+        return { port, bytes ->
+            if (port in 39_060..39_187) capture.add(port, id, "phase=first-read bytes=$bytes")
+        }
+    }
 
     @Volatile var afterTcpPrepare: ((Socket) -> Unit)? = null
     @Volatile var beforePendingTcpClose: (() -> Unit)? = null
@@ -98,10 +187,13 @@ object TransportTestHooks {
 
     /** Положительный контроль отличается от пробы ровно отсутствием protect и bind. */
     suspend fun checkFixtureResource(target: InetAddress, certificateDer: ByteArray, protected: Boolean): Boolean =
-        fixtureProbeFailure(probeFixtureResource(target, certificateDer, protected)) == null
+        fixtureResourceFailure(target, certificateDer, protected) == null
 
     suspend fun fixtureControlFailure(target: InetAddress, certificateDer: ByteArray): String? =
-        fixtureProbeFailure(probeFixtureResource(target, certificateDer, protected = false))
+        fixtureResourceFailure(target, certificateDer, protected = false)
+
+    suspend fun fixtureResourceFailure(target: InetAddress, certificateDer: ByteArray, protected: Boolean): String? =
+        fixtureProbeFailure(probeFixtureResource(target, certificateDer, protected))
 
     private suspend fun probeFixtureResource(
         target: InetAddress,

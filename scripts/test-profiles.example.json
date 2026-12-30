@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "profiles": {
+    "DEVICE-ANDROID-A": {
+      "expectedModel": "Synthetic Android",
+      "adbSerial": "synthetic-android-a",
+      "transportTarget": "192.0.2.44"
+    },
+    "EMULATOR-ANDROID-A": {
+      "avd": "synthetic-avd",
+      "api": 35
+    },
+    "NETWORK-MOBILE-A": {
+      "label": "synthetic-mobile-a"
+    },
+    "NETWORK-MOBILE-B": {
+      "label": "synthetic-mobile-b"
+    },
+    "NETWORK-WIFI-A": {
+      "label": "synthetic-wifi"
+    },
+    "NETWORK-LAB-A": {
+      "label": "synthetic-lab"
+    },
+    "APP-A": {
+      "package": "example.synthetic.client"
+    },
+    "RESOURCE-A": {
+      "url": "https://service.example/fixture"
+    },
+    "CONDITIONS-A": {
+      "label": "synthetic-baseline"
+    }
+  }
+}

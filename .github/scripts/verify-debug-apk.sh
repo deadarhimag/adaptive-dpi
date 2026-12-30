@@ -108,7 +108,7 @@ if [[ -n "$expected" && "$fingerprint" != "$expected" ]]; then
 fi
 for file in "$apk" "$test_apk"; do
   if [[ "$(python3 scripts/apk-certificate.py "$file")" != "$fingerprint" ]]; then
-    echo "Подпись APK не удалось прочитать средством проверки для DEVICE-ANDROID-A." >&2
+    echo "Подпись APK не удалось прочитать средством проверки для эталонного Android." >&2
     exit 1
   fi
 done
@@ -187,5 +187,7 @@ info = {"commit": commit, "build": build, "certificateSha256": certificate,
         "checks": checks, "androidTests": result, "app": app, "test": test}
 if extended_results:
     info["extendedAndroidTests"] = json.loads(Path(extended_results).read_text(encoding="utf-8"))
+elif build == "local":
+    info["extendedAndroidTests"] = None
 print(json.dumps(info, ensure_ascii=False, indent=2))
 PY

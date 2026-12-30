@@ -1,11 +1,15 @@
 """Локальный TCP/UDP echo и фиксированный DNS A-ответ для Android-стенда."""
 
 import argparse
-from contextlib import ExitStack, nullcontext
+from contextlib import ExitStack, contextmanager, nullcontext
+from ipaddress import IPv4Address
 import http.server
 import itertools
 import json
 import os
+import errno
+import selectors
+import signal
 import socketserver
 import ssl
 import struct
@@ -23,6 +27,8 @@ ANSWER += bytes.fromhex("c00c000100010000003c0004c000022d")
 
 CONNECTIONS = itertools.count(1)
 OBSERVATION_LOCK = threading.Lock()
+TRACE_PORT = 39060
+TRACE_COUNT = 128
 
 
 class TcpObservation:
@@ -58,6 +64,36 @@ class TcpObservation:
         if first:
             self.record("payload-start" if self.fixture == "long" else "first-read")
 
+
+
+@contextmanager
+def traced_echo_ports(address, ports=range(TRACE_PORT, TRACE_PORT + TRACE_COUNT)):
+    if address != "127.0.0.1":
+        raise ValueError("traced TCP fixtures require IPv4 loopback")
+    with ExitStack() as lifetime, selectors.DefaultSelector() as selector:
+        for attempt, port in enumerate(ports):
+            server = lifetime.enter_context(bind_server(socketserver.ThreadingTCPServer, address, port, TcpEcho))
+            server.daemon_threads = True
+            server.timeout = 0
+            server.trace_attempt = attempt
+            selector.register(server, selectors.EVENT_READ, server)
+        bound = tuple(key.fileobj.server_address[1] for key in selector.get_map().values())
+        stopped = threading.Event()
+
+        def dispatch():
+            while not stopped.is_set():
+                for selected, _ in selector.select(timeout=0.1):
+                    selected.data.handle_request()
+
+        thread = threading.Thread(target=dispatch, daemon=True)
+        thread.start()
+        try:
+            yield bound
+        finally:
+            stopped.set()
+            thread.join(2)
+            if thread.is_alive():
+                raise RuntimeError("trace fixture selector did not stop")
 
 
 def record_tcp_read_fixture(attempt, connection, fields):
@@ -261,7 +297,16 @@ class FixtureCounter(socketserver.BaseRequestHandler):
         source = self.server.long_tcp
         with source.counter_lock:
             accepted = source.accepted
+        # Reviewed standalone mode keeps the bounded server-first handshake.
+        wait_for_disconnect = not getattr(self.server, "close_counter_immediately", False)
+        if wait_for_disconnect:
+            self.request.settimeout(4)
         self.request.sendall(struct.pack("!I", accepted))
+        if wait_for_disconnect:
+            try:
+                self.request.recv(1)
+            except TimeoutError:
+                pass
 
 
 def start_https(address, cert, key):
@@ -283,30 +328,166 @@ def start_held_tcp(address, counted_with, dynamic):
     raise OSError("Ядро не выделило свободный от резервирования порт held TCP.")
 
 
-def write_held_tcp_port(path, port):
+def start_fixture_counter(address, *, dynamic):
+    if not dynamic:
+        return socketserver.ThreadingTCPServer((address, 39057), FixtureCounter)
+    for _ in range(8):
+        server = bind_server(socketserver.ThreadingTCPServer, address, 0, FixtureCounter)
+        if server.server_address[1] not in range(39052, 39059):
+            return server
+        server.server_close()
+    raise OSError("Ядро не выделило свободный от резервирования порт счётчика.")
+
+
+def write_fixture_port(path, port):
     fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     with os.fdopen(fd, "wb") as stream:
         stream.write(f"{port}\n".encode("ascii"))
 
 
+BLOCKED_CONNECT_PORT = 39056
+SCOPE_PORTS = ((39188, 39189, 39190), (39191, 39192, 39193))
+
+
+def bind_server(factory, address, port, *args):
+    try:
+        return factory((address, port), *args)
+    except OSError as error:
+        if error.errno in {errno.EADDRINUSE, 10048}:
+            states = {}
+            for protocol in ("tcp", "tcp6", "udp", "udp6"):
+                try:
+                    rows = Path(f"/proc/net/{protocol}").read_text().splitlines()[1:]
+                except OSError:
+                    states[protocol] = None
+                else:
+                    states[protocol] = sorted(
+                        line.split()[3] for line in rows
+                        if int(line.split()[1].rsplit(":", 1)[1], 16) == port
+                    )
+            print("BIND_CONFLICT " + json.dumps({"port": port, "localSocketStates": states}), flush=True)
+        raise
+
+
+class HostedHttpsFixture(HttpsFixture):
+    def setup(self):
+        self.request.settimeout(10)
+        super().setup()
+
+
+def start_reviewed_https(address, cert, key, *, port=39054):
+    context = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+    context.load_cert_chain(cert, key)
+    with ExitStack() as lifetime:
+        server = lifetime.enter_context(bind_server(http.server.ThreadingHTTPServer, address, port, HostedHttpsFixture))
+        server.socket = context.wrap_socket(server.socket, server_side=True, do_handshake_on_connect=False)
+        lifetime.pop_all()
+        return server
+
+
+@contextmanager
+def servers_for(args):
+    with ExitStack() as lifetime:
+        servers = []
+
+        def start(server):
+            lifetime.enter_context(server)
+            peer = getattr(args, "peer", None)
+            if peer is not None:
+                server.verify_request = lambda request, client: client[0] == peer
+            servers.append(server)
+            return server
+
+        def add_probes(echo, dns, tls):
+            start(bind_server(socketserver.ThreadingTCPServer, args.bind, echo, TcpEcho))
+            start(bind_server(socketserver.UDPServer, args.bind, echo, UdpEcho))
+            start(bind_server(socketserver.UDPServer, args.bind, dns, DnsFixture))
+            if args.https_certificate:
+                start(start_reviewed_https(args.bind, args.https_certificate, args.https_key, port=tls))
+
+        add_probes(39052, 39053, 39054)
+        if args.scope_probes:
+            for ports in SCOPE_PORTS:
+                add_probes(*ports)
+        if args.trace_tcp:
+            lifetime.enter_context(traced_echo_ports(args.bind))
+        counter_port = None
+        if args.extended:
+            long_tcp = start(bind_server(LongTcpServer, args.bind, 39055))
+            counter = start(start_fixture_counter(args.bind, dynamic=True))
+            counter.long_tcp = long_tcp
+            counter_port = counter.server_address[1]
+            if counter_port == BLOCKED_CONNECT_PORT:
+                raise RuntimeError("counter port conflicts with reserved blocked SYN target")
+        yield servers, counter_port
+
+
+def serve_fixture(args, stopped):
+    try:
+        with servers_for(args) as (servers, counter_port):
+            with selectors.DefaultSelector() as selector:
+                for server in servers:
+                    if isinstance(server, socketserver.ThreadingMixIn):
+                        server.daemon_threads = True
+                    server.timeout = 0
+                    selector.register(server, selectors.EVENT_READ, server)
+                if not stopped.is_set():
+                    if counter_port is not None:
+                        print(f"COUNTER_PORT {counter_port}", flush=True)
+                    print("ready", flush=True)
+                while not stopped.is_set():
+                    for selected, _ in selector.select(timeout=0.1):
+                        selected.data.handle_request()
+    except Exception:
+        print("FIXTURE_RELEASE failed-start-or-io", flush=True)
+        raise
+    print("FIXTURE_RELEASE closed", flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--peer", type=lambda value: str(IPv4Address(value)))
     parser.add_argument("--https-certificate")
     parser.add_argument("--https-key")
     parser.add_argument("--extended", action="store_true")
     parser.add_argument("--held-tcp-port-file")
+    parser.add_argument("--counter-port-file")
     parser.add_argument("--repeated-origin", action="store_true")
     parser.add_argument("--d01-peer-evidence", type=Path)
+    parser.add_argument("--trace-tcp", action="store_true")
+    parser.add_argument("--scope-probes", action="store_true")
+    parser.add_argument("--confirm-basic-release", action="store_true")
     args = parser.parse_args()
     if bool(args.https_certificate) != bool(args.https_key):
         parser.error("Для HTTPS укажите сертификат и ключ.")
     if args.held_tcp_port_file is not None and not args.extended:
         parser.error("--held-tcp-port-file требует --extended.")
+    if args.counter_port_file is not None and (not args.extended or args.bind != "127.0.0.1"
+            or args.counter_port_file == args.held_tcp_port_file):
+        parser.error("--counter-port-file requires Extended IPv4 loopback and its own file")
     if args.repeated_origin and (not args.extended or args.d01_peer_evidence is not None):
         parser.error("--repeated-origin requires Extended without D01 evidence")
     if args.d01_peer_evidence is not None and args.extended:
         parser.error("--d01-peer-evidence is incompatible with --extended")
+    if args.scope_probes and (args.bind != "127.0.0.1" or not args.https_certificate or not args.trace_tcp):
+        parser.error("Проверкам UID нужны IPv4 loopback, TLS и отдельная TCP-трасса.")
+    if args.peer is not None and (args.trace_tcp or args.scope_probes or args.extended or args.https_certificate):
+        parser.error("--peer применяется только к базовой фикстуре C-1.")
+    if args.confirm_basic_release and (
+        args.bind != "127.0.0.1" or not args.https_certificate or args.peer is not None
+        or args.extended or args.scope_probes or args.trace_tcp or args.d01_peer_evidence is not None
+        or args.repeated_origin or args.held_tcp_port_file is not None
+    ):
+        parser.error("--confirm-basic-release requires the dedicated TLS Basic fixture on loopback")
+    if args.peer is not None or args.trace_tcp or args.scope_probes or args.confirm_basic_release:
+        if (args.repeated_origin or args.d01_peer_evidence is not None or args.held_tcp_port_file is not None
+                or args.counter_port_file is not None):
+            parser.error("Параметры 1Б несовместимы с D01, origin и held TCP в одном сеансе.")
+        stopped = threading.Event()
+        signal.signal(signal.SIGTERM, lambda *_: stopped.set())
+        serve_fixture(args, stopped)
+        return
     address = args.bind
     d01_evidence = nullcontext() if args.d01_peer_evidence is None else args.d01_peer_evidence.open("x", encoding="ascii")
     with (
@@ -332,13 +513,16 @@ def main():
             held_tcp = listeners.enter_context(
                 start_held_tcp(address, long_tcp, dynamic=args.held_tcp_port_file is not None)
             )
-            counter = listeners.enter_context(socketserver.ThreadingTCPServer((address, 39057), FixtureCounter))
+            counter = listeners.enter_context(start_fixture_counter(address, dynamic=args.counter_port_file is not None))
             counter.long_tcp = long_tcp
             servers.extend((held_tcp, counter))
+            counter.close_counter_immediately = True
         for server in servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         if args.held_tcp_port_file is not None:
-            write_held_tcp_port(args.held_tcp_port_file, held_tcp.server_address[1])
+            write_fixture_port(args.held_tcp_port_file, held_tcp.server_address[1])
+        if args.counter_port_file is not None:
+            write_fixture_port(args.counter_port_file, counter.server_address[1])
         print("ready", flush=True)
         dns.serve_forever()
 

@@ -1,5 +1,43 @@
 {
   "schemaVersion": 1,
+  "testProfiles": [
+    {
+      "id": "DEVICE-ANDROID-A",
+      "kind": "physical-device"
+    },
+    {
+      "id": "EMULATOR-ANDROID-A",
+      "kind": "emulator"
+    },
+    {
+      "id": "NETWORK-MOBILE-A",
+      "kind": "mobile"
+    },
+    {
+      "id": "NETWORK-MOBILE-B",
+      "kind": "mobile"
+    },
+    {
+      "id": "NETWORK-WIFI-A",
+      "kind": "wifi"
+    },
+    {
+      "id": "NETWORK-LAB-A",
+      "kind": "lab"
+    },
+    {
+      "id": "APP-A",
+      "kind": "app"
+    },
+    {
+      "id": "RESOURCE-A",
+      "kind": "resource"
+    },
+    {
+      "id": "CONDITIONS-A",
+      "kind": "conditions"
+    }
+  ],
   "scenarios": [
     {
       "id": "S1-RELAY-AUTH-01",
@@ -133,7 +171,7 @@
         "1.5"
       ],
       "mechanism": "Транспорт через TUN из отдельного UID",
-      "preconditions": "Дано системное согласие, стенд запущен",
+      "preconditions": "Системное согласие и синтетический стенд. Группе изоляции приложений нужны HTTPS с сертификатом стенда и два трассируемых TCP-потока.",
       "inputs": "TCP, UDP, DNS, HTTPS с фиксированным содержимым",
       "events": "Два сеанса Start/Stop, обмен через VPN, проверка сети из отдельного пакета",
       "expected": "Данные совпадают и исходный маршрут возвращается",
@@ -141,10 +179,13 @@
       "acceptance": "Независимый UID наблюдает активную сеть VPN только между Start и Stop, содержимое и чистые итоговые счётчики",
       "environment": "AVD API 34",
       "suites": [
-        "Android CI, базовый"
+        "Android CI, базовый",
+        "Android CI, изоляция приложений"
       ],
       "implementation": [
         "ApplicationTransportInstrumentedTest#separatePackageUsesTcpUdpDnsAndHttpsAcrossTwoVpnSessions",
+        "ApplicationTransportInstrumentedTest#excludedUidTransfersWithoutAddingTunPackets",
+        "ApplicationTransportInstrumentedTest#concurrentExcludedTaggedTcpStaysOutsideRelay",
         "TunTransportInstrumentedTest#tcpUdpAndDnsTraverseTunAcrossTwoSessions"
       ],
       "limitations": "Проверка на коротких потоках. Односторонняя длительная UDP-активность выделена отдельно."
@@ -537,6 +578,57 @@
         "scripts/test-physical-android.ps1"
       ],
       "limitations": "Требуются реальное ядро, маршруты, интерфейсы, разрешение пользователя и отдельное решение по безопасности раннера."
+    },
+    {
+      "id": "S1-TUN-STABILITY-01",
+      "stage": 1,
+      "requirements": [
+        "TRANSPORT-REV-001",
+        "TRANSPORT-REV-002",
+        "LAB-REGISTRY-001",
+        "DV-1B-004"
+      ],
+      "mechanism": "Граница отказа TCP по событиям VPN, HEV и TCP-фикстуры",
+      "preconditions": "P1. Внешнее ревью задания, отдельный допуск, выделенный чистый Qwen AVD API 34, проверенный исходный ZIP и независимо закреплённая инфраструктура 32dc62c, проверенные HEV и SDK.",
+      "inputs": "Обычный синтетический TCP/UDP/DNS через эмуляторный адрес loopback хоста, повторные сеансы и 281 число по 4 байта в 70-секундной отправке. Loopback хоста.",
+      "events": "Защищённая установка, системное согласие, затем каждый исходный метод один раз с отдельным результатом. Сопоставить порядковые границы Android и события handler-start/command-read/payload-start/finish, счётчики, стадии VPN и стек. При неполном запуске остановиться, сохранить статус и удалить установленные пакеты.",
+      "expected": "Штатные байты и освобождение ресурсов. Для воспроизведения собрать границу отказа. Отсутствие handler-start означает отсутствие доказанного входа в обработчик.",
+      "forbidden": "Устройство кроме подтверждённого AVD, повышение лимитов тестов, автоматический повтор, сетевые настройки, общий тест с iptables, сравнение несинхронизированных часов.",
+      "acceptance": "Точный класс и имя метода, полная парность статусов AndroidJUnitRunner, исходные границы байтов и времени. Отрицательные контроли пропуска, частичного чтения со сбросом, потери границ Logcat, чужого метода, подмены infra и утраты ADB-транспорта. TUN проверяется двумя полными согласованными списками. Контроли TRIAGE-REV-003 охватывают отказ чтения, обрыв, несовпадение и остаточный TUN. Первичные protocol, Logcat, host TCP_EVENT, APK SHA, среда, cleanup и status.json.",
+      "environment": "Qwen Windows AVD с WHPX. Codex Windows/Linux для оракулов без устройства.",
+      "suites": [
+        "Qwen-AVD-P1"
+      ],
+      "implementation": [
+        "scripts/test-lab/qwen-avd.py",
+        "TunTransportInstrumentedTest#tcpUdpAndDnsTraverseTunAcrossTwoSessions",
+        "ExtendedTunTransportInstrumentedTest#repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources",
+        "ExtendedTunTransportInstrumentedTest#tcpUploadSurvivesSeventySecondsThroughTun"
+      ],
+      "limitations": "На 3fbf5b9 Stop UDP прошёл, затем девятый нагрузочный сеанс получил read reset. Следующий разрешённый опыт коррелирует стадии приложения и события fixture по порядковому номеру назначения. Сбор ограничен по объёму и времени. Смена портов может изменить порядок приёма. Полный Android-набор остаётся отдельным."
+    },
+    {
+      "id": "S1-TCP-PROGRESS-01",
+      "stage": 1,
+      "requirements": [
+        "ADAPT-REQ-001",
+        "LAB-REGISTRY-001"
+      ],
+      "mechanism": "Направленные наблюдения полезных данных и пауз после первого успешного обмена",
+      "preconditions": "Обычный пользователь, доступен TCP loopback и Python. Самостоятельный запуск хостового контроля.",
+      "inputs": "Детерминированные байты стенда. До восьми одновременных соединений, без реального трафика.",
+      "events": "Ранний успех и последующий EOF, паузы и восстановление, отсутствие прогресса, односторонний участок, медленный сервер, потеря в локальном тестовом реле, параллельные остановки, RST после двусторонней передачи, контроль штатного FIN, снижение объёма, повторное подключение приложения и позднее наблюдение старого поколения.",
+      "expected": "Целые данные и правильный порядок до и после пауз. Оракул знает точку задержки из фикстуры. Наблюдение паузы само по себе оставляет причину неизвестной.",
+      "forbidden": "Диагностические разрывы исправных соединений, повтор запроса, изменение сети, приписывание причины по одному RST, EOF или тайм-ауту.",
+      "acceptance": "Сверить точные байты и неожиданный EOF на сокете, отдельно сверить оба направления. Проверить паузу через bounded read, положительный контроль медленного сервера и освобождение via ExitStack.",
+      "environment": "Codex Windows и Linux qualification-host. Максимум восемь соединений и timeout сокета до двух секунд.",
+      "suites": [
+        "CHECK-1B-TRANSPORT-PROGRESS"
+      ],
+      "implementation": [
+        "scripts/tests/test_transport_progress.py"
+      ],
+      "limitations": "Локальный прямой контроль, синтетическое реле только в подслучае отказа. Аналитическая классификация, Android и рабочие длительности ждут согласования."
     }
   ]
 }

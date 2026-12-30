@@ -8,7 +8,7 @@ blocked() {
 }
 
 serial_state() {
-  local seconds=$1 result status=0
+  local seconds=$1 serial=${2:-emulator-5556} result status=0
   local -a codes
   result=$(
     if timeout "${seconds}s" "$ANDROID_HOME/platform-tools/adb" devices 2>/dev/null | python3 -c '
@@ -45,10 +45,10 @@ for row in rows:
     if not ((len(state) == 1 and state[0] in states) or state[:2] == [b"no", b"permissions"]):
         sys.exit(1)
     seen.add(serial)
-    if serial == b"emulator-5556":
+    if serial == sys.argv[1].encode("ascii"):
         result = {b"device": "adb-serial-device", b"offline": "adb-serial-offline"}.get(state[0], "adb-serial-other")
 print(result)
-' 2>/dev/null; then
+' "$serial" 2>/dev/null; then
       exit 0
     else
       codes=("${PIPESTATUS[@]}")
@@ -62,6 +62,12 @@ print(result)
     *) printf '%s\n' adb-invalid; return 1 ;;
   esac
 }
+
+if [[ "${1:-}" == --basic-serial-state ]]; then
+  [[ $# == 1 && -n "${ANDROID_HOME:-}" ]] || blocked adb-query
+  serial_state 2 emulator-5554
+  exit "$?"
+fi
 
 case "${1:-}" in
   '') wait_seconds=0 ;;
