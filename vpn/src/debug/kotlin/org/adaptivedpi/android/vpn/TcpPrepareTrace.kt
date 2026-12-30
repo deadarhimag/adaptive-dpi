@@ -12,10 +12,28 @@ class TcpPrepareTrace internal constructor(
 ) {
     private data class State(val stage: TcpPrepareStage, val socket: Socket? = null)
 
+    private enum class Ingress { NOT_SEEN, SLOT_BUSY, REQUEST_SEEN, AMBIGUOUS }
+
     private var state = State(TcpPrepareStage.UNOBSERVED)
+    private var ingress = Ingress.NOT_SEEN
 
     @Synchronized
-    fun stage(): String = state.stage.name
+    fun snapshot(): Pair<String, String> = state.stage.name to ingress.name
+
+    @Synchronized
+    internal fun registrationBusy() {
+        ingress = Ingress.SLOT_BUSY
+    }
+
+    @Synchronized
+    internal fun noteRequest(session: UUID, endpoint: InetSocketAddress) {
+        if (this.session != session || this.endpoint != endpoint) return
+        ingress = when (ingress) {
+            Ingress.NOT_SEEN -> Ingress.REQUEST_SEEN
+            Ingress.REQUEST_SEEN -> Ingress.AMBIGUOUS
+            Ingress.SLOT_BUSY, Ingress.AMBIGUOUS -> ingress
+        }
+    }
 
     @Synchronized
     fun completePrepared(socket: Socket, prepared: CompletableFuture<Pair<Socket, Thread>>): Boolean {
