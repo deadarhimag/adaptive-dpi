@@ -10,8 +10,11 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
@@ -32,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.File
+import java.util.UUID
 import java.util.concurrent.ConcurrentLinkedQueue
 
 class BuildAndDiagnosticsUiTest {
@@ -73,22 +77,32 @@ class BuildAndDiagnosticsUiTest {
     @Test
     fun individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel() {
         val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
+        val reportDialog = isDialog() and hasAnyDescendant(hasText(DiagnosticCode.SaveFailed.description))
+        val technical = hasAnyAncestor(reportDialog) and
+            hasText(string(R.string.diagnostic_technical)) and hasClickAction() and isEnabled()
+        var eventId: UUID? = null
         VpnDiagnostics.record(DiagnosticCode.SaveFailed)
-        compose.waitUntil(timeoutMillis = 5_000) {
-            VpnDiagnostics.events.value.any { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
-        }
-        val event = VpnDiagnostics.events.value.first { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
         try {
-            compose.onNodeWithText(string(R.string.diagnostic_technical)).performClick()
+            // Публикация события может опережать появление диалога в семантике Compose.
+            compose.waitUntil(timeoutMillis = 5_000) {
+                val event = VpnDiagnostics.events.value.firstOrNull {
+                    it.id !in previous && it.code == DiagnosticCode.SaveFailed
+                } ?: return@waitUntil false
+                eventId = event.id
+                compose.onAllNodes(technical).fetchSemanticsNodes().size == 1
+            }
+            compose.onNode(technical).performClick()
             compose.onNodeWithText(string(R.string.diagnostic_export_error)).performScrollTo().performClick()
             compose.onNodeWithText(string(R.string.diagnostic_save)).assertIsDisplayed()
             compose.onNodeWithText(string(R.string.diagnostic_share)).assertIsDisplayed()
             compose.onNodeWithText(string(R.string.cancel)).performClick()
             compose.onNodeWithText(string(R.string.diagnostic_preview)).assertExists()
         } finally {
-            VpnDiagnostics.acknowledge(event.id)
-            compose.waitUntil(timeoutMillis = 5_000) {
-                VpnDiagnostics.events.value.none { it.id == event.id && !it.acknowledged }
+            eventId?.let { id ->
+                VpnDiagnostics.acknowledge(id)
+                compose.waitUntil(timeoutMillis = 5_000) {
+                    VpnDiagnostics.events.value.none { it.id == id && !it.acknowledged }
+                }
             }
         }
     }
