@@ -142,9 +142,9 @@ internal fun AdaptiveDpiApp(
         ) {
             when (screen) {
                 Screen.Home -> ScreenContent(R.string.app_name) {
-                    crashBannerEvent(diagnosticEvents)?.let { notice ->
+                    crashBannerNotice(diagnosticEvents, vpnEventHistory, vpnState.canStart)?.let { notice ->
                         CrashBanner(
-                            event = notice,
+                            notice = notice,
                             canStartVpn = vpnState.canStart && !resourcesBlocked,
                             onStartVpn = onStartVpn,
                             onSave = onSaveDiagnostic,
