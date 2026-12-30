@@ -299,20 +299,28 @@ if [[ "$mode" == --extended ]]; then
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
   blackhole_installed=true
   # Сохраняем только структурированные маркеры отказа. Raw logcat и stderr не выгружаются.
-  exec {extended_log_fd}> >(LC_ALL=C awk '
+  exec {extended_log_fd}> >(LC_ALL=C awk -v session_timeout_log="$log_dir/repeated-session-timeouts.log" '
     BEGIN {
       n = "[0-9]{1,19}"
       b = "(true|false)"
       iteration = "(warmup|measured)/" n
       upload = "^tcpUpload phase=writeInt failedOrdinal=" n " completedWrites=" n "$"
       exchange = "^repeatedSessions phase=(tcpConnect|tcpWrite|tcpReadFully) iteration=" iteration " worker=" n " exchange=" n "$"
+      sessionIteration = "(preflight|warmup/[12]|measured/([1-9]|10))"
+      sessionTimeout = "^repeatedSessionTimeout (phase=(engineRunning|fixtureRoute|sessionIdle) iteration=" sessionIteration \
+        "|phase=(preflightReceiverWait|preflightSnapshot|preflightJournal) iteration=preflight" \
+        "|phase=resourceSettle iteration=measured/([1-9]|10)" \
+        "|phase=activityCleanupIdle iteration=activity)$"
       prefix = "^repeatedSessions phase=verifyCounters iteration=" iteration " snapshot="
       counters = prefix "examined sameSession=" b " beforeSessionKnown=" b " lastSessionKnown=" b \
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
         " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
     }
-    $0 ~ upload || $0 ~ exchange || $0 ~ (prefix "none$") || $0 ~ counters {
-      if (++accepted <= 1024) { print; fflush() }
+    $0 ~ upload || $0 ~ exchange || $0 ~ (prefix "none$") || $0 ~ counters || $0 ~ sessionTimeout {
+      if (++accepted <= 1024) {
+        if ($0 ~ sessionTimeout) { print > session_timeout_log; fflush(session_timeout_log) }
+        else { print; fflush() }
+      }
     }
     END { if (accepted > 1024) exit 3 }
   ' > "$log_dir/extended-live.log" 2>/dev/null)
