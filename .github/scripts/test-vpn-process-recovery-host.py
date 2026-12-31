@@ -252,7 +252,17 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(48, baseline.verify(path, consent)["executed"])
+            self.assertEqual(50, baseline.verify(path, consent)["executed"])
+            for klass, methods in baseline.LANGUAGE_CLASSES.items():
+                target_suite = next(node for node in suites if node.find(f"./testcase[@classname='{klass}']") is not None)
+                for method in methods:
+                    target = target_suite.find(f"./testcase[@name='{method}']")
+                    target_suite.remove(target)
+                    ET.ElementTree(suites).write(report, encoding="utf-8")
+                    with self.assertRaises(ValueError) as missing:
+                        baseline.verify(path, consent)
+                    self.assertIn(method, str(missing.exception))
+                    target_suite.append(target)
             for method in ("appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites",
                            "navigationAndPaneWidthFollowWindowAndFontScale"):
                 owner = next(node for node in suites if node.find(f"./testcase[@name='{method}']") is not None)
