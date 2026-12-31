@@ -17,7 +17,11 @@ internal fun errnoOfCause(error: Throwable): Int? =
 
 internal fun TransportSessionDiagnostics.reporter() = TransportFailureReporter(
     errnoOf = ::errnoOfCause,
-    sink = { failure -> record(state, failure) },
+    sink = { failure ->
+        val phase = state
+        TransportTestHooks.failureRecorded(id, phase, failure)
+        record(phase, failure)
+    },
 )
 
 internal class NativeTransportObserver(private val diagnostics: TransportSessionDiagnostics) {

@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "requirement": "docs/DOMAIN_FILTERING.md#сопоставление-и-приоритет",
+  "cases": [
+    {"id":"global-off","policy":{"enabled":false,"apps":{"browser":true}},"rules":[{"domain":"ads.example","scope":"branch","category":"ads"}],"name":"ads.example","app":"browser","expected":["allow","disabled",[]]},
+    {"id":"disabled-app","policy":{"apps":{"browser":false}},"rules":[{"domain":"ads.example","scope":"branch","category":"ads"}],"name":"ads.example","app":"browser","expected":["allow","disabled",[]]},
+    {"id":"unknown-app-global","policy":{"apps":{"browser":false}},"rules":[{"domain":"ads.example","scope":"branch","category":"ads"},{"domain":"ads.example","scope":"branch","action":"allow","app":"browser"}],"name":"ads.example","expected":["block","rule",["ads.example"]]},
+    {"id":"unknown-app-no-app-rule","rules":[{"domain":"app.example","scope":"exact","app":"browser"}],"name":"app.example","expected":["allow","no_rule",[]]},
+    {"id":"exception-over-app-block","rules":[{"domain":"x.open.example","scope":"exact","app":"browser"},{"domain":"open.example","scope":"branch","action":"allow"}],"name":"x.open.example","app":"browser","expected":["allow","user_exception",["open.example"]]},
+    {"id":"app-exception-over-global","rules":[{"domain":"open.example","scope":"branch","action":"allow","app":"browser"},{"domain":"x.open.example","scope":"exact","action":"allow"}],"name":"x.open.example","app":"browser","expected":["allow","user_exception",["open.example"]]},
+    {"id":"exact-exception-leaves-descendants","rules":[{"domain":"root.example","scope":"branch"},{"domain":"private.root.example","scope":"exact","action":"allow"}],"name":"child.private.root.example","expected":["block","rule",["root.example"]]},
+    {"id":"exact-leaves-descendants","rules":[{"domain":"root.example","scope":"exact"}],"name":"child.root.example","expected":["allow","no_rule",[]]},
+    {"id":"children-only-keeps-apex","rules":[{"domain":"root.example","scope":"subdomains"}],"name":"root.example","expected":["allow","no_rule",[]]},
+    {"id":"children-only-blocks-deep","rules":[{"domain":"root.example","scope":"subdomains"}],"name":"deep.leaf.root.example","expected":["block","rule",["root.example"]]},
+    {"id":"deep-basis","rules":[{"domain":"root.example","scope":"branch","category":"trackers","reliable":false},{"domain":"other.root.example","scope":"branch","category":"ads"}],"name":"a.other.root.example","expected":["block","rule",["other.root.example"]]},
+    {"id":"subdomains-before-branch","rules":[{"domain":"root.example","scope":"branch","category":"trackers","reliable":false},{"domain":"root.example","scope":"subdomains","category":"ads"}],"name":"a.root.example","expected":["block","rule",["root.example"]]},
+    {"id":"catalog-conflict","rules":[{"domain":"ads.example","scope":"exact","category":"ads"},{"domain":"ads.example","scope":"exact","category":"trackers"}],"name":"ads.example","expected":["allow","ambiguous_classification",["ads.example"]]},
+    {"id":"unreliable-catalog","rules":[{"domain":"ads.example","scope":"exact","category":"ads","reliable":false}],"name":"ads.example","expected":["allow","ambiguous_classification",["ads.example"]]},
+    {"id":"disabled-category","policy":{"categories":[]},"rules":[{"domain":"ads.example","scope":"exact","category":"ads"}],"name":"ads.example","expected":["allow","no_rule",[]]},
+    {"id":"disabled-category-with-user-rule","policy":{"categories":[]},"rules":[{"domain":"ads.example","scope":"exact","category":"ads"},{"domain":"ads.example","scope":"exact"}],"name":"ads.example","expected":["block","rule",["ads.example"]]},
+    {"id":"invalid-name","rules":[{"domain":"ads.example","scope":"exact"}],"name":"ads..example","expected":["allow","unknown_or_ambiguous_name",[]]},
+    {"id":"ambiguous-name","rules":[{"domain":"ads.example","scope":"exact"}],"name":"ads.example","ambiguous":true,"expected":["allow","unknown_or_ambiguous_name",[]]},
+    {"id":"label-boundary","rules":[{"domain":"ads.example","scope":"branch"}],"name":"notads.example","expected":["allow","no_rule",[]]},
+    {"id":"normalization","rules":[{"domain":"xn--bcher-kva.example","scope":"exact"}],"name":"BÜCHER.EXAMPLE.","expected":["block","rule",["xn--bcher-kva.example"]]},
+    {"id":"protected-suffix","rules":[{"domain":"example","scope":"branch"}],"reject":true},
+    {"id":"protected-shared-zone","rules":[{"domain":"Shared.Example.","scope":"branch"}],"reject":true}
+  ]
+}
