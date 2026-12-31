@@ -125,6 +125,45 @@ def fake_adb(arguments):
 
 
 class AndroidRunnerHostTest(unittest.TestCase):
+    def test_android_boot_requires_successful_adb_query(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        _, start, rest = runner.partition("\ndeadline=$((SECONDS + 300))\n")
+        wait, end, _ = rest.partition("\ndone\n")
+        self.assertTrue(start and end)
+        # Drive the real wait loop with synthetic ADB results and a deterministic deadline.
+        shell = (
+            'set -euo pipefail\n'
+            'adb=mock-adb serial=emulator-5554 emulator_pid=123\n'
+            'kill() { [[ "$*" == "-0 123" ]]; }\n'
+            'fail() { printf "%s\\n" "$1" >&2; exit 1; }\n'
+            'sleep() { [[ "$1" == 2 ]]; if [[ "$MOCK_EXHAUST" == true ]]; then SECONDS=$deadline; fi; }\n'
+            'timeout() {\n'
+            '  [[ "$*" == "5s mock-adb -s emulator-5554 shell getprop sys.boot_completed" ]] || return 99\n'
+            '  local count=$(<attempts)\n'
+            '  printf "%s\\n" "$((count + 1))" > attempts\n'
+            '  if (( count == 0 )); then printf "%s\\r\\n" "$MOCK_BOOT"; return "$MOCK_STATUS"; fi\n'
+            '  printf "1\\r\\n"\n'
+            '}\n'
+        ) + start + wait + end
+        for boot, status, exhaust, expected_attempts, expected_exit in (
+            ("1", 0, "false", 1, 0),
+            ("0", 0, "false", 2, 0),
+            ("1", 42, "false", 2, 0),
+            ("1", 124, "true", 1, 1),
+        ):
+            with self.subTest(boot=boot, status=status, exhaust=exhaust), tempfile.TemporaryDirectory() as directory:
+                attempts = Path(directory) / "attempts"
+                attempts.write_text("0\n", encoding="ascii")
+                env = {**os.environ, "MOCK_BOOT": boot, "MOCK_STATUS": str(status), "MOCK_EXHAUST": exhaust}
+                env.pop("BASH_ENV", None)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"),
+                    cwd=directory, env=env, capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(expected_exit, process.returncode, process.stderr)
+                self.assertEqual(expected_attempts, int(attempts.read_text(encoding="ascii")))
+
     def test_early_setup_failure_preserves_exit_and_reports_phase(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         sha = "a" * 40
