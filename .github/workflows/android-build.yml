@@ -227,6 +227,10 @@ jobs:
         with:
           name: >-
             extended-transport-results-${{ github.run_number }}.${{ github.run_attempt }}${{
+              steps.extended_transport_tests.outcome == 'success' &&
+              steps.extended_transport_tests.outputs.extended_long_dial == 'socketCreated' &&
+              '-same-dial-socketCreated' || ''
+            }}${{
               steps.extended_transport_tests.outcome == 'failure' && (
               steps.extended_transport_tests.outputs.extended_failure_phase == 'setup' && '-phase-setup' ||
               steps.extended_transport_tests.outputs.extended_failure_phase == 'saf-preflight' && '-phase-saf-preflight' ||

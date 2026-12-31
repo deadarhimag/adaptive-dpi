@@ -353,6 +353,10 @@ cleanup() {
           --long-dial-witness "$long_dial_dir/witness" "$log_dir/extended-instrumentation.log" 2>/dev/null) &&
         [[ "$long_dial_result" =~ ^Extended\ long\ dial\ qualification=(socketCreated|bindUnavailable|armUnavailable|admissionUnconfirmed|markerMissing)$ ]]; then
       printf '%s\n' "$long_dial_result" || true
+      if (( status == 0 )) && [[ -n "$extended_phase_output" &&
+          "$long_dial_result" == 'Extended long dial qualification=socketCreated' ]]; then
+        { printf '%s\n' 'extended_long_dial=socketCreated' >> "$extended_phase_output"; } 2>/dev/null || true
+      fi
     fi
     rm -f -- "$long_dial_dir/witness" || true
     rmdir -- "$long_dial_dir" || true
