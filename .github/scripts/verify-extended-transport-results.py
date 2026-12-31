@@ -363,10 +363,16 @@ def failure_annotation(instrumentation, filtered_log, include_connect_category=F
     return annotation
 
 
+def junit_outcome_counts(completed):
+    outcomes = [OUTCOMES[status] for status in completed.values()]
+    return {"failures": str(outcomes.count("failure")), "errors": str(outcomes.count("error")),
+            "skipped": str(outcomes.count("skipped"))}
+
+
 def write_junit(path, completed, elapsed, class_name=SUITE):
     suite = ET.Element("testsuite", name=class_name, tests=str(len(completed)))
-    for outcome, attribute in (("failure", "failures"), ("error", "errors"), ("skipped", "skipped")):
-        suite.set(attribute, str(sum(OUTCOMES[status] == outcome for status in completed.values())))
+    for attribute, value in junit_outcome_counts(completed).items():
+        suite.set(attribute, value)
     if elapsed is not None:
         suite.set("time", elapsed)
     for method, status in completed.items():
@@ -378,7 +384,21 @@ def write_junit(path, completed, elapsed, class_name=SUITE):
     ET.ElementTree(suite).write(path, encoding="utf-8", xml_declaration=True)
 
 
-def verify_junit(path, class_name=SUITE, tests=TESTS):
+class JUnitTestResultError(ValueError):
+    """The JUnit rejection agrees with an already parsed non-passing test."""
+
+
+def junit_matches_outcomes(suite, cases, completed):
+    if any(suite.get(key) != value for key, value in junit_outcome_counts(completed).items()):
+        return False
+    for case in cases:
+        outcome = OUTCOMES[completed[case.get("name")]]
+        if [child.tag for child in case] != ([outcome] if outcome else []):
+            return False
+    return True
+
+
+def verify_junit(path, class_name=SUITE, tests=TESTS, *, completed=None):
     suite = ET.parse(path).getroot()
     cases = suite.findall("testcase")
     expected = {(class_name, name) for name in tests}
@@ -386,8 +406,13 @@ def verify_junit(path, class_name=SUITE, tests=TESTS):
         raise ValueError("В JUnit XML неверный набор тестов")
     if len(cases) != len(tests) or {(case.get("classname"), case.get("name")) for case in cases} != expected:
         raise ValueError("В JUnit XML отсутствует тест или есть дубликат")
-    if any(suite.get(key) != "0" for key in ("failures", "errors", "skipped")) or any(len(case) for case in cases):
-        raise ValueError("JUnit XML содержит ошибку, отказ или пропуск")
+    inconsistent = completed is not None and not junit_matches_outcomes(suite, cases, completed)
+    has_result_errors = any(suite.get(key) != "0" for key in ("failures", "errors", "skipped"))
+    if inconsistent or has_result_errors or any(len(case) for case in cases):
+        message = "JUnit XML содержит ошибку, отказ или пропуск"
+        if completed is not None and not inconsistent:
+            raise JUnitTestResultError(message)
+        raise ValueError(message)
     return {"executed": len(cases), "failed": 0, "errors": 0, "skipped": 0, "tests": sorted(tests)}
 
 
@@ -493,14 +518,18 @@ def main():
             scope_results = {"tracedExchanges": 2, "tunScopeCounts": verify_scope_uid(args.application_scope_uid)}
         failure_kind = "io"
         write_junit(args.junit, completed, elapsed, suite)
-        failure_kind = "test-result"
-        result = verify_junit(args.junit, suite, tests)
+        failure_kind = "junit-xml"
+        result = verify_junit(args.junit, suite, tests, completed=completed if suite == SUITE else None)
         result.update(scope_results)
         failure_kind = "io"
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, ET.ParseError) as error:
         if suite == SUITE:
-            report_extended_verifier_failure("io" if isinstance(error, OSError) else failure_kind)
+            if isinstance(error, OSError):
+                failure_kind = "io"
+            elif isinstance(error, JUnitTestResultError):
+                failure_kind = "test-result"
+            report_extended_verifier_failure(failure_kind)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
     print(f"{label}: выполнено {result['executed']}, ошибок 0, пропусков 0.")
 
