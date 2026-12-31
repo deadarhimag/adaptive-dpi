@@ -22,6 +22,7 @@ import org.adaptivedpi.android.vpn.diagnostics.CleanupIssue
 import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.ExceptionKind
 import org.adaptivedpi.android.vpn.diagnostics.VpnCleanupDetails
+import org.adaptivedpi.android.vpn.diagnostics.transportCountPrefix
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.io.FileDescriptor
@@ -63,6 +64,7 @@ data class TransportSnapshot(
     val sessionId: UUID? = null,
     val finalized: Boolean = false,
 ) {
+    val errorsCountPrefix: String get() = errors.transportCountPrefix()
     val transferred get() = tunSentPackets > 0 && tunReceivedPackets > 0 && sentBytes > 0 && receivedBytes > 0
 }
 
