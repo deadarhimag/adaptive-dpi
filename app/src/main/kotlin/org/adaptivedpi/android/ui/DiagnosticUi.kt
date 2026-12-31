@@ -24,15 +24,24 @@ import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticErrorReportSnapshot
 
 @Composable
-internal fun DiagnosticHistory(events: List<DiagnosticEvent>, open: (DiagnosticEvent) -> Unit) {
+internal fun DiagnosticHistory(history: DiagnosticErrorReportSnapshot, open: (DiagnosticEvent) -> Unit) {
     AdaptivePanel {
         Text(stringResource(R.string.diagnostic_history), style = MaterialTheme.typography.titleMedium)
-        if (events.isEmpty()) {
-            Text(stringResource(R.string.diagnostic_empty), style = MaterialTheme.typography.bodyMedium)
+        val message = when {
+            history.historyRead == null -> R.string.diagnostic_history_loading
+            history.historyRead == false && history.entries.isEmpty() -> R.string.diagnostic_history_read_error
+            history.historyRead == false || history.recoveryReadFailed || history.unreadableRecords > 0 ->
+                R.string.diagnostic_history_partial
+            history.entries.isEmpty() -> R.string.diagnostic_empty
+            else -> null
         }
-        for (event in events) {
+        if (message != null) {
+            Text(stringResource(message), style = MaterialTheme.typography.bodyMedium)
+        }
+        for (event in history.entries) {
             OutlinedButton(onClick = { open(event) }, modifier = Modifier.fillMaxWidth()) {
                 Column {
                     Text(stringResource(event.code.messageRes()))

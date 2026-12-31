@@ -20,6 +20,7 @@ internal class DiagnosticCenter(
     private val androidVersion: String?,
     private val current: MutableStateFlow<List<DiagnosticEvent>> = MutableStateFlow(emptyList()),
     private val completedStop: (DiagnosticEvent) -> Boolean = { false },
+    private val onErrorHistoryChanged: ((DiagnosticErrorReportSnapshot) -> Unit)? = null,
     private val notify: (DiagnosticEvent) -> Boolean,
 ) {
     val events = current.asStateFlow()
@@ -51,6 +52,11 @@ internal class DiagnosticCenter(
 
     private fun publishErrorReport() {
         publishedErrorHistory = DiagnosticErrorReportSnapshot(current.value, journal.unreadableHistoryRecords, historyRead)
+        publishErrorHistoryStatus()
+    }
+
+    private fun publishErrorHistoryStatus() {
+        onErrorHistoryChanged?.invoke(errorReport)
     }
 
 
@@ -127,6 +133,7 @@ internal class DiagnosticCenter(
         runCatching {
             journal.markActive(newEvent(DiagnosticCode.VpnInterrupted, vpn, id = id))
         }
+        publishErrorHistoryStatus()
     }
 
     @Synchronized
@@ -134,6 +141,7 @@ internal class DiagnosticCenter(
         runCatching {
             if (id == null || journal.readActive()?.id == id) journal.clearActive()
         }
+        publishErrorHistoryStatus()
     }
 
     fun captureCrash(vpn: VpnSnapshot, error: Throwable, activeId: UUID? = null) {
@@ -142,6 +150,7 @@ internal class DiagnosticCenter(
         runCatching {
             journal.writeCrash(newEvent(DiagnosticCode.AppCrash, vpn, error, activeId ?: UUID.randomUUID()))
         }
+        publishErrorHistoryStatus()
     }
 
     private fun recover(): List<Pair<DiagnosticEvent, UUID?>> {
