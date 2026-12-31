@@ -177,7 +177,7 @@ class AndroidRunnerHostTest(unittest.TestCase):
         env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha}
         env.pop("BASH_ENV", None)
         for mode, checkout, output_available, expected, output in (
-            ("baseline", sha, True, [phase, legacy], b""),
+            ("baseline", sha, True, [phase, legacy], b"basic_failure_phase=setup\n"),
             ("--extended", sha, True, [phase], b"extended_failure_phase=setup\n"),
             ("--extended", sha, False, [phase], b""),
             ("--extended", "b" * 40, True, [], b""),
@@ -274,6 +274,8 @@ class AndroidRunnerHostTest(unittest.TestCase):
             fake_runner.write_text('printf "runner started\\n"\nexit "$MOCK_EXIT"\n', encoding="utf-8", newline="\n")
             results = work / "app/build/outputs/androidTest-results/connected"
             results.parent.mkdir(parents=True)
+            step_output = work / "step-output"
+            env["GITHUB_OUTPUT"] = step_output.as_posix()
             for stale, checkout, runner_exit, status, expected in (
                 (False, trusted, 0, 0, []),
                 (False, trusted, 42, 42, []),
@@ -283,6 +285,7 @@ class AndroidRunnerHostTest(unittest.TestCase):
                 with self.subTest(stale=stale, trusted=checkout == trusted, runner_exit=runner_exit):
                     if stale:
                         results.mkdir(exist_ok=True)
+                    step_output.write_bytes(b"")
                     process = subprocess.run(
                         [bash, "--noprofile", "--norc", "-e", "-c", checkout_probe + commands],
                         cwd=work, env={**env, "MOCK_CHECKOUT": checkout, "MOCK_EXIT": str(runner_exit)},
@@ -291,6 +294,8 @@ class AndroidRunnerHostTest(unittest.TestCase):
                     self.assertEqual(status, process.returncode, process.stderr)
                     self.assertEqual("" if stale else "runner started\n", process.stdout)
                     self.assertEqual(expected, process.stderr.splitlines())
+                    expected_output = b"basic_failure_phase=setup\n" if expected else b""
+                    self.assertEqual(expected_output, step_output.read_bytes())
 
 
 class RecoveryHostTest(unittest.TestCase):
