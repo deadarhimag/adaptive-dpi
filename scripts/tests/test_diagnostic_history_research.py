@@ -443,6 +443,107 @@ class QueueResourceConditionsTest(unittest.TestCase):
         self.take_and_finish(p3, 1200, clear)
 
 
+class QueueWaitDeadlineTest(unittest.TestCase):
+    WAIT_LIMIT = 30
+    PEER = Resource("peer.test", "tcp", 443)
+
+    def setUp(self):
+        self.store = Diagnostics(ttl=10, retention=100, limit=8, pending_limit=1,
+                                 active_limit=1, interests_limit=3, wait_limit=self.WAIT_LIMIT)
+        self.store.select([A])
+        self.clear = QueueConditions(True, False, {})
+        self.restricted = QueueConditions(True, False, {}, metered_network=True)
+
+    def admit(self, resource, app, now, queue_class=None, priority=0):
+        return self.store.admit(resource, "connect", app, priority, now=now,
+                                queue_class=queue_class)
+
+    def test_q04_01_held_background_work_expires_at_its_deadline(self):
+        for queue_class in (QueuePriority.P2, QueuePriority.P3):
+            for flag in ("power_saving", "metered_network"):
+                with self.subTest(queue_class=queue_class, flag=flag):
+                    self.setUp()
+                    conditions = QueueConditions(True, False, {"app": AppVisibility.BACKGROUND},
+                                                 **{flag: True})
+                    enqueued = 7
+                    deadline = enqueued + self.WAIT_LIMIT
+                    held = self.admit(SERVICE, "app", enqueued, queue_class).interest
+                    before = deadline - 1
+                    self.assertEqual(self.store.expire_pending(now=before), ())
+                    self.assertIsNone(self.store.dispatch(now=before, conditions=conditions))
+                    self.assertEqual(self.store.usage(), (1, 0, 1))
+                    self.assertEqual(self.admit(self.PEER, "app", before).status, "pending-budget")
+
+                    self.assertEqual(self.store.expire_pending(now=deadline), (held.work,))
+                    self.assertEqual(self.store.usage(), (0, 0, 0))
+                    self.assertFalse(self.store.finish(held.work, Result.SUCCESS, "fixture", now=deadline))
+                    self.assertEqual(self.store.history, ())
+
+                    after = deadline + 1
+                    self.assertEqual(self.store.expire_pending(now=after), ())
+                    self.assertIsNone(self.store.dispatch(now=after, conditions=self.clear))
+                    fresh = self.admit(SERVICE, "app", after, queue_class)
+                    self.assertEqual(fresh.status, "new")
+                    self.assertNotEqual(fresh.interest.work.ticket, held.work.ticket)
+                    self.assertFalse(self.store.reprioritize(held, 99))
+                    self.assertFalse(self.store.release(held))
+                    self.assertIs(self.store.dispatch(now=after, conditions=self.clear), fresh.interest.work)
+
+    def test_q04_02_pending_expiry_preserves_live_shared_work_and_its_slot(self):
+        owner = self.admit(SERVICE, "owner", 0, QueuePriority.P1).interest
+        self.assertIs(self.store.dispatch(now=1, conditions=self.clear), owner.work)
+        live = self.admit(SERVICE, "peer", 2, QueuePriority.P2, priority=7).interest
+        self.assertIs(live.work, owner.work)
+        held = self.admit(self.PEER, "peer", 3, QueuePriority.P3).interest
+        deadline = 3 + self.WAIT_LIMIT
+
+        self.assertEqual(self.store.expire_pending(now=deadline - 1), ())
+        self.assertEqual(self.store.usage(), (1, 1, 3))
+        self.assertEqual(self.store.expire_pending(now=deadline), (held.work,))
+        self.assertEqual(self.store.usage(), (0, 1, 2))
+        self.assertTrue(self.store.reprioritize(live, 11))
+        self.assertFalse(self.store.reprioritize(held, 99))
+
+        after = deadline + 1
+        self.assertEqual(self.store.expire_pending(now=after), ())
+        self.assertIsNone(self.store.dispatch(now=after, conditions=self.clear))
+        next_work = self.admit(self.PEER, "peer", after, QueuePriority.P1)
+        self.assertEqual(next_work.status, "new")
+        self.assertIsNone(self.store.dispatch(now=after, conditions=self.clear))
+        self.assertEqual(self.store.priority(owner.work), 11)
+        self.assertTrue(self.store.finish(owner.work, Result.SUCCESS, "fixture", now=after))
+        self.assertEqual(self.store.usage(), (1, 0, 1))
+        self.assertIs(self.store.dispatch(now=after, conditions=self.clear), next_work.interest.work)
+
+    def test_q04_03_numeric_priority_can_take_last_slot_before_deadline(self):
+        for priority in (QueuePriority.P3.value, QueuePriority.P2.value, 9):
+            with self.subTest(priority=priority):
+                self.setUp()
+                enqueued = 4
+                deadline = enqueued + self.WAIT_LIMIT
+                legacy = self.admit(SERVICE, "app", enqueued, priority=priority).interest
+                self.assertEqual(self.store.expire_pending(now=deadline - 1), ())
+                self.assertIs(self.store.dispatch(now=deadline - 1, conditions=self.restricted), legacy.work)
+
+                self.assertEqual(self.store.expire_pending(now=deadline), ())
+                self.assertEqual(self.store.usage(), (0, 1, 1))
+                self.assertTrue(self.store.finish(legacy.work, Result.SUCCESS, "fixture", now=deadline + 1))
+                self.assertEqual(self.store.usage(), (0, 0, 0))
+
+    def test_q04_04_numeric_priority_expires_if_still_waiting_at_deadline(self):
+        owner = self.admit(SERVICE, "owner", 0, QueuePriority.P1).interest
+        self.assertIs(self.store.dispatch(now=0, conditions=self.clear), owner.work)
+        legacy = self.admit(self.PEER, "app", 1, priority=9).interest
+        deadline = 1 + self.WAIT_LIMIT
+
+        self.assertEqual(self.store.expire_pending(now=deadline - 1), ())
+        self.assertIsNone(self.store.dispatch(now=deadline - 1, conditions=self.restricted))
+        self.assertEqual(self.store.expire_pending(now=deadline), (legacy.work,))
+        self.assertTrue(self.store.finish(owner.work, Result.SUCCESS, "fixture", now=deadline))
+        self.assertIsNone(self.store.dispatch(now=deadline + 1, conditions=self.clear))
+        self.assertEqual(self.store.usage(), (0, 0, 0))
+
+
 class ObservationCoverageTest(unittest.TestCase):
     def test_only_clean_credible_sealed_coverage_supports_absence(self):
         coverage = Coverage(10)
