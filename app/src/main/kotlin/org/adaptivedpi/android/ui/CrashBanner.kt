@@ -15,34 +15,29 @@ import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
-import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import java.util.UUID
-
-/** События, о которых говорит плашка на главном экране, а не окно при запуске. */
-internal val DiagnosticEvent.isCrashNotice: Boolean
-    get() = code == DiagnosticCode.AppCrash || code == DiagnosticCode.VpnInterrupted ||
-        code == DiagnosticCode.ProcessExitNative || code == DiagnosticCode.ProcessExitAnr
-
-/** Событие для плашки: сначала то, из-за которого остановился VPN, иначе самое новое. */
-internal fun crashBannerEvent(events: List<DiagnosticEvent>): DiagnosticEvent? {
-    val notices = events.filter { it.isCrashNotice && !it.acknowledged }
-    return notices.firstOrNull { it.vpnStopped } ?: notices.firstOrNull()
-}
 
 @Composable
 internal fun CrashBanner(
-    event: DiagnosticEvent,
+    notice: CrashBannerNotice,
     canStartVpn: Boolean,
     onStartVpn: () -> Unit,
     onExport: (UUID) -> Unit,
     onClose: () -> Unit,
 ) {
+    val event = notice.event
     AdaptivePanel {
         Text(
-            stringResource(if (event.vpnStopped) R.string.crash_banner_vpn_stopped else R.string.crash_banner_title),
+            when {
+                event.code == DiagnosticCode.VpnInterrupted -> event.code.description
+                notice.explainsVpnStop -> stringResource(R.string.crash_banner_vpn_stopped)
+                else -> stringResource(R.string.crash_banner_title)
+            },
             style = MaterialTheme.typography.titleMedium,
         )
-        if (event.vpnStopped) Text(event.connectionNotice(), style = MaterialTheme.typography.bodyMedium)
+        if (event.vpnStopped && (event.code != DiagnosticCode.AppCrash || notice.explainsVpnStop)) {
+            Text(event.connectionNotice(), style = MaterialTheme.typography.bodyMedium)
+        }
         if (event.vpnStopped && canStartVpn) {
             Button(onClick = onStartVpn, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.crash_banner_enable))
