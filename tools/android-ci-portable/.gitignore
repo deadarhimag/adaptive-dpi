@@ -1,0 +1,7 @@
+# Локальные отчёты, архивы и входные данные
+*.json
+!baseline.json
+!examples.json
+*.zip
+*.xml
+reports/
