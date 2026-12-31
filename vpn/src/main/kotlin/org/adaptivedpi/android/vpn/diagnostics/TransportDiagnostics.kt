@@ -75,6 +75,7 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     }
 
     fun recordBatch(state: VpnState, failure: TransportFailure, first: Long, end: Long, count: Long) {
+        if (count <= 0) return
         incrementCounts(failure.category, end, count)
         journal?.let {
             merge(count - 1)
@@ -83,15 +84,19 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     }
 
     fun recordDropped(category: TransportCategory, end: Long, count: Long) {
+        if (count <= 0) return
         incrementCounts(category, end, count)
         drop(TransportDropSource.NATIVE, count)
         journal?.requestFlush()
     }
 
     private fun incrementCounts(category: TransportCategory, end: Long, count: Long) = synchronized(countsLock) {
-        counts.addAndGet(category.ordinal, count)
-        operations.addAndGet(count)
-        if (category.disposition != TransportDisposition.EXPECTED) problemOperations.addAndGet(count)
+        val index = category.ordinal
+        counts.set(index, addTransportCounts(counts.get(index), count))
+        operations.set(addTransportCounts(operations.get(), count))
+        if (category.disposition != TransportDisposition.EXPECTED) {
+            problemOperations.set(addTransportCounts(problemOperations.get(), count))
+        }
         last.accumulateAndGet(end, ::maxOf)
     }
 
@@ -100,8 +105,13 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
         flowText.set(text.replace('\t', ' ').takeUtf8(MAX_FLOW_BYTES))
     }
 
-    fun merge(count: Long) { if (count > 0) merged.addAndGet(count) }
-    fun drop(source: TransportDropSource, count: Long) { dropped.addAndGet(source.ordinal, count) }
+    fun merge(count: Long) {
+        if (count > 0) merged.updateAndGet { addTransportCounts(it, count) }
+    }
+
+    fun drop(source: TransportDropSource, count: Long) {
+        if (count > 0) dropped.updateAndGet(source.ordinal) { addTransportCounts(it, count) }
+    }
 
     fun finish() {
         if (finished.compareAndSet(false, true)) journal?.completed(this)
@@ -122,7 +132,8 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
                     if (count > 0) put(category, count)
                 }
             },
-            merged.get(), dropsBySource.values.sum(), last.get().takeUnless { it == Long.MIN_VALUE }?.let(Instant::ofEpochMilli),
+            merged.get(), dropsBySource.values.fold(0L, ::addTransportCounts),
+            last.get().takeUnless { it == Long.MIN_VALUE }?.let(Instant::ofEpochMilli),
             finished.get(), dropsBySource, flowText.get(),
         )
     }
@@ -207,7 +218,7 @@ internal class TransportJournal(
                 val bucket = pending[key]
                 when {
                     bucket != null -> {
-                        bucket.repeats += count
+                        bucket.repeats = addTransportCounts(bucket.repeats, count)
                         bucket.first = minOf(bucket.first, first)
                         bucket.last = maxOf(bucket.last, last)
                         session.merge(1)
