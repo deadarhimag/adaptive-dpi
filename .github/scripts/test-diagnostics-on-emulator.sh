@@ -558,7 +558,7 @@ until [[ "$boot_completed" == 1 ]]; do
     fail "Эмулятор $avd_name завершился до загрузки Android (код $status)."
   fi
   (( SECONDS < deadline )) || fail "Android на $serial не загрузился за 300 секунд."
-  boot_completed=$(timeout 5s "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  boot_completed=$(timeout 5s "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') || boot_completed=
   if [[ "$boot_completed" != 1 ]]; then sleep 2; fi
 done
 
