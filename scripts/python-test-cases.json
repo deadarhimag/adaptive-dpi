@@ -231,6 +231,7 @@
     "CHECK-1B-HOST": [
       "AndroidRunnerHostTest.test_android_boot_requires_successful_adb_query",
       "AndroidRunnerHostTest.test_basic_preflight_reports_existing_results_before_runner_starts",
+      "AndroidRunnerHostTest.test_d01_reports_early_handoff_validation_failure",
       "AndroidRunnerHostTest.test_early_setup_failure_preserves_exit_and_reports_phase",
       "AndroidRunnerHostTest.test_extended_status_report_failure_preserves_d01_handoff",
       "RecoveryHostTest.test_active_marker_must_match_the_session",

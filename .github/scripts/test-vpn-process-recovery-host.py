@@ -125,6 +125,85 @@ def fake_adb(arguments):
 
 
 class AndroidRunnerHostTest(unittest.TestCase):
+    def test_d01_reports_early_handoff_validation_failure(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: d01_stop_start\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        fixtures = (
+            'git() {\n'
+            '  case "$2" in\n'
+            '    HEAD) printf "%s\\n" "$GITHUB_SHA";;\n'
+            '    HEAD^{tree})\n'
+            '      if [[ "$MOCK_CASE" == missing-tree ]]; then return 42; fi\n'
+            '      printf "%s\\n" "$MOCK_TREE"\n'
+            '      if [[ "$MOCK_CASE" == failed-tree-with-output ]]; then return 42; fi\n'
+            '      ;;\n'
+            '    *) return 99;;\n'
+            '  esac\n'
+            '}\n'
+            'sha256sum() {\n'
+            '  if [[ "$MOCK_CASE" == late-pair && -f ran_d01 ]]; then printf "other-pair\\n"; '
+            'else printf "same-pair\\n"; fi\n'
+            '}\n'
+            'bash() {\n'
+            '  if [[ "$1" == .github/scripts/check-d01-runner-idle.sh ]]; then\n'
+            '    if [[ "$MOCK_CASE" == idle ]]; then printf "listeners\\n"; return 1; fi\n'
+            '    printf "adb-absent\\n"; return 0\n'
+            '  fi\n'
+            '  [[ "$2" == --d01 ]] || return 99\n'
+            '  : > ran_d01\n'
+            '  if [[ "$MOCK_CASE" == d01 ]]; then return 7; fi\n'
+            '  printf \'{"d01StopStart":"pass"}\\n\'\n'
+            '}\n'
+        )
+        for mode, status, marker, ran in (
+            ("success", 0, None, True),
+            ("checkout-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("tree-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("missing-tree", 1, "gate=handoff stage=unavailable", False),
+            ("failed-tree-with-output", 1, "gate=handoff stage=unavailable", False),
+            ("invalid-tree", 1, "gate=handoff stage=unavailable", False),
+            ("missing-checkout", 2, "gate=handoff stage=unavailable", False),
+            ("early-pair", 1, "gate=handoff stage=unavailable", False),
+            ("teardown", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("idle", 1, "gate=idle stage=listeners", False),
+            ("d01", 1, "Точный Android Stop → Start не подтверждён.", True),
+            ("late-pair", 1, None, True),
+        ):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                handoff = root / "handoff"
+                handoff.mkdir()
+                sha, tree = "a" * 40, "b" * 40
+                current_tree = {"tree-mismatch": "d" * 40, "invalid-tree": "invalid"}.get(mode, tree)
+                if mode != "missing-checkout":
+                    commit = "c" * 40 if mode == "checkout-mismatch" else sha
+                    (handoff / "checkout").write_bytes(f"{commit}\n{tree}\n123\n1\n".encode("ascii"))
+                pair = "other-pair" if mode == "early-pair" else "same-pair"
+                (handoff / "apks.sha256").write_bytes(f"{pair}\n".encode("ascii"))
+                extended_exit = 1 if mode == "teardown" else 0
+                (handoff / "extended-teardown").write_bytes(
+                    f"serial=emulator-5556\nemulatorPid=none\nfixturePid=none\n"
+                    f"extendedExit={extended_exit}\nadb=adb-absent\n".encode("ascii")
+                )
+                env = {
+                    **os.environ, "GITHUB_SHA": sha, "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123",
+                    "GITHUB_RUN_ATTEMPT": "1", "MOCK_CASE": mode, "D01_HANDOFF": "./handoff",
+                    "EXTENDED_OUTCOME": "success",
+                }
+                env.pop("BASH_ENV", None)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc"], input=(fixtures + commands).encode("utf-8"),
+                    cwd=root, env=env, capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(status, process.returncode, process.stderr)
+                output = process.stdout.decode("utf-8").splitlines()
+                expected = [f"::error title=D01::{marker}"] if marker else []
+                self.assertEqual(expected, [line for line in output if line.startswith("::error title=D01::")])
+                self.assertEqual(ran, (root / "ran_d01").exists())
+                self.assertEqual(status == 0, any(line.startswith("D01 PASS ") for line in output))
+
     def test_android_boot_requires_successful_adb_query(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
