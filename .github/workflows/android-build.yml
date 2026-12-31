@@ -236,6 +236,13 @@ jobs:
               steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && '-phase-verification' ||
               steps.extended_transport_tests.outputs.extended_failure_phase == 'post-verification' && '-phase-post-verification' || ''
               ) || ''
+            }}${{
+              steps.extended_transport_tests.outcome == 'failure' &&
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && (
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'io' && '-verifier-io' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'protocol' && '-verifier-protocol' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' || ''
+              ) || ''
             }}
           path: ${{ runner.temp }}/tun-ci-extended/
           if-no-files-found: warn

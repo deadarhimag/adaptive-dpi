@@ -410,7 +410,7 @@ cleanup() {
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
   if (( status != 0 )) && [[ "$mode" != --d01 ]]; then
-    printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
+    { printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"; } 2>/dev/null || true
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
         capture_consent_diagnostics
@@ -853,8 +853,9 @@ if [[ "$mode" == --extended ]]; then
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
   android_failure_phase=verification
-  python3 .github/scripts/verify-extended-transport-results.py \
-    "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
+  ADAPTIVE_EXTENDED_VERIFIER_OUTPUT="$extended_phase_output" \
+    python3 .github/scripts/verify-extended-transport-results.py \
+      "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
     status=$?
     extended_verifier_failed=true
     exit "$status"

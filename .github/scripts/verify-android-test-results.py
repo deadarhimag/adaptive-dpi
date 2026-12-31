@@ -11,7 +11,12 @@ CONSENT_CLASS = PACKAGE + "VpnConsentInstrumentedTest"
 CONSENT_METHOD = "grantsVpnThroughAndroidConfirmationDialog"
 # Точные имена: замена одного теста другим при том же количестве должна обнаруживаться.
 # При намеренном изменении набора список обновляется вместе с тестами.
+LANGUAGE_CLASSES = {
+    PACKAGE + "AppLanguageInstrumentedTest": ("languageChoiceSurvivesRecreationAndCanReturnToPhoneWithoutResettingAppearance",),
+    PACKAGE + "PhoneLanguageResourcesInstrumentedTest": ("primaryLocaleSelectsRealResourcesWithoutSettingAnAppOverride",),
+}
 CLASSES = {
+    **LANGUAGE_CLASSES,
     PACKAGE + "VpnJournalUiInstrumentedTest": ("opensTheSelectedJournalEventBeyondTheFirstViewport",),
     PACKAGE + "AdaptiveLayoutInstrumentedTest": ("navigationAndPaneWidthFollowWindowAndFontScale",),
     PACKAGE + "BuildAndDiagnosticsUiTest": (
@@ -166,7 +171,7 @@ def main():
     if args.filter:
         selectors = []
         for class_name, methods in CLASSES.items():
-            if class_name == PACKAGE + "ApplicationTransportInstrumentedTest":
+            if class_name in LANGUAGE_CLASSES or class_name == PACKAGE + "ApplicationTransportInstrumentedTest":
                 # Проверки изоляции приложения выполняются отдельным scope-сценарием.
                 selectors.extend(f"{class_name}#{method}" for method in methods)
             else:

@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import re
 import uuid
 from pathlib import Path
@@ -401,6 +402,16 @@ def verify_scope_uid(path):
     return counts
 
 
+def report_extended_verifier_failure(kind):
+    output = os.environ.get("ADAPTIVE_EXTENDED_VERIFIER_OUTPUT")
+    if output:
+        try:
+            with open(output, "a", encoding="ascii", newline="\n") as stream:
+                stream.write(f"extended_verifier_failure={kind}\n")
+        except OSError:
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
@@ -470,19 +481,26 @@ def main():
     else:
         suite, tests = SUITE, TESTS
         label = "Расширенные Android-тесты"
+    failure_kind = "io"
     try:
         args.junit.unlink(missing_ok=True)
         args.output.unlink(missing_ok=True)
+        failure_kind = "protocol"
         completed, elapsed = read_protocol(args.instrumentation.read_text(encoding="utf-8"), suite, tests)
         scope_results = {}
         if args.application_scope_fixture is not None:
             verify_scope_fixture(args.application_scope_fixture)
             scope_results = {"tracedExchanges": 2, "tunScopeCounts": verify_scope_uid(args.application_scope_uid)}
+        failure_kind = "io"
         write_junit(args.junit, completed, elapsed, suite)
+        failure_kind = "test-result"
         result = verify_junit(args.junit, suite, tests)
         result.update(scope_results)
+        failure_kind = "io"
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, ET.ParseError) as error:
+        if suite == SUITE:
+            report_extended_verifier_failure("io" if isinstance(error, OSError) else failure_kind)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
     print(f"{label}: выполнено {result['executed']}, ошибок 0, пропусков 0.")
 
