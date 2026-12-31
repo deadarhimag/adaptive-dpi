@@ -18,9 +18,11 @@ import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.remember
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
@@ -34,6 +36,8 @@ import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
 import org.adaptivedpi.android.ui.AdaptiveDpiApp
+import org.adaptivedpi.android.ui.AppearanceUi
+import org.adaptivedpi.android.ui.LocalAppearance
 import org.adaptivedpi.android.ui.VpnSessionExportDialog
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnAvailability
@@ -49,8 +53,8 @@ import org.adaptivedpi.android.vpn.diagnostics.combinedDiagnosticReport
 import java.util.UUID
 
 class MainActivity : ComponentActivity() {
-    private val settings by lazy { getSharedPreferences("settings", MODE_PRIVATE) }
-    private val themeMode = mutableStateOf(ThemeMode.System)
+    private val settings by lazy { getSharedPreferences(AppSettings.FILE_NAME, MODE_PRIVATE) }
+    private val appearanceSettings get() = (application as AdaptiveDpiApplication).settings
     private val vpnAvailability = mutableStateOf(VpnAvailability.Unknown)
     private val pendingVpnSwitch = mutableStateOf<VpnSelection?>(null)
     private var pendingConsentId: String? = null
@@ -116,16 +120,14 @@ class MainActivity : ComponentActivity() {
             savedInstanceState.getString(PENDING_DIAGNOSTIC_REQUEST)?.let(UUID::fromString)
         }
 
-        val storedTheme = settings.getString("theme", null)
-        themeMode.value = ThemeMode.entries.firstOrNull { it.name == storedTheme } ?: ThemeMode.System
-
         enableEdgeToEdge()
         setContent {
-            val mode = themeMode.value
+            val appearance = appearanceSettings.appearance.collectAsStateWithLifecycle().value
+            val mode = appearance.value.mode
             val useDarkTheme = mode == ThemeMode.Dark || (mode == ThemeMode.System && isSystemInDarkTheme())
             SideEffect { updateSystemBars(useDarkTheme) }
 
-            AdaptiveDpiTheme(mode) {
+            AdaptiveDpiTheme(appearance.value) {
                 val vpnState = VpnController.state.collectAsStateWithLifecycle().value
                 val resourcesBlocked = VpnController.resourcesBlocked.collectAsStateWithLifecycle().value
                 val cleanupDelay = VpnController.cleanupDelay.collectAsStateWithLifecycle().value
@@ -133,63 +135,65 @@ class MainActivity : ComponentActivity() {
                 val sessionDialog = remember { mutableStateOf(false) }
                 val switchOpen = pendingVpnSwitch.value != null && vpnState.canStart && !resourcesBlocked
                 val exportControlsAvailable = !switchOpen && snapshotPreparation.retry.value == null
-                AdaptiveDpiApp(
-                    vpnState = vpnState,
-                    resourcesBlocked = resourcesBlocked,
-                    cleanupDelay = cleanupDelay,
-                    vpnAvailability = vpnAvailability.value,
-                    themeMode = mode,
-                    diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
-                    diagnosticRequest = diagnosticRequest.value,
-                    onDiagnosticRequestHandled = { diagnosticRequest.value = null },
-                    onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
-                    onSaveDiagnostic = ::saveDiagnostic,
-                    onShareDiagnostic = ::shareDiagnostic,
-                    vpnEventHistory = VpnEventHistory.state.collectAsStateWithLifecycle().value,
-                    onClearVpnEventHistory = ::clearVpnEventHistory,
-                    onBuildCombinedReport = ::buildCombinedReport,
-                    onSaveCombinedReport = ::saveCombinedReport,
-                    onShareCombinedReport = { shareReport(DiagnosticExports.COMBINED_FILE_NAME, it) },
-                    onStartVpn = { requestVpnStart() },
-                    onStartTransport = { requestVpnStart(it) },
-                    onStartApplicationTransport = { requestVpnStart(application = it) },
-                    transport = VpnController.transport.collectAsStateWithLifecycle().value,
-                    transportJournal = TransportDiagnostics.state.collectAsStateWithLifecycle().value,
-                    onSaveTransportJournal = ::requestSaveTransportJournal,
-                    onShareTransportJournal = {
-                        shareReport { DiagnosticExports.shareTransportJournal(applicationContext) }
-                    },
-                    onStopVpn = VpnController::stop,
-                    onVpnSettings = ::openVpnSettings,
-                    onThemeChange = ::saveTheme,
-                    onNotificationSettings = ::openNotificationSettings,
-                    onSessionExport = {
-                        if (exportControlsAvailable) {
-                            sessionExport.selectCurrentSession()
-                            sessionDialog.value = true
-                        }
-                    },
-                    sessionExportDialog = {
-                        if (sessionDialog.value && exportControlsAvailable) {
-                            val report = sessionExport.report.collectAsStateWithLifecycle().value
-                            val pending = sessionExport.pending.collectAsStateWithLifecycle().value
-                            VpnSessionExportDialog(
-                                report = report,
-                                pending = pending,
-                                onCapture = sessionExport::capture,
-                                onReset = {
-                                    sessionExport.clear()
-                                    sessionExport.selectCurrentSession()
-                                },
-                                onDismiss = { sessionDialog.value = false },
-                                onSave = { selected ->
-                                    sessionDialog.value = false
-                                    saveVpnSessionReport(selected)
-                                },
-                            )
-                        }
-                    },
-                )
+                CompositionLocalProvider(LocalAppearance provides AppearanceUi(appearance, appearanceSettings)) {
+                    AdaptiveDpiApp(
+                        vpnState = vpnState,
+                        resourcesBlocked = resourcesBlocked,
+                        cleanupDelay = cleanupDelay,
+                        vpnAvailability = vpnAvailability.value,
+                        themeMode = mode,
+                        diagnosticEvents = VpnDiagnostics.events.collectAsStateWithLifecycle().value,
+                        diagnosticRequest = diagnosticRequest.value,
+                        onDiagnosticRequestHandled = { diagnosticRequest.value = null },
+                        onDiagnosticAcknowledge = VpnDiagnostics::acknowledgeAsync,
+                        onSaveDiagnostic = ::saveDiagnostic,
+                        onShareDiagnostic = ::shareDiagnostic,
+                        vpnEventHistory = VpnEventHistory.state.collectAsStateWithLifecycle().value,
+                        onClearVpnEventHistory = ::clearVpnEventHistory,
+                        onBuildCombinedReport = ::buildCombinedReport,
+                        onSaveCombinedReport = ::saveCombinedReport,
+                        onShareCombinedReport = { shareReport(DiagnosticExports.COMBINED_FILE_NAME, it) },
+                        onStartVpn = { requestVpnStart() },
+                        onStartTransport = { requestVpnStart(it) },
+                        onStartApplicationTransport = { requestVpnStart(application = it) },
+                        transport = VpnController.transport.collectAsStateWithLifecycle().value,
+                        transportJournal = TransportDiagnostics.state.collectAsStateWithLifecycle().value,
+                        onSaveTransportJournal = ::requestSaveTransportJournal,
+                        onShareTransportJournal = {
+                            shareReport { DiagnosticExports.shareTransportJournal(applicationContext) }
+                        },
+                        onStopVpn = VpnController::stop,
+                        onVpnSettings = ::openVpnSettings,
+                        onThemeChange = ::saveTheme,
+                        onNotificationSettings = ::openNotificationSettings,
+                        onSessionExport = {
+                            if (exportControlsAvailable) {
+                                sessionExport.selectCurrentSession()
+                                sessionDialog.value = true
+                            }
+                        },
+                        sessionExportDialog = {
+                            if (sessionDialog.value && exportControlsAvailable) {
+                                val report = sessionExport.report.collectAsStateWithLifecycle().value
+                                val pending = sessionExport.pending.collectAsStateWithLifecycle().value
+                                VpnSessionExportDialog(
+                                    report = report,
+                                    pending = pending,
+                                    onCapture = sessionExport::capture,
+                                    onReset = {
+                                        sessionExport.clear()
+                                        sessionExport.selectCurrentSession()
+                                    },
+                                    onDismiss = { sessionDialog.value = false },
+                                    onSave = { selected ->
+                                        sessionDialog.value = false
+                                        saveVpnSessionReport(selected)
+                                    },
+                                )
+                            }
+                        },
+                    )
+                }
                 val feedback = snapshotPreparation.feedback.value
                 LaunchedEffect(feedback) {
                     if (feedback != null) {
@@ -328,8 +332,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun saveTheme(mode: ThemeMode) {
-        themeMode.value = mode
-        settings.edit().putString("theme", mode.name).apply()
+        appearanceSettings.saveTheme(mode)
     }
 
     private fun saveDiagnostic(event: DiagnosticEvent) {
