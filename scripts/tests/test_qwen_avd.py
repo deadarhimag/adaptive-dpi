@@ -203,8 +203,8 @@ class QwenAvdTests(unittest.TestCase):
         origins = json.loads((FIXTURES / "qwen-synthetic-protocols.json").read_bytes())
         consent, base, repeat, upload = (case[1] for case in (avd.CONSENT, *avd.CASES))
         expected = (
-            (consent, avd.CONSENT, 0, "1.25"),
-            (base, avd.CASES[0], 0, "4.5"),
+            (consent, avd.CONSENT, 0, None),
+            (base, avd.CASES[0], 0, None),
             (f"pass-{repeat}", avd.CASES[1], 0, None),
             (f"pass-{upload}", avd.CASES[2], 0, None),
             (f"fail-{upload}", avd.CASES[2], -2, None),

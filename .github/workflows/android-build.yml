@@ -102,8 +102,16 @@ jobs:
         run: |
           args=()
           if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
-          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" testDebugUnitTest :engine:test
-          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" testDebugUnitTest :engine:test || {
+            status=$?
+            printf '%s\n' 'Gradle CI failure phase=unit-tests' >&2 || true
+            exit "$status"
+          }
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease || {
+            status=$?
+            printf '%s\n' 'Gradle CI failure phase=lint-apk' >&2 || true
+            exit "$status"
+          }
 
       - name: Проверить влияние операций над своим сокетом на сегменты (Linux-хост, loopback)
         run: sudo python3 scripts/kernel-ops-pcap.py
