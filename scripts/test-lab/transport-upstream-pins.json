@@ -1,0 +1,100 @@
+{
+  "schemaVersion": 1,
+  "go": {
+    "revision": "52a764bf9949f944c5fcc6dbf3ca0cd2b5b5cb84",
+    "version": "1.27.1",
+    "module": "github.com/xjasonlyu/tun2socks/v2",
+    "license": "MIT",
+    "inputs": {
+      "go.mod": {
+        "url": "https://raw.githubusercontent.com/xjasonlyu/tun2socks/52a764bf9949f944c5fcc6dbf3ca0cd2b5b5cb84/go.mod",
+        "size": 1250,
+        "sha256": "f69150696f24d715360a22a490f3ca56af14eec36d8c27bb2760aaa6455536d0"
+      },
+      "go.sum": {
+        "url": "https://raw.githubusercontent.com/xjasonlyu/tun2socks/52a764bf9949f944c5fcc6dbf3ca0cd2b5b5cb84/go.sum",
+        "size": 6220,
+        "sha256": "09d0413f8f90bc4d2bf1420a03350b9a846cf9769fd47590e5431c5429c16092"
+      },
+      "LICENSE": {
+        "url": "https://raw.githubusercontent.com/xjasonlyu/tun2socks/52a764bf9949f944c5fcc6dbf3ca0cd2b5b5cb84/LICENSE",
+        "size": 1066,
+        "sha256": "796abbf6d0258a01321f88f72c1d712417acdd75342510f0796f7c567b6f05e5"
+      }
+    },
+    "tree": "78ff4b5065eacdf5b6bb70938d9d476a0fc18975",
+    "gvisorModule": "v0.0.0-20261010064756-cd110d9dec04"
+  },
+  "rust": {
+    "revision": "0429101fb8243f80f53c3c7007fd7755eba543a9",
+    "version": "1.90.0",
+    "license": "MIT",
+    "inputs": {
+      ".cargo/config.toml": {
+        "url": "https://raw.githubusercontent.com/tun2proxy/tun2proxy/0429101fb8243f80f53c3c7007fd7755eba543a9/.cargo/config.toml",
+        "size": 235,
+        "sha256": "baa6464e318198ee6f320ba31c93bc285d63e149cc099b805cc3c4a1aceb0981"
+      },
+      "Cargo.toml": {
+        "url": "https://raw.githubusercontent.com/tun2proxy/tun2proxy/0429101fb8243f80f53c3c7007fd7755eba543a9/Cargo.toml",
+        "size": 3014,
+        "sha256": "8917e50971ba21d6d9f8da81ffb086174ca952486c08771aa66c840a0eab44fc"
+      },
+      "build.rs": {
+        "url": "https://raw.githubusercontent.com/tun2proxy/tun2proxy/0429101fb8243f80f53c3c7007fd7755eba543a9/build.rs",
+        "size": 4022,
+        "sha256": "d4998bb2f42aa49b9cbf4b4feea7c31440571049a39591622e121e95cf596739"
+      },
+      ".gitignore": {
+        "url": "https://raw.githubusercontent.com/tun2proxy/tun2proxy/0429101fb8243f80f53c3c7007fd7755eba543a9/.gitignore",
+        "size": 190,
+        "sha256": "5ea3af5146bfc0800f37557280ed614ee5c282a329018511305f779a6a7df441"
+      },
+      "LICENSE": {
+        "url": "https://raw.githubusercontent.com/tun2proxy/tun2proxy/0429101fb8243f80f53c3c7007fd7755eba543a9/LICENSE",
+        "size": 1094,
+        "sha256": "8cddc80ccbbb14a8a3d7fee1fc1795d7fcd647f4c7063ad95246f9ff24b407c7"
+      }
+    },
+    "tree": "d0376745d43d128d7615a1d3f1eefdcc7048ae3d"
+  },
+  "ipstack": {
+    "revision": "295a85e96dd9f7c6927b54db3520f8f1a3bc5c7a",
+    "license": "Apache-2.0",
+    "inputs": {
+      "Cargo.toml": {
+        "url": "https://raw.githubusercontent.com/narrowlink/ipstack/295a85e96dd9f7c6927b54db3520f8f1a3bc5c7a/Cargo.toml",
+        "size": 2382,
+        "sha256": "c326d707ee43456a7eaa96625ef155d19058ca062570d250e4ea43f88f88ff98"
+      },
+      "LICENSE": {
+        "url": "https://raw.githubusercontent.com/narrowlink/ipstack/295a85e96dd9f7c6927b54db3520f8f1a3bc5c7a/LICENSE",
+        "size": 11357,
+        "sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4"
+      }
+    },
+    "tree": "32c2450d6800fc1c7b5baaff908d12fe8452aa33"
+  },
+  "gvisor": {
+    "commit": "cd110d9dec04be4baa9c5836e90ab94c36be3565",
+    "tree": "746bcda06d926c3b7d3436d05e7952aa3b4ddb9b",
+    "commitSource": "https://api.github.com/repos/google/gvisor/commits/cd110d9dec04",
+    "files": {
+      "LICENSE": {
+        "url": "https://raw.githubusercontent.com/google/gvisor/cd110d9dec04be4baa9c5836e90ab94c36be3565/LICENSE",
+        "size": 14110,
+        "sha256": "0fbab5c58efbdf6d31e8085214f2dd821659c03d73cff3ed2b08e98826ea1cd9"
+      },
+      "NOTICE": {
+        "url": "https://raw.githubusercontent.com/google/gvisor/cd110d9dec04be4baa9c5836e90ab94c36be3565/NOTICE",
+        "status": "not_found"
+      },
+      "go.mod": {
+        "url": "https://raw.githubusercontent.com/google/gvisor/cd110d9dec04be4baa9c5836e90ab94c36be3565/go.mod",
+        "size": 6307,
+        "sha256": "5c9e68fbdbbd74a764c9a5de323716fab8d4d345cc0bde8e8103b1b03003b9ae"
+      }
+    },
+    "license": "Apache-2.0"
+  }
+}

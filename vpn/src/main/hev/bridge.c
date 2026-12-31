@@ -25,6 +25,82 @@ static bool running;
 static size_t final_sent, final_received;
 
 #ifdef ADAPTIVE_TEST_HOOKS
+#include "tun-scope.h"
+
+static _Atomic bool scope_active;
+static jlong scope_owner;
+static unsigned char scope_address[4];
+static jlong scope_counts[SCOPE_FLOWS];
+static bool scope_incomplete;
+
+JNIEXPORT jlong JNICALL
+Java_org_adaptivedpi_android_vpn_TransportTestHooks_beginTunScope(JNIEnv *env, jobject instance, jbyteArray address)
+{
+    if (!address || (*env)->GetArrayLength(env, address) != sizeof(scope_address))
+        return 0;
+    jbyte octets[4];
+    (*env)->GetByteArrayRegion(env, address, 0, sizeof(octets), octets);
+    if ((*env)->ExceptionCheck(env))
+        return 0;
+    jlong token = 0;
+    pthread_mutex_lock(&lock);
+    if (!atomic_load(&scope_active) && owner && running && ready && !stopping) {
+        memcpy(scope_address, octets, sizeof(scope_address));
+        memset(scope_counts, 0, sizeof(scope_counts));
+        scope_incomplete = false;
+        scope_owner = token = owner;
+        atomic_store(&scope_active, true);
+    }
+    pthread_mutex_unlock(&lock);
+    return token;
+}
+
+JNIEXPORT jlongArray JNICALL
+Java_org_adaptivedpi_android_vpn_TransportTestHooks_finishTunScope(JNIEnv *env, jobject instance, jlong token)
+{
+    jlong collected[SCOPE_FLOWS];
+    pthread_mutex_lock(&lock);
+    bool valid = atomic_load(&scope_active) && token == scope_owner &&
+                 token == owner && ready && running && !stopping && !scope_incomplete;
+    if (valid) {
+        memcpy(collected, scope_counts, sizeof(collected));
+        atomic_store(&scope_active, false);
+    }
+    pthread_mutex_unlock(&lock);
+    if (!valid)
+        return NULL;
+    jlongArray counts = (*env)->NewLongArray(env, SCOPE_FLOWS);
+    if (counts)
+        (*env)->SetLongArrayRegion(env, counts, 0, SCOPE_FLOWS, collected);
+    return counts;
+}
+
+JNIEXPORT void JNICALL
+Java_org_adaptivedpi_android_vpn_TransportTestHooks_cancelTunScope(JNIEnv *env, jobject instance, jlong token)
+{
+    pthread_mutex_lock(&lock);
+    if (token == scope_owner)
+        atomic_store(&scope_active, false);
+    pthread_mutex_unlock(&lock);
+}
+
+void adaptive_tun_scope_packet(const unsigned char *data, size_t length, size_t prefix)
+{
+    if (!atomic_load(&scope_active))
+        return;
+    int saved_errno = errno;
+    pthread_mutex_lock(&lock);
+    if (atomic_load(&scope_active) && owner == scope_owner && !scope_incomplete) {
+        int flow = tun_scope_flow(scope_address, data, length, prefix);
+        if (flow == SCOPE_INCOMPLETE || (flow >= 0 && scope_counts[flow] == 65535))
+            scope_incomplete = true;
+        else if (flow >= 0)
+            scope_counts[flow]++;
+    }
+    pthread_mutex_unlock(&lock);
+    errno = saved_errno;
+}
+
 /* Debug-only: тест удерживает тот же mutex, который нужен опросу и Stop. */
 JNIEXPORT void JNICALL
 Java_org_adaptivedpi_android_vpn_TransportTestHooks_withNativePollLock(JNIEnv *env, jobject instance, jobject action)
@@ -67,6 +143,10 @@ static int fault_category(int phase, int result, int err)
 void adaptive_transport_fault(int phase, int result, int native_errno)
 {
     int saved_errno = errno;
+#ifdef ADAPTIVE_TEST_HOOKS
+    if (phase == ADAPTIVE_TUN_READ || phase == ADAPTIVE_TUN_BUFFER)
+        adaptive_tun_scope_packet(NULL, 0, 0);
+#endif
     struct timespec now = { 0 };
     clock_gettime(CLOCK_REALTIME, &now);
     jlong millis = (jlong)now.tv_sec * 1000 + now.tv_nsec / 1000000;

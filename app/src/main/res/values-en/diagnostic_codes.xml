@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_code_consent_failed">Could not request VPN consent.</string>
+    <string name="diagnostic_code_vpn_start_failed">Could not start the VPN service.</string>
+    <string name="diagnostic_code_foreground_failed">Could not move the VPN service to the foreground.</string>
+    <string name="diagnostic_code_tunnel_failed">Could not create the VPN interface.</string>
+    <string name="diagnostic_code_transport_application_unavailable">The selected app is unavailable to the VPN.</string>
+    <string name="diagnostic_code_transport_ipv4_unavailable">Transport requires a network with IPv4 and IPv4 DNS.</string>
+    <string name="diagnostic_code_vpn_cleanup_failed">An error occurred while releasing VPN resources.</string>
+    <string name="diagnostic_code_vpn_cleanup_delayed">Stopping the VPN took longer than expected.</string>
+    <string name="diagnostic_code_vpn_unexpected_stop">The VPN service stopped unexpectedly.</string>
+    <string name="diagnostic_code_vpn_interrupted">The previous VPN session was interrupted.</string>
+    <string name="diagnostic_code_engine_failed">The network engine reported a critical error.</string>
+    <string name="diagnostic_code_engine_hung">The network engine stopped responding.</string>
+    <string name="diagnostic_code_app_crash">The app closed because of an error.</string>
+    <string name="diagnostic_code_process_exit_native">The app process ended because native code crashed.</string>
+    <string name="diagnostic_code_process_exit_anr">The app process ended because it stopped responding.</string>
+    <string name="diagnostic_code_process_exit_low_memory">The system ended the app process because memory was low.</string>
+    <string name="diagnostic_code_process_exit_resources">The system ended the app process because it used too many resources.</string>
+    <string name="diagnostic_code_process_exit_signaled">The app process was terminated by a signal.</string>
+    <string name="diagnostic_code_notification_settings_failed">Could not open system notification settings.</string>
+    <string name="diagnostic_code_save_failed">Could not save the report.</string>
+    <string name="diagnostic_code_share_failed">Could not prepare the report for sharing.</string>
+</resources>

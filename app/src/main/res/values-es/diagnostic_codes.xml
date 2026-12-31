@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_code_consent_failed">No se pudo solicitar el permiso de VPN.</string>
+    <string name="diagnostic_code_vpn_start_failed">No se pudo iniciar el servicio VPN.</string>
+    <string name="diagnostic_code_foreground_failed">No se pudo poner el servicio VPN en primer plano.</string>
+    <string name="diagnostic_code_tunnel_failed">No se pudo crear la interfaz VPN.</string>
+    <string name="diagnostic_code_transport_application_unavailable">La aplicación seleccionada no está disponible para la VPN.</string>
+    <string name="diagnostic_code_transport_ipv4_unavailable">El transporte requiere una red con IPv4 y DNS a través de IPv4.</string>
+    <string name="diagnostic_code_vpn_cleanup_failed">Se produjo un error al liberar los recursos de la VPN.</string>
+    <string name="diagnostic_code_vpn_cleanup_delayed">La VPN tardó más de lo previsto en detenerse.</string>
+    <string name="diagnostic_code_vpn_unexpected_stop">El servicio VPN se detuvo de forma inesperada.</string>
+    <string name="diagnostic_code_vpn_interrupted">La sesión anterior de VPN se interrumpió.</string>
+    <string name="diagnostic_code_engine_failed">El motor de red informó de un error crítico.</string>
+    <string name="diagnostic_code_engine_hung">El motor de red dejó de responder.</string>
+    <string name="diagnostic_code_app_crash">La aplicación se cerró debido a un error.</string>
+    <string name="diagnostic_code_process_exit_native">El proceso de la aplicación terminó por un fallo en el código nativo.</string>
+    <string name="diagnostic_code_process_exit_anr">El proceso de la aplicación terminó porque dejó de responder.</string>
+    <string name="diagnostic_code_process_exit_low_memory">El sistema terminó el proceso de la aplicación por falta de memoria.</string>
+    <string name="diagnostic_code_process_exit_resources">El sistema terminó el proceso de la aplicación por un uso excesivo de recursos.</string>
+    <string name="diagnostic_code_process_exit_signaled">El proceso de la aplicación terminó por una señal.</string>
+    <string name="diagnostic_code_notification_settings_failed">No se pudieron abrir los ajustes de notificaciones del sistema.</string>
+    <string name="diagnostic_code_save_failed">No se pudo guardar el informe.</string>
+    <string name="diagnostic_code_share_failed">No se pudo preparar el informe para compartirlo.</string>
+</resources>
