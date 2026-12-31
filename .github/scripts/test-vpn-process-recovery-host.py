@@ -252,7 +252,7 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(47, baseline.verify(path, consent)["executed"])
+            self.assertEqual(49, baseline.verify(path, consent)["executed"])
             journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
             target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
             journal.remove(target)
@@ -261,6 +261,16 @@ class ResultValidatorTest(unittest.TestCase):
                 baseline.verify(path, consent)
             self.assertIn("opensTheSelectedJournalEventBeyondTheFirstViewport", str(missing.exception))
             journal.append(target)
+            for method in ("appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites",
+                           "navigationAndPaneWidthFollowWindowAndFontScale"):
+                owner = next(node for node in suites if node.find(f"./testcase[@name='{method}']") is not None)
+                target = owner.find(f"./testcase[@name='{method}']")
+                owner.remove(target)
+                ET.ElementTree(suites).write(report, encoding="utf-8")
+                with self.assertRaises(ValueError) as missing:
+                    baseline.verify(path, consent)
+                self.assertIn(method, str(missing.exception))
+                owner.append(target)
             case = suite.find("./testcase[@name='lateSafResultCannotWriteOrCancelANewAttempt']")
             suite.remove(case)
             ET.ElementTree(suites).write(report, encoding="utf-8")
