@@ -19,14 +19,17 @@ def check(source):
     if not composition:
         return "Не найдено создание Compose-экрана"
     if not re.search(
-        r"val initialDark = themeMode\.value\.isDark\(systemDark\)\s+"
-        r"window\.setBackgroundDrawable\(ColorDrawable\(AdaptiveDpiTheme\.windowBackground\(initialDark\)\.toArgb\(\)\)\)\s+"
+        r"val initialAppearance = appearanceSettings\.appearance\.value\.value\s+"
+        r"val systemDark = \(resources\.configuration\.uiMode and Configuration\.UI_MODE_NIGHT_MASK\) ==\s+"
+        r"Configuration\.UI_MODE_NIGHT_YES\s+"
+        r"val initialDark = initialAppearance\.mode\.isDark\(systemDark\)\s+"
+        r"window\.setBackgroundDrawable\(ColorDrawable\(AdaptiveDpiTheme\.windowBackground\(initialAppearance, systemDark\)\.toArgb\(\)\)\)\s+"
         r"updateSystemBars\(initialDark, enforceNavigationContrast = true\)",
         startup,
     ):
         return "До создания Compose-экрана фон и панели должны учитывать один сохранённый режим темы"
     if not re.search(
-        r"val mode = themeMode\.value\s+"
+        r"val mode = appearance\.value\.mode\s+"
         r"val useDarkTheme = mode\.isDark\(isSystemInDarkTheme\(\)\)\s+"
         r"SideEffect \{ updateSystemBars\(useDarkTheme\) }",
         composition,
