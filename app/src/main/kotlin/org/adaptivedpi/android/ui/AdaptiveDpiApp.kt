@@ -49,6 +49,7 @@ import org.adaptivedpi.android.vpn.TransportSnapshot
 import org.adaptivedpi.android.vpn.ExperimentalTarget
 import org.adaptivedpi.android.vpn.ExperimentalApplication
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticErrorReportSnapshot
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
@@ -78,7 +79,7 @@ internal fun AdaptiveDpiApp(
     cleanupDelay: String?,
     vpnAvailability: VpnAvailability,
     themeMode: ThemeMode,
-    diagnosticEvents: List<DiagnosticEvent>,
+    diagnosticHistory: DiagnosticErrorReportSnapshot,
     diagnosticRequest: UUID?,
     onDiagnosticRequestHandled: () -> Unit,
     onDiagnosticAcknowledge: (UUID) -> Unit,
@@ -105,6 +106,7 @@ internal fun AdaptiveDpiApp(
     onSessionExport: (() -> Unit)? = null,
     sessionExportDialog: @Composable () -> Unit = {},
 ) {
+    val diagnosticEvents = diagnosticHistory.entries
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
     var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
     LaunchedEffect(diagnosticRequest) {
@@ -201,7 +203,7 @@ internal fun AdaptiveDpiApp(
                 VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
                 TransportJournalPanel(transportJournal, onSaveTransportJournal, onShareTransportJournal)
                 VpnStopHelp(onVpnSettings)
-                DiagnosticHistory(diagnosticEvents) { selectedEventId = it.id.toString() }
+                DiagnosticHistory(diagnosticHistory) { selectedEventId = it.id.toString() }
             }
 
             Screen.About -> SettingsChild(pair, links) {

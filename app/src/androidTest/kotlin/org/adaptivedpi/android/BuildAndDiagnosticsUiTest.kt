@@ -8,6 +8,7 @@ import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
@@ -25,10 +26,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
 import org.adaptivedpi.android.ui.AboutScreen
+import org.adaptivedpi.android.ui.DiagnosticHistory
 import org.adaptivedpi.android.ui.VpnSwitchDialog
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticErrorReportSnapshot
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -72,6 +75,54 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.cancel)).performClick()
         compose.onNodeWithText(string(R.string.diagnostic_preview)).assertDoesNotExist()
         compose.onNodeWithText(string(R.string.diagnostic_history)).performScrollTo().assertIsDisplayed()
+        assertErrorHistoryReadStates()
+    }
+
+    private fun assertErrorHistoryReadStates() {
+        val history = mutableStateOf(DiagnosticErrorReportSnapshot())
+        val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
+        VpnDiagnostics.record(DiagnosticCode.SaveFailed)
+        compose.waitUntil(timeoutMillis = 5_000) {
+            VpnDiagnostics.events.value.any { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
+        }
+        val event = VpnDiagnostics.events.value.first { it.id !in previous && it.code == DiagnosticCode.SaveFailed }
+        var opened: java.util.UUID? = null
+        try {
+            compose.runOnUiThread {
+                compose.activity.setContent {
+                    AdaptiveDpiTheme(ThemeMode.System) {
+                        DiagnosticHistory(history.value) { opened = it.id }
+                    }
+                }
+            }
+            val loading = compose.onNodeWithText(string(R.string.diagnostic_history_loading))
+            val empty = compose.onNodeWithText(string(R.string.diagnostic_empty))
+            val readError = compose.onNodeWithText(string(R.string.diagnostic_history_read_error))
+            val partial = compose.onNodeWithText(string(R.string.diagnostic_history_partial))
+            loading.assertIsDisplayed()
+            empty.assertDoesNotExist()
+            compose.runOnIdle { history.value = DiagnosticErrorReportSnapshot(historyRead = false) }
+            readError.assertIsDisplayed()
+            empty.assertDoesNotExist()
+            compose.runOnIdle {
+                history.value = DiagnosticErrorReportSnapshot(listOf(event), unreadableRecords = 1, historyRead = true)
+            }
+            partial.assertIsDisplayed()
+            readError.assertDoesNotExist()
+            val row = compose.onNode(hasText(string(R.string.diagnostic_code_save_failed)) and hasClickAction())
+            row.performClick()
+            compose.runOnIdle {
+                assertEquals(event.id, opened)
+                history.value = DiagnosticErrorReportSnapshot(listOf(event), historyRead = true)
+            }
+            partial.assertDoesNotExist()
+            row.assertIsDisplayed()
+            compose.runOnIdle { history.value = DiagnosticErrorReportSnapshot(historyRead = true) }
+            empty.assertIsDisplayed()
+            row.assertDoesNotExist()
+        } finally {
+            VpnDiagnostics.acknowledge(event.id)
+        }
     }
 
     @Test

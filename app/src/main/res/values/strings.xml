@@ -92,6 +92,9 @@
     <string name="diagnostic_restart_vpn">Повторно запустить VPN</string>
     <string name="diagnostic_history">Журнал ошибок</string>
     <string name="diagnostic_empty">В журнале пока нет ошибок</string>
+    <string name="diagnostic_history_loading">Загрузка журнала ошибок…</string>
+    <string name="diagnostic_history_read_error">Не удалось прочитать журнал ошибок.</string>
+    <string name="diagnostic_history_partial">Журнал ошибок прочитан не полностью.</string>
     <string name="diagnostic_saved">Отчёт сохранён</string>
     <string name="diagnostic_retry">Повторить сохранение</string>
     <string name="diagnostic_retry_message">Снимок сохранён в приложении. Проверьте выбранный документ и при необходимости повторите экспорт того же снимка.</string>

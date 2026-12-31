@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_history_loading">Loading error history…</string>
+    <string name="diagnostic_history_read_error">Could not read the error history.</string>
+    <string name="diagnostic_history_partial">The error history was only partially read.</string>
+</resources>
