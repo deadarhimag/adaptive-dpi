@@ -42,6 +42,8 @@ object VpnDiagnostics {
     val errorReport get() = center?.errorReport ?: DiagnosticErrorReportSnapshot()
 
     val events = current.asStateFlow()
+    private val currentErrorHistory = MutableStateFlow(DiagnosticErrorReportSnapshot())
+    val errorHistory = currentErrorHistory.asStateFlow()
 
     @Synchronized
     fun install(context: Context) {
@@ -67,9 +69,10 @@ object VpnDiagnostics {
             version,
             Build.VERSION.SDK_INT,
             Build.VERSION.RELEASE,
-            current,
-            stopEvidence::hasCompletedStop,
-            dispatcher::post,
+            current = current,
+            completedStop = stopEvidence::hasCompletedStop,
+            onErrorHistoryChanged = { currentErrorHistory.value = it },
+            notify = dispatcher::post,
         )
         center = initialized
         notifications = dispatcher
