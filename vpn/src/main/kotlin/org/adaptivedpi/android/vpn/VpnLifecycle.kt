@@ -7,6 +7,8 @@ import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
 import org.adaptivedpi.android.vpn.diagnostics.VpnJournalEvent
 import java.util.UUID
 
+internal class SelectedNetworkContext(val operationId: String, val sessionId: UUID, val epoch: Long)
+
 /** Все обращения к экземпляру выполняются в главном потоке процесса. */
 internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) {
     private val currentState = MutableStateFlow(VpnState.Idle)
@@ -16,6 +18,8 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
     private var stopService: (() -> Unit)? = null
     private var stopIssued = false
     private var userStopAccepted = false
+    private var selectedNetwork: SelectedNetworkContext? = null
+    private var networkEpoch = 0L
     private val recordedPermissionResults = mutableSetOf<VpnEventType>()
     val state = currentState.asStateFlow()
     val resourcesBlocked = blocked.asStateFlow()
@@ -40,6 +44,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
         val previous = state.value
         val nextState = previous.reduce(event)
         if (nextState == previous) return
+        if (nextState == VpnState.Stopping || nextState.canStart) clearSelectedNetwork(id)
         if (nextState.canStart) operationId = null
         currentState.value = nextState
         val type = when (event) {
@@ -82,6 +87,21 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
         return true
     }
 
+    fun selectNetwork(id: String): SelectedNetworkContext? {
+        if (id != operationId || stopService == null || !state.value.canStop || state.value == VpnState.Stopping) return null
+        selectedNetwork?.let { return it }
+        val session = id.toSessionUuid() ?: return null
+        return SelectedNetworkContext(id, session, ++networkEpoch).also { selectedNetwork = it }
+    }
+
+    fun onSelectedNetworkEvent(context: SelectedNetworkContext, action: () -> Unit) {
+        if (selectedNetwork === context && operationId == context.operationId) action()
+    }
+
+    fun clearSelectedNetwork(id: String) {
+        if (selectedNetwork?.operationId == id) selectedNetwork = null
+    }
+
     fun stop(id: String? = operationId, fromNotification: Boolean = false) {
         if (id == null || id != operationId || !state.value.canStop || stopIssued) return
         userStopAccepted = stopService != null && state.value != VpnState.Stopping
@@ -99,6 +119,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
 
     fun serviceEnded(id: String, event: VpnEvent, code: DiagnosticCode? = null, released: Boolean = true) {
         if (id != operationId || stopService == null) return
+        clearSelectedNetwork(id)
         stopService = null
         delayedStep.value = null
         if (!released) blocked.value = true
