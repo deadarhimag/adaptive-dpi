@@ -1,0 +1,26 @@
+--- a/engine/engine.go
++++ b/engine/engine.go
+@@ -6,6 +6,7 @@
+ 	"net"
+ 	"os"
+ 	"os/exec"
++	"runtime"
+ 	"sync"
+ 	"time"
+ 
+@@ -100,7 +101,15 @@
+ 		_defaultStack.Close()
+ 		fmt.Fprintln(os.Stderr, "stage=stack.close.end")
+ 		fmt.Fprintln(os.Stderr, "stage=stack.wait.begin")
++		sample := time.AfterFunc(time.Second, func() {
++			trace := make([]byte, 64*1024)
++			n := runtime.Stack(trace, true)
++			fmt.Fprintf(os.Stderr, "stage=stack.wait.sample bytes=%d possiblyTruncated=%t\n", n, n == len(trace))
++			_, _ = os.Stderr.Write(trace[:n])
++			fmt.Fprintln(os.Stderr, "stage=stack.wait.sample.end")
++		})
+ 		_defaultStack.Wait()
++		sample.Stop()
+ 		fmt.Fprintln(os.Stderr, "stage=stack.wait.end")
+ 	}
+ 	_engineMu.Unlock()
