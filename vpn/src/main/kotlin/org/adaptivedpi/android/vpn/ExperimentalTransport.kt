@@ -22,6 +22,7 @@ import org.adaptivedpi.android.vpn.diagnostics.CleanupIssue
 import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.ExceptionKind
 import org.adaptivedpi.android.vpn.diagnostics.VpnCleanupDetails
+import org.adaptivedpi.android.vpn.diagnostics.transportCountPrefix
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.io.FileDescriptor
@@ -63,6 +64,7 @@ data class TransportSnapshot(
     val sessionId: UUID? = null,
     val finalized: Boolean = false,
 ) {
+    val errorsCountPrefix: String get() = errors.transportCountPrefix()
     val transferred get() = tunSentPackets > 0 && tunReceivedPackets > 0 && sentBytes > 0 && receivedBytes > 0
 }
 
@@ -95,6 +97,8 @@ internal class ExperimentalTransport(
     private val outbound = OutboundTransport(
         maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures,
         observeTcpPrepare = target?.let { TransportTestHooks.tcpPrepareObserver(diagnostics.id) },
+        closeOutboundSocket = TransportTestHooks.outboundSocketClose(),
+        observeTcpWrite = target?.let { TransportTestHooks.outboundTcpWriteObserver(diagnostics.id) },
     )
     private val flowRecorder = FlowOutcomeRecorder()
     private val relay: HevLoopbackRelay
@@ -118,8 +122,10 @@ internal class ExperimentalTransport(
             outbound.updateNetwork(VpnOutboundSocketPolicy(service, network))
             relay = HevLoopbackRelay(
                 outbound, target, sessionLimit, failures, flowRecorder,
-                target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) }, onFailure,
+                target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) },
+                TransportTestHooks.repeatedRelayObserver(diagnostics.id), onFailure,
             )
+            target?.let { TransportTestHooks.repeatedRelayReady(diagnostics.id, it, relay.port) }
         } catch (error: Throwable) {
             runCatching(outbound::close).exceptionOrNull()?.let(error::addSuppressed)
             runCatching { check(HevBridge.release(token)) }.exceptionOrNull()?.let(error::addSuppressed)

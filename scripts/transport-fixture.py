@@ -1,7 +1,7 @@
 """Локальный TCP/UDP echo и фиксированный DNS A-ответ для Android-стенда."""
 
 import argparse
-from contextlib import ExitStack
+from contextlib import ExitStack, nullcontext
 import http.server
 import itertools
 import json
@@ -12,6 +12,8 @@ import struct
 import sys
 import threading
 import time
+import uuid
+from pathlib import Path
 
 
 QUERY = bytes.fromhex("123401000001000000000000076578616d706c6504746573740000010001")
@@ -163,6 +165,13 @@ class DnsFixture(socketserver.BaseRequestHandler):
         if data == QUERY:
             send_udp_reply(self, sock, ANSWER)
             print(f"DNS/UDP: {len(data)}/{len(ANSWER)} bytes", flush=True)
+            return
+        expected_ids = getattr(self.server, "repeated_exchange_ids", None)
+        if expected_ids is None or len(data) != len(QUERY) or data[2:] != QUERY[2:]:
+            return
+        transaction = int.from_bytes(data[:2], "big")
+        if transaction in expected_ids:
+            send_udp_reply(self, sock, data[:2] + ANSWER[2:])
 
 
 class HttpsFixture(http.server.BaseHTTPRequestHandler):
@@ -186,6 +195,7 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
 
     def __init__(self, address, counted_with=None):
         self.accepted = 0
+        self.d01_peer_evidence = None
         self.counter_lock = threading.Lock()
         self.counted_with = self if counted_with is None else counted_with
         super().__init__(address, LongTcpFixture)
@@ -226,6 +236,17 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
                     observation.read(chunk)
                     data.extend(chunk)
                 write(b"OK" if data == expected else b"NO")
+            elif mode == b"S" and self.server.d01_peer_evidence is not None:
+                nonce = self.rfile.read(16)
+                observation.read(nonce)
+                if len(nonce) != 16:
+                    return
+                write(nonce)
+                key = uuid.UUID(bytes=nonce)
+                peer_port = self.client_address[1]
+                with OBSERVATION_LOCK:
+                    print(f"S1_PEER nonce={key} peerPort={peer_port} received=16 sent=16",
+                          file=self.server.d01_peer_evidence, flush=True)
             elif mode == b"I":
                 write(b"I")
                 observation.read(self.rfile.read(1))
@@ -275,32 +296,45 @@ def main():
     parser.add_argument("--https-key")
     parser.add_argument("--extended", action="store_true")
     parser.add_argument("--held-tcp-port-file")
+    parser.add_argument("--repeated-origin", action="store_true")
+    parser.add_argument("--d01-peer-evidence", type=Path)
     args = parser.parse_args()
     if bool(args.https_certificate) != bool(args.https_key):
         parser.error("Для HTTPS укажите сертификат и ключ.")
     if args.held_tcp_port_file is not None and not args.extended:
         parser.error("--held-tcp-port-file требует --extended.")
+    if args.repeated_origin and (not args.extended or args.d01_peer_evidence is not None):
+        parser.error("--repeated-origin requires Extended without D01 evidence")
+    if args.d01_peer_evidence is not None and args.extended:
+        parser.error("--d01-peer-evidence is incompatible with --extended")
     address = args.bind
+    d01_evidence = nullcontext() if args.d01_peer_evidence is None else args.d01_peer_evidence.open("x", encoding="ascii")
     with (
+        d01_evidence as d01_peer_evidence,
         socketserver.ThreadingTCPServer((address, 39052), TcpEcho) as tcp,
         socketserver.UDPServer((address, 39052), UdpEcho) as udp,
         socketserver.UDPServer((address, 39053), DnsFixture) as dns,
         ExitStack() as listeners,
     ):
         tcp.observe_tcp_reads = args.extended
+        if args.repeated_origin:
+            dns.repeated_exchange_ids = range(128)
         servers = [tcp, udp]
         if args.https_certificate:
             servers.append(listeners.enter_context(start_https(address, args.https_certificate, args.https_key)))
+        if args.extended or d01_peer_evidence is not None:
+            long_tcp = listeners.enter_context(LongTcpServer((address, 39055)))
+            long_tcp.d01_peer_evidence = d01_peer_evidence
+            servers.append(long_tcp)
         if args.extended:
             udp.udp_reply_evidence = UdpReplyEvidence("UDP_ECHO")
             dns.udp_reply_evidence = UdpReplyEvidence("DNS_UDP")
-            long_tcp = listeners.enter_context(LongTcpServer((address, 39055)))
             held_tcp = listeners.enter_context(
                 start_held_tcp(address, long_tcp, dynamic=args.held_tcp_port_file is not None)
             )
             counter = listeners.enter_context(socketserver.ThreadingTCPServer((address, 39057), FixtureCounter))
             counter.long_tcp = long_tcp
-            servers.extend((long_tcp, held_tcp, counter))
+            servers.extend((held_tcp, counter))
         for server in servers:
             threading.Thread(target=server.serve_forever, daemon=True).start()
         if args.held_tcp_port_file is not None:
