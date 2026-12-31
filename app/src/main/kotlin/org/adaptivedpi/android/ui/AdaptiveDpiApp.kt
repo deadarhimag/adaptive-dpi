@@ -125,7 +125,7 @@ internal fun AdaptiveDpiApp(
         }
         when (screen) {
             Screen.Home -> {
-                val notice = crashBannerEvent(diagnosticEvents)
+                val notice = crashBannerNotice(diagnosticEvents, vpnEventHistory, vpnState.canStart)
                 HomePanes(
                     canPair = pair,
                     hasNotice = notice != null,
@@ -133,12 +133,12 @@ internal fun AdaptiveDpiApp(
                     notice = {
                         if (notice != null) {
                             CrashBanner(
-                                event = notice,
+                                notice = notice,
                                 canStartVpn = vpnState.canStart && !resourcesBlocked,
                                 onStartVpn = onStartVpn,
                                 onSave = onSaveDiagnostic,
                                 onShare = onShareDiagnostic,
-                                onClose = { onDiagnosticAcknowledge(notice.id) },
+                                onClose = { onDiagnosticAcknowledge(notice.event.id) },
                             )
                         }
                     },
