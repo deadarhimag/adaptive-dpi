@@ -1,0 +1,27 @@
+{
+  "grantsVpnThroughAndroidConfirmationDialog.synthetic.instrumentation.txt": {
+    "kind": "synthetic",
+    "size": 676,
+    "sha256": "07948deb8bf9716fb76a59391f48bea87c5a0dab6d2e0951e507ba3573f4841a"
+  },
+  "tcpUdpAndDnsTraverseTunAcrossTwoSessions.synthetic.instrumentation.txt": {
+    "kind": "synthetic",
+    "size": 3355,
+    "sha256": "d16d03018fcb4172c1ad1d5baa788b2658a388128caa3262867c64caae4ec292"
+  },
+  "pass-repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources.synthetic.instrumentation.txt": {
+    "kind": "synthetic",
+    "size": 725,
+    "sha256": "98976c3c4e5b3cf52eabfccd4cc96e8be10744da2c656d8eb89fb5b429d277d8"
+  },
+  "pass-tcpUploadSurvivesSeventySecondsThroughTun.synthetic.instrumentation.txt": {
+    "kind": "synthetic",
+    "size": 685,
+    "sha256": "bfcb8625784f97bb3f1e483b71fcaf5bc2a74055480cffa84ac8d84d2ef0d35d"
+  },
+  "fail-tcpUploadSurvivesSeventySecondsThroughTun.synthetic.instrumentation.txt": {
+    "kind": "synthetic",
+    "size": 674,
+    "sha256": "bdf785df9d11df57e8ebab722236063172a8503147387bfdd2fbb84302c203bb"
+  }
+}

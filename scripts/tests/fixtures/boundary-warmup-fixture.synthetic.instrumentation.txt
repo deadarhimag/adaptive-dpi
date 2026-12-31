@@ -1,0 +1,9 @@
+TCP_EVENT {"attempt": 0, "connection": 1, "fixture": "echo", "event": "handler-start", "monotonicNs": 1, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 0, "connection": 1, "fixture": "echo", "event": "finish", "monotonicNs": 2, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 1, "connection": 2, "fixture": "echo", "event": "handler-start", "monotonicNs": 1, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 1, "connection": 2, "fixture": "echo", "event": "first-read", "monotonicNs": 2, "received": 5, "payloadReceived": 5, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 1, "connection": 2, "fixture": "echo", "event": "finish", "monotonicNs": 3, "received": 5, "payloadReceived": 5, "sent": 5, "error": null, "errno": null}
+TCP_EVENT {"attempt": 2, "connection": 3, "fixture": "echo", "event": "handler-start", "monotonicNs": 1, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 2, "connection": 3, "fixture": "echo", "event": "finish", "monotonicNs": 2, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 3, "connection": 4, "fixture": "echo", "event": "handler-start", "monotonicNs": 1, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}
+TCP_EVENT {"attempt": 3, "connection": 4, "fixture": "echo", "event": "finish", "monotonicNs": 2, "received": 0, "payloadReceived": 0, "sent": 0, "error": null, "errno": null}

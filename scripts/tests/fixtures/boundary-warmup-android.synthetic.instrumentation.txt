@@ -1,0 +1,17 @@
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=0 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=0 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=0 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=0 phase=read result=SocketException received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=1 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=1 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=1 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=1 phase=read result=ok received=5
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=2 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=2 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=2 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=2 phase=read result=SocketException received=0
+01-01 00:00:00.001 ExtendedTunTest: RESOURCE session=warmup-1 id=00000000-0000-0000-0000-000000000065 status=stopping
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=3 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=3 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=3 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-000000000065 attempt=3 phase=read result=SocketException received=0

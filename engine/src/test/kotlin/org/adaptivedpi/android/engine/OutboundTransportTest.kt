@@ -176,31 +176,84 @@ class OutboundTransportTest {
     }
 
     @Test
-    fun closingTransportReportsCancelledDatagramReceiveOnce() {
+    fun closingTransportReportsCancelledDatagramReceiveOnce() =
+        verifyBlockedReceiveCancellation(TransportCode.SESSION_CANCELLED)
+
+    @Test
+    fun closingFlowReportsCancelledDatagramReceiveOnce() =
+        verifyBlockedReceiveCancellation(TransportCode.FLOW_CANCELLED)
+
+    private fun verifyBlockedReceiveCancellation(expectedCode: TransportCode) {
         val recorded = mutableListOf<TransportFailure>()
         val transport = OutboundTransport(failures = TransportFailureReporter(sink = recorded::add))
-        val executor = Executors.newSingleThreadExecutor()
+        var worker: Thread? = null
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable).also { worker = it }
+        }
         try {
             transport.use {
-                it.updateNetwork(localPolicy)
-                udpServer().use { peer ->
-                    val socket = it.connectUdp(loopback, peer.localPort)
-                    val ready = CountDownLatch(1)
-                    val read = executor.submit {
-                        ready.countDown()
-                        assertThrows(SocketException::class.java) { socket.receive(ByteArray(512)) }
+                lateinit var actualSocket: DatagramSocket
+                it.updateNetwork(object : OutboundSocketPolicy by localPolicy {
+                    override fun prepare(socket: DatagramSocket) {
+                        localPolicy.prepare(socket)
+                        actualSocket = socket
                     }
-                    assertTrue(ready.await(2, TimeUnit.SECONDS))
-                    it.close()
+                })
+                udpServer().use { peer ->
+                    val connection = it.connectUdp(loopback, peer.localPort)
+                    val read = executor.submit {
+                        assertThrows(SocketException::class.java) { connection.receiveWhileActive(ByteArray(512)) }
+                    }
+                    val receiver = checkNotNull(worker)
+                    val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(2)
+                    fun receiving() = receiver.stackTrace.any {
+                        it.className == DatagramSocket::class.java.name && it.methodName == "receive"
+                    }
+                    while (!receiving() && !read.isDone && System.nanoTime() < deadline) Thread.sleep(1)
+                    assertTrue("The datagram socket must be receiving before close", receiving())
+                    assertFalse(actualSocket.isClosed)
+                    if (expectedCode == TransportCode.SESSION_CANCELLED) it.close() else connection.close()
                     read.get(2, TimeUnit.SECONDS)
+                    assertTrue(actualSocket.isClosed)
+                    assertEquals(0, it.statistics().activeUdp)
+                    assertEquals(1L, it.statistics().openedUdp)
+                    assertEquals(1L, it.statistics().closedUdp)
                     assertEquals(1L, it.statistics().failedOperations)
-                    assertEquals(TransportCategory.CANCELLED, recorded.single().category)
-                    assertEquals(TransportCode.SESSION_CANCELLED, recorded.single().code)
-                    assertEquals(TransportOperation.RECEIVE, recorded.single().site.operation)
+                    val failure = recorded.single()
+                    assertEquals(TransportCategory.CANCELLED, failure.category)
+                    assertEquals(expectedCode, failure.code)
+                    assertEquals(TransportSite(TransportSubsystem.UDP, TransportOperation.RECEIVE,
+                        TransportProtocol.UDP, TransportDirection.INBOUND), failure.site)
+                    executor.shutdown()
+                    assertTrue(executor.awaitTermination(2, TimeUnit.SECONDS))
                 }
             }
         } finally {
             executor.shutdownNow()
+        }
+    }
+
+    @Test
+    fun receiveTimeoutWithoutCancellationLeavesTheSocketUsable() {
+        val recorded = mutableListOf<TransportFailure>()
+        OutboundTransport(readTimeoutMillis = 100, failures = TransportFailureReporter(sink = recorded::add)).use {
+            it.updateNetwork(localPolicy)
+            udpServer().use { peer ->
+                it.connectUdp(loopback, peer.localPort).use { connection ->
+                    assertEquals(null, connection.receiveWhileActive(ByteArray(8)))
+                    assertTrue(recorded.isEmpty())
+                    assertThrows(SocketTimeoutException::class.java) { connection.receive(ByteArray(8)) }
+                    assertEquals(TransportCategory.TIMEOUT, recorded.single().category)
+                    val data = byteArrayOf(42)
+                    connection.send(data)
+                    val query = DatagramPacket(ByteArray(8), 8)
+                    peer.receive(query)
+                    peer.send(DatagramPacket(data, data.size, query.socketAddress))
+                    val reply = ByteArray(8)
+                    assertEquals(1, connection.receive(reply))
+                    assertEquals(data[0], reply[0])
+                }
+            }
         }
     }
 

@@ -78,7 +78,7 @@ class BuildAndDiagnosticsUiTest {
     @Test
     fun individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel() {
         val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
-        val reportDialog = isDialog() and hasAnyDescendant(hasText(DiagnosticCode.SaveFailed.description))
+        val reportDialog = isDialog() and hasAnyDescendant(hasText(string(R.string.diagnostic_code_save_failed)))
         val technical = hasAnyAncestor(reportDialog) and
             hasText(string(R.string.diagnostic_technical)) and hasClickAction() and isEnabled()
         var eventId: UUID? = null
