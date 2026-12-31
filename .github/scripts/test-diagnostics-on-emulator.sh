@@ -1,12 +1,45 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+mode="${1:-baseline}"
+android_failure_phase=setup
+
+report_android_failure_phase() {
+  local status=$1 phase=$2 head
+  if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
+    return 0
+  fi
+  case "$phase" in
+    setup|saf-preflight|vpn-consent|fixture-setup|instrumentation|verification|post-verification|resource-release) ;;
+    *) return 0 ;;
+  esac
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
+    printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
+  fi
+}
+
+report_basic_failure_stage() {
+  local status=$1 basic_head
+  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
+      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
+    local basic_stage=unknown
+    case "${extended_startup_failure:-}" in
+      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
+    esac
+    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
+  fi
+}
+
+if [[ "$mode" == baseline || "$mode" == --extended ]]; then
+  trap 'status=$?; report_android_failure_phase "$status" "$android_failure_phase"; report_basic_failure_stage "$status"; exit "$status"' EXIT
+fi
+
 sdk="${ANDROID_HOME:?}/cmdline-tools/latest/bin"
 emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
-mode="${1:-baseline}"
-android_failure_phase=setup
 d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
@@ -53,21 +86,6 @@ blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment ad
 fail() {
   echo "::error::$*" >&2
   exit 1
-}
-
-report_android_failure_phase() {
-  local status=$1 phase=$2 head
-  if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
-    return 0
-  fi
-  case "$phase" in
-    setup|saf-preflight|vpn-consent|fixture-setup|instrumentation|verification|post-verification|resource-release) ;;
-    *) return 0 ;;
-  esac
-  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
-      head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
-    printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
-  fi
 }
 
 extended_annotation_checkout_matches() {
@@ -278,17 +296,9 @@ write_basic_release() {
 
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
-  local basic_head connect_category_line=
+  local connect_category_line=
   report_android_failure_phase "$status" "$android_failure_phase"
-  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
-      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
-      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
-    local basic_stage=unknown
-    case "$extended_startup_failure" in
-      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
-    esac
-    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
-  fi
+  report_basic_failure_stage "$status"
   if [[ -n "$extended_log_pid" ]]; then
     if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
     wait "$extended_log_pid" || log_status=$?

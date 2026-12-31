@@ -12,6 +12,7 @@ CONSENT_METHOD = "grantsVpnThroughAndroidConfirmationDialog"
 # Точные имена: замена одного теста другим при том же количестве должна обнаруживаться.
 # При намеренном изменении набора список обновляется вместе с тестами.
 CLASSES = {
+    PACKAGE + "AdaptiveLayoutInstrumentedTest": ("navigationAndPaneWidthFollowWindowAndFontScale",),
     PACKAGE + "BuildAndDiagnosticsUiTest": (
         "uiTracksTheRunningServiceAndReturnsToIdleAfterStop",
         "diagnosticsShowsExportAndVpnHistoryWithoutScrollingPastTheStatus",
@@ -20,6 +21,7 @@ CLASSES = {
         "aboutShowsBuildNumberAndPackagedCommit",
         "bottomNavigationOpensSectionsAndKeepsSettingsSelectedInsideItsSubscreens",
         "themeChoiceIsAppliedImmediatelyAndStored",
+        "appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites",
         "anotherVpnDialogOffersThreeIndependentActions",
         "configurationRestrictionOffersSettingsWithoutSwitching",
     ),
