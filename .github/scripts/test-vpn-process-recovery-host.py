@@ -252,7 +252,17 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(46, baseline.verify(path, consent)["executed"])
+            self.assertEqual(48, baseline.verify(path, consent)["executed"])
+            for method in ("appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites",
+                           "navigationAndPaneWidthFollowWindowAndFontScale"):
+                owner = next(node for node in suites if node.find(f"./testcase[@name='{method}']") is not None)
+                target = owner.find(f"./testcase[@name='{method}']")
+                owner.remove(target)
+                ET.ElementTree(suites).write(report, encoding="utf-8")
+                with self.assertRaises(ValueError) as missing:
+                    baseline.verify(path, consent)
+                self.assertIn(method, str(missing.exception))
+                owner.append(target)
             case = suite.find("./testcase[@name='lateSafResultCannotWriteOrCancelANewAttempt']")
             suite.remove(case)
             ET.ElementTree(suites).write(report, encoding="utf-8")
