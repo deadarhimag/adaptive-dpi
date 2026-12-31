@@ -11,6 +11,7 @@ import time
 import unittest
 import uuid
 from pathlib import Path
+from unittest import mock
 from xml.etree import ElementTree as ET
 
 
@@ -387,6 +388,72 @@ class RecoveryHostTest(unittest.TestCase):
 
 
 class ResultValidatorTest(unittest.TestCase):
+    def test_extended_verifier_distinguishes_junit_from_test_result(self):
+        write = results.write_junit
+        normal = protocol(results.SUITE, results.TESTS)
+        for status, operation, kind in (
+            (-2, "unchanged", "test-result"),
+            (-3, "unchanged", "test-result"),
+            (0, "malformed-xml", "junit-xml"),
+            (0, "wrong-test-catalog", "junit-xml"),
+            (-2, "wrong-test-catalog", "junit-xml"),
+            (-2, "wrong-outcome-counts", "junit-xml"),
+            (-2, "wrong-case-outcome", "junit-xml"),
+            (-2, "cleared-outcomes", "junit-xml"),
+            (0, "missing-junit", "io"),
+        ):
+            with self.subTest(status=status, operation=operation), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                stream = work / "instrumentation"
+                text = normal
+                if status:
+                    text = text.replace("INSTRUMENTATION_STATUS_CODE: 0\n",
+                                        f"INSTRUMENTATION_STATUS_CODE: {status}\n", 1)
+                if status == -2:
+                    text = text.replace("OK (8 tests)", "FAILURES!!!")
+                stream.write_text(text, encoding="utf-8")
+                junit = work / "junit.xml"
+                result = work / "result.json"
+                step_output_path = work / "step-output"
+
+                def write_and_observe(path, *args):
+                    write(path, *args)
+                    if operation == "unchanged":
+                        return
+                    if operation == "malformed-xml":
+                        path.write_bytes(b"<")
+                        return
+                    if operation == "missing-junit":
+                        path.unlink()
+                        return
+                    tree = ET.parse(path)
+                    suite = tree.getroot()
+                    if operation == "wrong-test-catalog":
+                        suite.set("tests", "9")
+                    elif operation == "wrong-outcome-counts":
+                        suite.set("failures", "2")
+                    elif operation == "wrong-case-outcome":
+                        first, *others = suite.findall("testcase")
+                        outcome = first[0]
+                        first.remove(outcome)
+                        others[-1].append(outcome)
+                    elif operation == "cleared-outcomes":
+                        suite.set("failures", "0")
+                        for case in suite.findall("testcase"):
+                            for outcome in list(case):
+                                case.remove(outcome)
+                    tree.write(path, encoding="utf-8")
+
+                argv = [".github/scripts/verify-extended-transport-results.py", str(stream), str(junit), str(result)]
+                with mock.patch.object(results, "write_junit", write_and_observe), \
+                        mock.patch.object(sys, "argv", argv), \
+                        mock.patch.dict(os.environ, {"ADAPTIVE_EXTENDED_VERIFIER_OUTPUT": str(step_output_path)}), \
+                        mock.patch("sys.stderr"), self.assertRaises(SystemExit) as failure:
+                    results.main()
+                self.assertEqual(1, failure.exception.code)
+                self.assertFalse(result.exists())
+                self.assertEqual(f"extended_verifier_failure={kind}\n", step_output_path.read_text(encoding="ascii"))
+
     def test_extended_verifier_projects_only_the_failed_stage(self):
         def rejects_case(text):
             return text.replace("INSTRUMENTATION_STATUS_CODE: 0\n",

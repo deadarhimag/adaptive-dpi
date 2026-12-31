@@ -245,7 +245,8 @@ jobs:
               steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && (
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'io' && '-verifier-io' ||
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'protocol' && '-verifier-protocol' ||
-                steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' || ''
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'junit-xml' && '-verifier-junit-xml' || ''
               ) || ''
             }}
           path: ${{ runner.temp }}/tun-ci-extended/
