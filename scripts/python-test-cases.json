@@ -229,6 +229,8 @@
       "WorkerReview.test_verified_worker_outputs_are_readable_from_private_staging"
     ],
     "CHECK-1B-HOST": [
+      "AndroidRunnerHostTest.test_basic_preflight_reports_existing_results_before_runner_starts",
+      "AndroidRunnerHostTest.test_early_setup_failure_preserves_exit_and_reports_phase",
       "RecoveryHostTest.test_active_marker_must_match_the_session",
       "RecoveryHostTest.test_adb_error_after_vpn_start_still_cleans_up",
       "RecoveryHostTest.test_cleanup_failure_prevents_publishing_success",

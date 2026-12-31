@@ -124,6 +124,73 @@ def fake_adb(arguments):
     return 0
 
 
+class AndroidRunnerHostTest(unittest.TestCase):
+    def test_early_setup_failure_preserves_exit_and_reports_phase(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        sha = "a" * 40
+        phase = "Android CI failure phase=setup"
+        legacy = "Basic failure stage=unknown"
+        command = (
+            'unset ANDROID_HOME\n'
+            'git() { printf "%s\\n" "$MOCK_CHECKOUT"; }\n'
+            'source "$@"'
+        )
+        env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha}
+        env.pop("BASH_ENV", None)
+        for mode, checkout, expected in (
+            ("baseline", sha, [phase, legacy]),
+            ("--extended", sha, [phase]),
+            ("baseline", "b" * 40, []),
+        ):
+            with self.subTest(mode=mode, trusted=checkout == sha):
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc", "-c", command, "ci-test",
+                     ".github/scripts/test-diagnostics-on-emulator.sh", mode],
+                    cwd=ROOT, env={**env, "MOCK_CHECKOUT": checkout},
+                    capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
+                )
+                self.assertEqual(1, process.returncode, process.stderr)
+                self.assertIn("ANDROID_HOME", process.stderr)
+                markers = [line for line in process.stderr.splitlines() if line.startswith(
+                    ("Android CI failure phase=", "Basic failure stage="))]
+                self.assertEqual(expected, markers)
+
+    def test_basic_preflight_reports_existing_results_before_runner_starts(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: device_tests\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        checkout_probe = 'git() { printf "%s\\n" "$MOCK_CHECKOUT"; }\n'
+        trusted = "a" * 40
+        markers = ["Android CI failure phase=setup", "Basic failure stage=unknown"]
+        env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": trusted}
+        env.pop("BASH_ENV", None)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            fake_runner = work / ".github/scripts/test-diagnostics-on-emulator.sh"
+            fake_runner.parent.mkdir(parents=True)
+            fake_runner.write_text('printf "runner started\\n"\nexit "$MOCK_EXIT"\n', encoding="utf-8", newline="\n")
+            results = work / "app/build/outputs/androidTest-results/connected"
+            results.parent.mkdir(parents=True)
+            for stale, checkout, runner_exit, status, expected in (
+                (False, trusted, 0, 0, []),
+                (False, trusted, 42, 42, []),
+                (True, trusted, 0, 1, markers),
+                (True, "b" * 40, 0, 1, []),
+            ):
+                with self.subTest(stale=stale, trusted=checkout == trusted, runner_exit=runner_exit):
+                    if stale:
+                        results.mkdir(exist_ok=True)
+                    process = subprocess.run(
+                        [bash, "--noprofile", "--norc", "-e", "-c", checkout_probe + commands],
+                        cwd=work, env={**env, "MOCK_CHECKOUT": checkout, "MOCK_EXIT": str(runner_exit)},
+                        capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
+                    )
+                    self.assertEqual(status, process.returncode, process.stderr)
+                    self.assertEqual("" if stale else "runner started\n", process.stdout)
+                    self.assertEqual(expected, process.stderr.splitlines())
+
+
 class RecoveryHostTest(unittest.TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))

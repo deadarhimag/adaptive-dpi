@@ -142,7 +142,14 @@ jobs:
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
           ADAPTIVE_CI_VERIFY_BASIC_RELEASE: 'true'
         run: |
-          test ! -e app/build/outputs/androidTest-results/connected
+          test ! -e app/build/outputs/androidTest-results/connected || {
+            status=$?
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+                checkout=$(git rev-parse HEAD 2>/dev/null) && [[ "$checkout" == "$GITHUB_SHA" ]]; then
+              printf '%s\n' 'Android CI failure phase=setup' 'Basic failure stage=unknown' >&2 || true
+            fi
+            exit "$status"
+          }
           bash .github/scripts/test-diagnostics-on-emulator.sh
 
       - name: Проверить готовность кэша после завершения базовых Android-тестов
