@@ -53,6 +53,7 @@ import org.adaptivedpi.android.vpn.diagnostics.DiagnosticErrorReportSnapshot
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
+import java.util.Locale
 import java.util.UUID
 
 internal enum class Screen { Home, Diagnostics, Settings, Developer, About }
@@ -100,6 +101,8 @@ internal fun AdaptiveDpiApp(
     onVpnSettings: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onNotificationSettings: () -> Unit,
+    phoneLocale: Locale,
+    onFollowPhoneLanguage: () -> Unit,
 ) {
     val diagnosticEvents = diagnosticHistory.entries
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
@@ -164,6 +167,8 @@ internal fun AdaptiveDpiApp(
                         themeMode,
                         onThemeChange,
                         onNotificationSettings,
+                        phoneLocale = phoneLocale,
+                        onFollowPhoneLanguage = onFollowPhoneLanguage,
                         onDeveloper = { screen = Screen.Developer },
                         onAbout = { screen = Screen.About },
                     )
@@ -359,11 +364,16 @@ private fun SettingsScreen(
     themeMode: ThemeMode,
     onThemeChange: (ThemeMode) -> Unit,
     onNotifications: () -> Unit,
+    phoneLocale: Locale,
+    onFollowPhoneLanguage: () -> Unit,
     onDeveloper: () -> Unit,
     onAbout: () -> Unit,
 ) {
     AdaptivePanel {
         AppearanceControls(themeMode, onThemeChange)
+    }
+    AdaptivePanel {
+        LanguageSetting(phoneLocale, onFollowPhoneLanguage)
     }
     AdaptivePanel {
         Text(stringResource(R.string.notifications), style = MaterialTheme.typography.titleMedium)
