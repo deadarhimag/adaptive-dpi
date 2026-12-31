@@ -12,6 +12,8 @@
 
 Исходники для сборки находятся в ветке `main`. Результаты тестов на эмуляторе и телефоне относятся к конкретным сборкам. [Текущие этапы и открытые проверки](docs/ROADMAP.md#сейчас) · [Преемственность проекта](docs/MIGRATION.md)
 
+Подэтап 1B принят локально на восстановленной контрольной ревизии. Границы квалификации и отложенные проверки приведены в [разделе локальной приёмки](docs/ROADMAP.md#локальная-приёмка-1b). Устройства, сети и ресурсы в отчётах обозначаются обезличенными тестовыми профилями с указанием объёма подтверждённой совместимости.
+
 ## Сборка из исходников
 
 Понадобятся JDK 17, Git, Python 3.10+, Android SDK с Platform 36 и Build Tools 35.0.0 и NDK `28.2.13676358`. Установите компоненты через Android Studio SDK Manager или `sdkmanager`, примите лицензии SDK. При запуске из терминала укажите `JAVA_HOME` на JDK 17 и `ANDROID_HOME` на каталог SDK. Android Studio может сама записать путь SDK в локальный `local.properties`.
@@ -88,4 +90,4 @@ keytool -list -v -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-deb
 - [Перенос Android CI](tools/android-ci-portable/README.md) — подготовка хоста и ВМ, сравнение окружений и быстрые проверки без эмулятора.
 - [Дорожная карта](docs/ROADMAP.md) — этапы и критерии приёмки.
 - [Лицензии](docs/DEPENDENCIES_AND_LICENSES.md) — сторонние компоненты.
-- [Проверка на DEVICE-ANDROID-A](docs/ANDROID_PHYSICAL_TESTING_RU.md) — пошаговая инструкция.
+- [Проверка на физическом Android](docs/ANDROID_PHYSICAL_TESTING_RU.md) — пошаговая инструкция.

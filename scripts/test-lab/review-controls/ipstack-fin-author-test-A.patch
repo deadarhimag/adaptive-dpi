@@ -1,0 +1,49 @@
+--- a/src/stream/tcp.rs
++++ b/src/stream/tcp.rs
+@@ -1626,6 +1626,46 @@
+         packets
+     }
+
++    /// The acknowledgment numbers of the pure ACKs the stack wrote (our own FINs excluded).
++    async fn acks(up_rx: &mut PacketReceiver) -> Vec<u32> {
++        let packets = written(up_rx).await;
++        packets
++            .iter()
++            .map(tcp_header_of)
++            .filter(|h| !h.fin)
++            .map(|h| h.acknowledgment_number)
++            .collect()
++    }
++
++    /// RFC 9293 §3.10.7.4: a FIN may ride on the last data segment (Linux does this on
++    /// `shutdown(SHUT_WR)` with data queued). The payload must reach the reader and be
++    /// acknowledged together with the FIN, whether or not PSH is set.
++    #[tokio::test(start_paused = true)]
++    async fn data_segment_carrying_fin_keeps_its_payload() {
++        for flags in [ACK | FIN, ACK | PSH | FIN] {
++            let (mut stream, mut up_rx, local_seq) = established().await;
++
++            stream
++                .stream_sender()
++                .send(peer_segment(1001, local_seq, flags, u16::MAX, b"tail"))
++                .unwrap();
++            // One ACK covering the 4 payload bytes and the FIN together.
++            assert_eq!(
++                acks(&mut up_rx).await,
++                [1006],
++                "flags {flags:?}: payload and FIN must be acknowledged by one ACK"
++            );
++
++            let mut buf = [0u8; 4];
++            let read = tokio::time::timeout(Duration::from_secs(1), tokio::io::AsyncReadExt::read_exact(&mut stream, &mut buf)).await;
++            assert!(
++                matches!(read, Ok(Ok(_))),
++                "flags {flags:?}: payload of the FIN segment never reached the reader"
++            );
++            assert_eq!(&buf, b"tail", "flags {flags:?}");
++        }
++    }
++
+     /// RFC 5681 §4.2: an out-of-order segment is answered at once with a duplicate ACK, whether or
+     /// not it carries PSH, and is kept for when the gap fills.
+     #[tokio::test(start_paused = true)]

@@ -1,0 +1,14 @@
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: test=tcpUploadSurvivesSeventySecondsThroughTun
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS_CODE: 1
+INSTRUMENTATION_STATUS: class=org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest
+INSTRUMENTATION_STATUS: test=tcpUploadSurvivesSeventySecondsThroughTun
+INSTRUMENTATION_STATUS: current=1
+INSTRUMENTATION_STATUS: numtests=1
+INSTRUMENTATION_STATUS: id=AndroidJUnitRunner
+INSTRUMENTATION_STATUS_CODE: -2
+INSTRUMENTATION_RESULT: stream=
+INSTRUMENTATION_CODE: -1
