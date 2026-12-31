@@ -134,42 +134,42 @@ class ExtendedTunTransportInstrumentedTest {
     private val fixture = TunTransportInstrumentedTest()
 
     @Test(timeout = 120_000)
-    fun tcpDownloadSurvivesSeventySecondsThroughTun() = withSession {
-        val before = snapshot()
-        connect(LONG_TCP, onConnectFailure = { error ->
-            recordTcpDownloadPhase(error, TcpDownloadPhase.connect)
-        }).use { socket ->
-            try {
-                socket.getOutputStream().write('D'.code)
-            } catch (error: IOException) {
-                recordTcpDownloadPhase(error, TcpDownloadPhase.commandWrite)
-                throw error
-            }
-            val started = SystemClock.elapsedRealtime()
-            val input = DataInputStream(socket.getInputStream())
-            repeat(SAMPLES) { sample ->
-                val value = try {
-                    input.readInt()
-                } catch (error: IOException) {
-                    recordTcpDownloadPhase(error, TcpDownloadPhase.readInt)
-                    runCatching {
-                        val kind = when (error) {
-                            is EOFException -> "eof"
-                            is SocketTimeoutException -> "timeout"
-                            is SocketException -> "socket"
-                            else -> "io"
+    fun tcpDownloadSurvivesSeventySecondsThroughTun() {
+        val progress = TcpDownloadProgress()
+        try {
+            // A Stop failure must not replace the download failure.
+            withSession(preservePrimary = true) {
+                progress.observe {
+                    val before = snapshot()
+                    stage = TcpDownloadStage.connect
+                    connect(LONG_TCP, onConnectFailure = { error ->
+                        recordTcpDownloadPhase(error, TcpDownloadPhase.connect)
+                    }).use { socket ->
+                        stage = TcpDownloadStage.commandWrite
+                        writeTcpDownloadCommand(socket)
+                        val started = SystemClock.elapsedRealtime()
+                        stage = TcpDownloadStage.readFrame
+                        val input = DataInputStream(socket.getInputStream())
+                        repeat(SAMPLES) { sample ->
+                            stage = TcpDownloadStage.readFrame
+                            val value = readTcpDownloadFrame(input, sample)
+                            stage = TcpDownloadStage.checkFrame
+                            assertEquals("Порядок данных загрузки", sample, value)
+                            verified = sample + 1
                         }
-                        Log.e(TAG, "tcpDownload phase=readInt outcome=$kind completedReads=$sample")
+                        stage = TcpDownloadStage.duration
+                        val elapsed = SystemClock.elapsedRealtime() - started
+                        assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
+                        Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
+                        stage = TcpDownloadStage.close
                     }
-                    throw error
+                    stage = TcpDownloadStage.counters
+                    verifyCounters(before, 1, SAMPLES * 4)
                 }
-                assertEquals("Порядок данных загрузки", sample, value)
             }
-            val elapsed = SystemClock.elapsedRealtime() - started
-            assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
-            Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
+        } finally {
+            progress.attach()
         }
-        verifyCounters(before, 1, SAMPLES * 4)
     }
 
     @Test(timeout = 120_000)
@@ -852,33 +852,31 @@ class ExtendedTunTransportInstrumentedTest {
         assertEquals(before.openedTcp, snapshot().openedTcp)
     }
 
-    private fun <T> withSession(fullyIdleTcp: Boolean = false, block: (UUID) -> T): T =
-        withActivity(fullyIdleTcp = fullyIdleTcp) { activity ->
-            val session = start(activity, fullyIdleTcp = fullyIdleTcp)
-            try {
-                block(session)
-            } finally {
-                stop(fullyIdleTcp = fullyIdleTcp)
-            }
-        }
+    private fun <T> withSession(
+        fullyIdleTcp: Boolean = false,
+        preservePrimary: Boolean = false,
+        block: (UUID) -> T,
+    ): T = withActivity(fullyIdleTcp = fullyIdleTcp, preservePrimary = preservePrimary) { activity ->
+        val session = start(activity, fullyIdleTcp = fullyIdleTcp)
+        withTransportCleanup(preservePrimary, cleanup = { stop(fullyIdleTcp = fullyIdleTcp) }) { block(session) }
+    }
 
     private fun <T> withActivity(
         timeoutIteration: String? = null,
         fullyIdleTcp: Boolean = false,
+        preservePrimary: Boolean = false,
         block: (ActivityScenario<TransportTestActivity>) -> T,
     ): T {
         assertNull("CI должен пройти системное согласие в этом AVD", VpnService.prepare(instrumentation.targetContext))
         return ActivityScenario.launch(TransportTestActivity::class.java).use { activity ->
-            try {
-                block(activity)
-            } finally {
+            withTransportCleanup(preservePrimary, cleanup = {
                 if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
                     requestStop()
                     observeSessionTimeout(timeoutIteration, "activityCleanupIdle", fullyIdleTcp) {
                         awaitState(VpnState.Idle)
                     }
                 }
-            }
+            }) { block(activity) }
         }
     }
 
@@ -1001,6 +999,17 @@ class ExtendedTunTransportInstrumentedTest {
         }
         Log.e(TAG, "repeatedSessions phase=verifyCounters iteration=$counterCheck $evidence")
     }
+
+    private fun readTcpDownloadFrame(input: DataInputStream, sample: Int): Int =
+        try {
+            input.readInt()
+        } catch (error: IOException) {
+            recordTcpDownloadPhase(error, TcpDownloadPhase.readInt)
+            runCatching {
+                Log.e(TAG, "tcpDownload phase=readInt outcome=${tcpDownloadIoOutcome(error)} completedReads=$sample")
+            }
+            throw error
+        }
 
     private fun snapshot() = checkNotNull(VpnController.transport.value)
 
@@ -1159,3 +1168,78 @@ private fun recordTcpDownloadPhase(error: IOException, phase: TcpDownloadPhase) 
 }
 
 private class TcpDownloadPhaseEvidence(message: String) : Exception(message, null, false, false)
+
+private inline fun <T> withTransportCleanup(
+    preservePrimary: Boolean,
+    cleanup: () -> Unit,
+    block: () -> T,
+): T {
+    var primary: Throwable? = null
+    try {
+        return block()
+    } catch (failure: Throwable) {
+        if (preservePrimary) primary = failure
+        throw failure
+    } finally {
+        if (primary == null) {
+            cleanup()
+        } else {
+            runCatching(cleanup).exceptionOrNull()?.let { cleanupFailure ->
+                if (cleanupFailure !== primary) primary.addSuppressed(cleanupFailure)
+            }
+        }
+    }
+}
+
+private enum class TcpDownloadStage { snapshot, connect, commandWrite, readFrame, checkFrame, duration, close, counters }
+
+private class TcpDownloadProgress {
+    var stage = TcpDownloadStage.snapshot
+    var verified = 0
+
+    private var failure: Throwable? = null
+    private var elapsedMs = 0L
+
+    fun observe(block: TcpDownloadProgress.() -> Unit) {
+        val started = SystemClock.elapsedRealtime()
+        try {
+            block()
+        } catch (error: Throwable) {
+            failure = error
+            elapsedMs = SystemClock.elapsedRealtime() - started
+            throw error
+        }
+    }
+
+    fun attach() {
+        val error = failure ?: return
+        runCatching {
+            val outcome = when (error) {
+                is IOException -> tcpDownloadIoOutcome(error)
+                is AssertionError -> "assertion"
+                else -> "other"
+            }
+            error.addSuppressed(TcpDownloadProgressEvidence(
+                "stage=${stage.name} outcome=$outcome verified=$verified elapsedMs=$elapsedMs",
+            ))
+        }
+    }
+}
+
+private class TcpDownloadProgressEvidence(message: String) : Exception(message, null, false, false)
+
+private fun writeTcpDownloadCommand(socket: Socket) {
+    try {
+        socket.getOutputStream().write('D'.code)
+    } catch (error: IOException) {
+        recordTcpDownloadPhase(error, TcpDownloadPhase.commandWrite)
+        throw error
+    }
+}
+
+private fun tcpDownloadIoOutcome(error: IOException): String = when (error) {
+    is EOFException -> "eof"
+    is SocketTimeoutException -> "timeout"
+    is SocketException -> "socket"
+    else -> "io"
+}

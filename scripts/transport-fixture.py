@@ -229,8 +229,9 @@ class HttpsFixture(http.server.BaseHTTPRequestHandler):
 class LongTcpServer(socketserver.ThreadingTCPServer):
     daemon_threads = True
 
-    def __init__(self, address, counted_with=None):
+    def __init__(self, address, counted_with=None, *, observe_download=False):
         self.accepted = 0
+        self.download = threading.local() if observe_download else None
         self.d01_peer_evidence = None
         self.counter_lock = threading.Lock()
         self.counted_with = self if counted_with is None else counted_with
@@ -240,6 +241,21 @@ class LongTcpServer(socketserver.ThreadingTCPServer):
         with self.counted_with.counter_lock:
             self.counted_with.accepted += 1
         return True
+
+
+    def process_request_thread(self, request, client_address):
+        super().process_request_thread(request, client_address)
+        facts = getattr(self.download, "facts", None)
+        if facts is None:
+            return
+        del self.download.facts
+        stage, outcome, written, elapsed_ms = facts
+        try:
+            with OBSERVATION_LOCK:
+                print(f"TCP_DOWNLOAD_FIXTURE stage={stage} outcome={outcome} "
+                      f"written={written} elapsedMs={elapsed_ms}", flush=True)
+        except Exception:
+            pass
 
 
 class LongTcpFixture(socketserver.StreamRequestHandler):
@@ -257,10 +273,33 @@ class LongTcpFixture(socketserver.StreamRequestHandler):
             observation.read(mode, command=True)
             if mode == b"D":
                 tick = time.monotonic()
-                for sample in range(281):
-                    time.sleep(max(0, tick - time.monotonic()))
-                    write(struct.pack("!I", sample))
-                    tick += .25
+                started = tick
+                stage = "pace"
+                outcome = "interrupted"
+                try:
+                    for sample in range(281):
+                        stage = "pace"
+                        time.sleep(max(0, tick - time.monotonic()))
+                        stage = "write"
+                        write(struct.pack("!I", sample))
+                        tick += .25
+                    stage = "complete"
+                    outcome = "ok"
+                except OSError as error:
+                    if isinstance(error, TimeoutError):
+                        outcome = "timeout"
+                    elif isinstance(error, ConnectionResetError):
+                        outcome = "reset"
+                    elif isinstance(error, BrokenPipeError):
+                        outcome = "brokenPipe"
+                    else:
+                        outcome = "io"
+                    raise
+                finally:
+                    if self.server.download is not None:
+                        # Count only complete write calls. Local writes do not prove peer delivery.
+                        elapsed_ms = int((time.monotonic() - started) * 1000)
+                        self.server.download.facts = (stage, outcome, observation.sent // 4, elapsed_ms)
             elif mode == b"U":
                 expected = b"".join(struct.pack("!I", sample) for sample in range(281))
                 data = bytearray()
@@ -349,9 +388,9 @@ BLOCKED_CONNECT_PORT = 39056
 SCOPE_PORTS = ((39188, 39189, 39190), (39191, 39192, 39193))
 
 
-def bind_server(factory, address, port, *args):
+def bind_server(factory, address, port, *args, **kwargs):
     try:
-        return factory((address, port), *args)
+        return factory((address, port), *args, **kwargs)
     except OSError as error:
         if error.errno in {errno.EADDRINUSE, 10048}:
             states = {}
@@ -413,7 +452,7 @@ def servers_for(args):
             lifetime.enter_context(traced_echo_ports(args.bind))
         counter_port = None
         if args.extended:
-            long_tcp = start(bind_server(LongTcpServer, args.bind, 39055))
+            long_tcp = start(bind_server(LongTcpServer, args.bind, 39055, observe_download=True))
             counter = start(start_fixture_counter(args.bind, dynamic=True))
             counter.long_tcp = long_tcp
             counter_port = counter.server_address[1]
@@ -504,7 +543,7 @@ def main():
         if args.https_certificate:
             servers.append(listeners.enter_context(start_https(address, args.https_certificate, args.https_key)))
         if args.extended or d01_peer_evidence is not None:
-            long_tcp = listeners.enter_context(LongTcpServer((address, 39055)))
+            long_tcp = listeners.enter_context(LongTcpServer((address, 39055), observe_download=args.extended))
             long_tcp.d01_peer_evidence = d01_peer_evidence
             servers.append(long_tcp)
         if args.extended:
