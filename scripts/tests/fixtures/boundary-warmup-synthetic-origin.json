@@ -1,0 +1,14 @@
+{
+  "generatedFixtures": {
+    "boundary-warmup-android.synthetic.instrumentation.txt": {
+      "kind": "synthetic",
+      "size": 2341,
+      "sha256": "18d4dc504cf08ed0262b6d1a8eaa49957a5452107a1bf805d6abe63e7d6a391b"
+    },
+    "boundary-warmup-fixture.synthetic.instrumentation.txt": {
+      "kind": "synthetic",
+      "size": 1616,
+      "sha256": "d5deae49a9a3858d9450dde56a8beb9fe1dff27372fd84485e7129da39b9f0ca"
+    }
+  }
+}

@@ -1,6 +1,7 @@
 """Проверка границы DEX самостоятельно загружаемых компонентов AndroidTest APK."""
 
 import argparse
+from collections import defaultdict
 import re
 import subprocess
 import tempfile
@@ -21,8 +22,47 @@ def family(descriptor, name):
     return descriptor == f"{PACKAGE}{name};" or descriptor.startswith(f"{PACKAGE}{name}$")
 
 
-def inspect(apk, dexdump, disassemble):
+SOURCE_TEST = re.compile(r"^\s*@Test(?:\([^\n]*\))?\s*\n\s*fun (\w+)\(", re.MULTILINE)
+METHOD_FIELD = re.compile(r"^\s*(name|type|access)\s*:\s*(.*?)\s*$")
+
+
+def expected_test_methods(root):
+    expected = {}
+    for path in sorted(root.rglob("*.kt")):
+        source = path.read_text(encoding="utf-8")
+        count = len(re.findall(r"^\s*@Test\b", source, re.MULTILINE))
+        if not count:
+            continue
+        methods = SOURCE_TEST.findall(source)
+        package = re.search(r"^package ([\w.]+)$", source, re.MULTILINE)
+        if (len(methods) != count or len(set(methods)) != count or not package
+                or not re.search(rf"^class {re.escape(path.stem)}\b", source, re.MULTILINE)):
+            raise ValueError(f"{path.name}: неизвестная форма методов Android JUnit")
+        descriptor = "L" + package[1].replace(".", "/") + "/" + path.stem + ";"
+        if descriptor in expected:
+            raise ValueError("Повтор исходного класса Android JUnit")
+        expected[descriptor] = set(methods)
+    if not expected or any(re.search(r"@Test\b", p.read_text(encoding="utf-8")) for p in root.rglob("*.java")):
+        raise ValueError("Каталог Android JUnit пуст или содержит неподдерживаемые тесты Java")
+    return expected
+
+
+def verify_test_signatures(expected, signatures):
+    for descriptor, methods in sorted(expected.items()):
+        for method in sorted(methods):
+            actual = signatures.get((descriptor, method), [])
+            if len(actual) != 1 or actual[0][0] != "()V":
+                raise ValueError(f"{descriptor}#{method}: требуется одна DEX-сигнатура ()V, получено {actual}")
+            access = actual[0][1].partition("(")[2].rstrip(")").split()
+            if "PUBLIC" not in access or "STATIC" in access:
+                raise ValueError(f"{descriptor}#{method}: JUnit требует публичный метод экземпляра")
+            print(f"{descriptor}#{method} ()V PUBLIC")
+    print(f"Android JUnit: проверено сигнатур {sum(map(len, expected.values()))}")
+
+
+def inspect(apk, dexdump, disassemble, test_methods=None):
     classes = {}
+    signatures = defaultdict(list)
     with ZipFile(apk) as archive, tempfile.TemporaryDirectory() as temp:
         entries = [name for name in archive.namelist() if re.fullmatch(r"classes(?:[0-9]+)?\.dex", name)]
         if not entries:
@@ -36,10 +76,14 @@ def inspect(apk, dexdump, disassemble):
                 dependencies = None
                 annotations = set()
                 reading_annotations = False
+                descriptor = None
+                method_fields = {}
                 for line in dump.stdout:
                     if line.startswith("Class #"):
                         # dexdump выводит аннотации перед дескриптором следующего класса.
                         dependencies = None
+                        descriptor = None
+                        method_fields.clear()
                         reading_annotations = line.rstrip().endswith("annotations:")
                         continue
                     match = CLASS.match(line)
@@ -52,6 +96,16 @@ def inspect(apk, dexdump, disassemble):
                         ) else None
                         classes[descriptor] = dependencies
                         annotations.clear()
+                    elif test_methods and descriptor in test_methods and (field := METHOD_FIELD.match(line)):
+                        field_name, value = field.groups()
+                        if field_name == "name":
+                            method_fields = {}
+                        method_fields[field_name] = value.strip("'")
+                        if field_name == "access":
+                            method = method_fields.get("name")
+                            proto = method_fields.get("type", "")
+                            if method in test_methods[descriptor] and proto.startswith("("):
+                                signatures[descriptor, method].append((proto, value))
                     elif reading_annotations:
                         annotations.update(REFERENCE.findall(line))
                     elif dependencies is not None:
@@ -60,6 +114,8 @@ def inspect(apk, dexdump, disassemble):
                     raise ValueError(f"dexdump завершился с ошибкой для {apk.name}/{entry}")
             path.unlink()
     print(f"{apk.name}: DEX {len(entries)}, Intrinsics определён: {INTRINSICS in classes}")
+    if test_methods is not None:
+        verify_test_signatures(test_methods, signatures)
     return classes
 
 
@@ -71,7 +127,8 @@ def verify(dexdump, debug, android_test, release):
             raise ValueError(f"{apk.name}: в приложении обнаружены классы AndroidTest: {unexpected}")
         print(f"{apk.name}: классы SAF-фикстуры и тестового приёмника отсутствуют")
 
-    classes = inspect(android_test, dexdump, disassemble=True)
+    sources = Path(__file__).resolve().parents[2] / "app/src/androidTest"
+    classes = inspect(android_test, dexdump, disassemble=True, test_methods=expected_test_methods(sources))
     for name in STANDALONE:
         if f"{PACKAGE}{name};" not in classes:
             raise ValueError(f"{android_test.name}: нет класса {name}")

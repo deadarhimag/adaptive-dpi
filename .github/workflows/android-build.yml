@@ -33,7 +33,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+
+      - name: Выделить Gradle User Home для сборки
+        run: |
+          home="$RUNNER_TEMP/adaptive-gradle"
+          mkdir -m 700 -- "$home"
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+
+      - name: Восстановить кэш зависимостей Gradle
+        id: gradle_cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: ${{ runner.os }}-${{ runner.arch }}-android-gradle-v1-${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties', '**/gradle-wrapper.jar', '**/*.versions.toml', '**/versions.properties', '**/gradle.lockfile', 'gradle/dependency-locks/**', 'gradle/verification-metadata.xml', 'buildSrc/**') }}
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/wrapper/dists
+
+      - name: Выбрать режим Gradle по точному восстановлению кэша
+        env:
+          CACHE_HIT: ${{ steps.gradle_cache.outputs.cache-hit }}
+          MATCHED_KEY: ${{ steps.gradle_cache.outputs.cache-matched-key }}
+        run: |
+          if [[ "$CACHE_HIT" == true ]]; then
+            python3 -B .github/scripts/verify-gradle-cache-layout.py
+            echo 'ADAPTIVE_CI_GRADLE_OFFLINE=true' >> "$GITHUB_ENV"
+          elif [[ -n "$MATCHED_KEY" ]]; then
+            echo '::error::Восстановлен кэш Gradle с несовместимым ключом.'
+            exit 1
+          fi
 
       - name: Проверить параметры постоянной подписи debug APK
         env:
@@ -73,8 +100,18 @@ jobs:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon --no-configuration-cache testDebugUnitTest :engine:test
-          ./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease
+          args=()
+          if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" testDebugUnitTest :engine:test || {
+            status=$?
+            printf '%s\n' 'Gradle CI failure phase=unit-tests' >&2 || true
+            exit "$status"
+          }
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease || {
+            status=$?
+            printf '%s\n' 'Gradle CI failure phase=lint-apk' >&2 || true
+            exit "$status"
+          }
 
       - name: Проверить влияние операций над своим сокетом на сегменты (Linux-хост, loopback)
         run: sudo python3 scripts/kernel-ops-pcap.py
@@ -103,7 +140,43 @@ jobs:
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
-        run: bash .github/scripts/test-diagnostics-on-emulator.sh
+          ADAPTIVE_CI_VERIFY_BASIC_RELEASE: 'true'
+        run: |
+          test ! -e app/build/outputs/androidTest-results/connected || {
+            status=$?
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+                checkout=$(git rev-parse HEAD 2>/dev/null) && [[ "$checkout" == "$GITHUB_SHA" ]]; then
+              printf '%s\n' 'Android CI failure phase=setup' 'Basic failure stage=unknown' >&2 || true
+            fi
+            exit "$status"
+          }
+          bash .github/scripts/test-diagnostics-on-emulator.sh
+
+      - name: Проверить готовность кэша после завершения базовых Android-тестов
+        id: gradle_cache_ready
+        if: >-
+          ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+              && steps.gradle_cache.outputs.cache-hit != 'true' && steps.gradle_cache.outputs.cache-primary-key != ''
+              && steps.build_and_unit_tests.outcome == 'success'
+              && (steps.device_tests.outcome == 'success' || steps.device_tests.outcome == 'failure') }}
+        env:
+          ANDROID_OUTCOME: ${{ steps.device_tests.outcome }}
+        run: |
+          if python3 -B .github/scripts/verify-android-test-results.py --cache-ready \
+             app/build/outputs/androidTest-results/connected "$RUNNER_TEMP/tun-ci/release.txt" "$ANDROID_OUTCOME" &&
+             python3 -B .github/scripts/verify-gradle-cache-layout.py; then
+            find "$GRADLE_USER_HOME/caches/modules-2" -type f \( -name '*.lock' -o -name gc.properties \) -delete
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Сохранить подтверждённый кэш Gradle
+        if: always() && !cancelled() && steps.gradle_cache_ready.outputs.ready == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: ${{ steps.gradle_cache.outputs.cache-primary-key }}
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/wrapper/dists
 
       - name: Сохранить диагностику сбоя Android-тестов
         if: always() && (steps.device_tests.outcome == 'failure' || steps.device_tests.outcome == 'cancelled')
@@ -128,6 +201,19 @@ jobs:
             app/build/outputs/androidTest-results/connected/**/TEST-*.xml
           if-no-files-found: error
 
+      - name: Проверить изоляцию приложений Android
+        id: application_scope_tests
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          scope_dir=$(mktemp -d "$RUNNER_TEMP/application-scope-private.XXXXXXXX")
+          if ! ADAPTIVE_SCOPE_RESULTS_DIR="$scope_dir" \
+              bash .github/scripts/test-diagnostics-on-emulator.sh --scope > "$scope_dir/runner.log" 2>&1; then
+            echo '::error title=Application scope::Проверка изоляции приложений не подтверждена.'
+            exit 1
+          fi
+          echo 'Проверка изоляции приложений пройдена.'
+
       - name: Проверить длительные TCP-соединения, конкуренцию Stop и ресурсы TUN
         id: extended_transport_tests
         env:
@@ -139,7 +225,25 @@ jobs:
         if: always() && (steps.extended_transport_tests.outcome == 'success' || steps.extended_transport_tests.outcome == 'failure' || steps.extended_transport_tests.outcome == 'cancelled')
         uses: actions/upload-artifact@v7
         with:
-          name: extended-transport-results-${{ github.run_number }}.${{ github.run_attempt }}
+          name: >-
+            extended-transport-results-${{ github.run_number }}.${{ github.run_attempt }}${{
+              steps.extended_transport_tests.outcome == 'failure' && (
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'setup' && '-phase-setup' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'saf-preflight' && '-phase-saf-preflight' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'vpn-consent' && '-phase-vpn-consent' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'fixture-setup' && '-phase-fixture-setup' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'instrumentation' && '-phase-instrumentation' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && '-phase-verification' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'post-verification' && '-phase-post-verification' || ''
+              ) || ''
+            }}${{
+              steps.extended_transport_tests.outcome == 'failure' &&
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && (
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'io' && '-verifier-io' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'protocol' && '-verifier-protocol' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' || ''
+              ) || ''
+            }}
           path: ${{ runner.temp }}/tun-ci-extended/
           if-no-files-found: warn
 

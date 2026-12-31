@@ -66,6 +66,7 @@ class HevLoopbackRelay internal constructor(
     private val onPreAuthRegistered: ((SocketAddress) -> Unit)? = null,
     private val observeTcpRequest: ((InetSocketAddress) -> Unit)? = null,
     private val repeatedObserver: RepeatedRelayObserver? = null,
+    private val onTcpFirstRead: ((Int, Int) -> Unit)? = null,
     private val onListenerFailure: () -> Unit,
 ) : Closeable {
     constructor(
@@ -92,6 +93,24 @@ class HevLoopbackRelay internal constructor(
     ) : this(
         transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
         observeTcpRequest = observeTcpRequest, repeatedObserver = repeatedObserver, onListenerFailure = onListenerFailure,
+    )
+
+    constructor(
+        transport: OutboundTransport,
+        destination: InetAddress?,
+        maxSessions: Int,
+        failures: TransportFailureReporter,
+        flows: FlowObserver,
+        observeTcpRequest: ((InetSocketAddress) -> Unit)?,
+        repeatedObserver: RepeatedRelayObserver?,
+        onTcpFirstRead: ((Int, Int) -> Unit)?,
+        onListenerFailure: () -> Unit,
+    ) : this(
+        transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
+        observeTcpRequest = observeTcpRequest,
+        repeatedObserver = repeatedObserver,
+        onTcpFirstRead = onTcpFirstRead,
+        onListenerFailure = onListenerFailure,
     )
 
     init { require(maxSessions > 0 && tcpIdleTimeoutMillis > 0 && udpIdleTimeoutMillis > 0) }
@@ -336,6 +355,7 @@ class HevLoopbackRelay internal constructor(
                     }
                     if (first) {
                         first = false
+                        onTcpFirstRead?.invoke(endpoint.port, size)
                         val captured = observe(TCP_READ, peer) {
                             val source = PrefixSource { target, offset, length, timeoutMillis ->
                                 peer.socket.soTimeout = timeoutMillis

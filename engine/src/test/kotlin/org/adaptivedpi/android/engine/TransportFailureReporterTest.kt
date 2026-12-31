@@ -45,6 +45,19 @@ class TransportFailureReporterTest {
     }
 
     @Test
+    fun udpTimeoutAndPeerRejectionAreNotMaskedByConcurrentCancellation() {
+        val site = TransportSite(TransportSubsystem.UDP, TransportOperation.RECEIVE,
+            TransportProtocol.UDP, TransportDirection.INBOUND)
+        val timeout = SocketTimeoutException()
+        val refused = java.net.PortUnreachableException()
+        val reporter = TransportFailureReporter({ if (it === timeout) 11 else 111 })
+        for (cancellation in listOf(TransportCancellation.FLOW, TransportCancellation.SESSION)) {
+            assertEquals(TransportCategory.TIMEOUT, reporter.classify(site, timeout, cancellation).category)
+            assertEquals(TransportCategory.REFUSED, reporter.classify(site, refused, cancellation).category)
+        }
+    }
+
+    @Test
     fun badDescriptorAndNativeCancellationRequireEvidenceOfClose() {
         val site = TransportSite(TransportSubsystem.DNS, TransportOperation.RECEIVE, TransportProtocol.UDP, TransportDirection.INBOUND)
         for (errno in listOf(9, 125)) {

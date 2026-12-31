@@ -1,0 +1,45 @@
+{
+  "ref": "7aa4dae7cbdb1e4ba767764d65bdd9ff8a1f4db5",
+  "tree": "332bf02bfaab700a10f982ece74d949742bbe50a",
+  "ci_os": "ubuntu-24.04",
+  "jdk": 17,
+  "distribution": "distributionUrl=https://services.gradle.org/distributions/gradle-8.13-bin.zip",
+  "gradle_sha256": "20f1b1176237254a6fc204d8434196fa11a4cfb387567519c61556e8710aed78",
+  "sdk": {
+    "build": [
+      "platforms;android-36",
+      "build-tools;35.0.0",
+      "ndk;28.2.13676358"
+    ],
+    "emulator": [
+      "platform-tools",
+      "emulator",
+      "system-images;android-34;default;x86_64"
+    ]
+  },
+  "versions": {
+    "agp": "8.13.2",
+    "kotlin": "2.3.21",
+    "android-compile": "36",
+    "android-min": "29",
+    "activity": "1.10.1",
+    "androidx-core": "1.15.0",
+    "androidx-appcompat": "1.7.1",
+    "compose-bom": "2024.06.00",
+    "lifecycle": "2.9.4",
+    "coroutines": "1.10.2",
+    "serialization": "1.11.0",
+    "junit": "4.13.2",
+    "androidx-test": "1.7.0"
+  },
+  "sources": {
+    ".github/scripts/test-diagnostics-on-emulator.sh": "639296776daadd4fef645086e637b8008ce570a80bd3b43f6620bcaefd7301ce",
+    ".github/scripts/test-vpn-process-recovery-host.py": "63a62ea639c3aba16bbe5cc25e7af3e5052dc2a7a35ce34cf15e50220a689dd7",
+    ".github/scripts/verify-android-test-results.py": "1492eef733f76e03ef30a65c51f558e1b713ffc501af4616f4796eb38eab260d",
+    ".github/scripts/verify-extended-transport-results.py": "cf376210826013b435df9af931ce1fe15f208ac61b6df560177eb8734c4943f4",
+    ".github/workflows/android-build.yml": "2b2b4258094e36d4439e94d08e6ff05e3098f615b450298c1dab747a8413ee4f",
+    "gradle/libs.versions.toml": "a79b55730e56224587cf771e5fd42af4d221e20e2bd0a9ca2478742a611649ba",
+    "gradle/wrapper/gradle-wrapper.properties": "c040b6ef2fb893ff5beea5a281614f2848f1c3996a7886f650b713f8240656a2",
+    "scripts/prepare-hev.py": "213b55ead846d6b694b7f9ac44e9cec3a008ab7245bd5fc89792fd41adccfd81"
+  }
+}

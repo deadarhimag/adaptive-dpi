@@ -124,6 +124,175 @@ def fake_adb(arguments):
     return 0
 
 
+class AndroidRunnerHostTest(unittest.TestCase):
+    def test_android_boot_requires_successful_adb_query(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        _, start, rest = runner.partition("\ndeadline=$((SECONDS + 300))\n")
+        wait, end, _ = rest.partition("\ndone\n")
+        self.assertTrue(start and end)
+        # Drive the real wait loop with synthetic ADB results and a deterministic deadline.
+        shell = (
+            'set -euo pipefail\n'
+            'adb=mock-adb serial=emulator-5554 emulator_pid=123\n'
+            'kill() { [[ "$*" == "-0 123" ]]; }\n'
+            'fail() { printf "%s\\n" "$1" >&2; exit 1; }\n'
+            'sleep() { [[ "$1" == 2 ]]; if [[ "$MOCK_EXHAUST" == true ]]; then SECONDS=$deadline; fi; }\n'
+            'timeout() {\n'
+            '  [[ "$*" == "5s mock-adb -s emulator-5554 shell getprop sys.boot_completed" ]] || return 99\n'
+            '  local count=$(<attempts)\n'
+            '  printf "%s\\n" "$((count + 1))" > attempts\n'
+            '  if (( count == 0 )); then printf "%s\\r\\n" "$MOCK_BOOT"; return "$MOCK_STATUS"; fi\n'
+            '  printf "1\\r\\n"\n'
+            '}\n'
+        ) + start + wait + end
+        for boot, status, exhaust, expected_attempts, expected_exit in (
+            ("1", 0, "false", 1, 0),
+            ("0", 0, "false", 2, 0),
+            ("1", 42, "false", 2, 0),
+            ("1", 124, "true", 1, 1),
+        ):
+            with self.subTest(boot=boot, status=status, exhaust=exhaust), tempfile.TemporaryDirectory() as directory:
+                attempts = Path(directory) / "attempts"
+                attempts.write_text("0\n", encoding="ascii")
+                env = {**os.environ, "MOCK_BOOT": boot, "MOCK_STATUS": str(status), "MOCK_EXHAUST": exhaust}
+                env.pop("BASH_ENV", None)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"),
+                    cwd=directory, env=env, capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(expected_exit, process.returncode, process.stderr)
+                self.assertEqual(expected_attempts, int(attempts.read_text(encoding="ascii")))
+
+    def test_early_setup_failure_preserves_exit_and_reports_phase(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        sha = "a" * 40
+        phase = "Android CI failure phase=setup"
+        legacy = "Basic failure stage=unknown"
+        command = (
+            'unset ANDROID_HOME\n'
+            'git() { printf "%s\\n" "$MOCK_CHECKOUT"; }\n'
+            'source "$@"'
+        )
+        env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha}
+        env.pop("BASH_ENV", None)
+        for mode, checkout, output_available, expected, output in (
+            ("baseline", sha, True, [phase, legacy], b""),
+            ("--extended", sha, True, [phase], b"extended_failure_phase=setup\n"),
+            ("--extended", sha, False, [phase], b""),
+            ("--extended", "b" * 40, True, [], b""),
+            ("baseline", "b" * 40, True, [], b""),
+        ):
+            with self.subTest(mode=mode, trusted=checkout == sha, output_available=output_available), \
+                    tempfile.TemporaryDirectory() as directory:
+                output_file = Path(directory) / "step-output"
+                output_file.touch()
+                output_path = output_file if output_available else Path(directory)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc", "-c", command, "ci-test",
+                     ".github/scripts/test-diagnostics-on-emulator.sh", mode],
+                    cwd=ROOT, env={**env, "MOCK_CHECKOUT": checkout, "GITHUB_OUTPUT": output_path.as_posix()},
+                    capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
+                )
+                self.assertEqual(1, process.returncode, process.stderr)
+                self.assertIn("ANDROID_HOME", process.stderr)
+                markers = [line for line in process.stderr.splitlines() if line.startswith(
+                    ("Android CI failure phase=", "Basic failure stage="))]
+                self.assertEqual(expected, markers)
+                self.assertEqual(output, output_file.read_bytes())
+
+    def test_extended_status_report_failure_preserves_d01_handoff(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        setup, final_trap, _ = runner.partition("\ntrap cleanup EXIT\n")
+        self.assertTrue(final_trap)
+        # Install the real EXIT handler without starting Android. Only the idle probe is stubbed.
+        body = setup + final_trap + (
+            'bash() {\n'
+            '  [[ "$#" == 2 && "$1" == .github/scripts/check-d01-runner-idle.sh && '
+            '"$2" == --wait-for-extended-serial ]] || return 99\n'
+            '  printf "%s\\n" "$MOCK_IDLE"\n'
+            '  [[ "$MOCK_IDLE" == adb-absent ]]\n'
+            '}\n'
+            'exit "$MOCK_EXIT"\n'
+        )
+        for status, report_blocked, idle in (
+            (42, False, "adb-absent"),
+            (42, True, "adb-absent"),
+            (42, True, "listeners"),
+            (0, False, "adb-absent"),
+        ):
+            with self.subTest(status=status, report_blocked=report_blocked, idle=idle), \
+                    tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                handoff = root / "handoff"
+                handoff.mkdir()
+                report = root / "tun-ci-extended/status.txt"
+                if report_blocked:
+                    report.mkdir(parents=True)
+                env = {
+                    **os.environ, "GITHUB_ACTIONS": "false", "ANDROID_HOME": "./sdk",
+                    "RUNNER_TEMP": ".", "D01_HANDOFF": "./handoff",
+                    "MOCK_EXIT": str(status), "MOCK_IDLE": idle,
+                }
+                env.pop("BASH_ENV", None)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc", "-s", "--", "--extended"],
+                    input=body.encode("utf-8"), cwd=root, env=env, capture_output=True,
+                    timeout=10, check=False,
+                )
+                self.assertEqual(status, process.returncode, process.stderr)
+                receipt = handoff / "extended-teardown"
+                stage = handoff / "extended-teardown-stage"
+                if idle == "adb-absent":
+                    self.assertEqual(
+                        f"serial=emulator-5556\nemulatorPid=none\nfixturePid=none\n"
+                        f"extendedExit={status}\nadb=adb-absent\n",
+                        receipt.read_text(encoding="utf-8"),
+                    )
+                    self.assertFalse(stage.exists())
+                else:
+                    self.assertFalse(receipt.exists())
+                    self.assertEqual("listeners\n", stage.read_text(encoding="utf-8"))
+                if status and not report_blocked:
+                    self.assertEqual(f"Код выхода шага: {status}\n", report.read_text(encoding="utf-8"))
+
+    def test_basic_preflight_reports_existing_results_before_runner_starts(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: device_tests\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        checkout_probe = 'git() { printf "%s\\n" "$MOCK_CHECKOUT"; }\n'
+        trusted = "a" * 40
+        markers = ["Android CI failure phase=setup", "Basic failure stage=unknown"]
+        env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": trusted}
+        env.pop("BASH_ENV", None)
+        with tempfile.TemporaryDirectory() as directory:
+            work = Path(directory)
+            fake_runner = work / ".github/scripts/test-diagnostics-on-emulator.sh"
+            fake_runner.parent.mkdir(parents=True)
+            fake_runner.write_text('printf "runner started\\n"\nexit "$MOCK_EXIT"\n', encoding="utf-8", newline="\n")
+            results = work / "app/build/outputs/androidTest-results/connected"
+            results.parent.mkdir(parents=True)
+            for stale, checkout, runner_exit, status, expected in (
+                (False, trusted, 0, 0, []),
+                (False, trusted, 42, 42, []),
+                (True, trusted, 0, 1, markers),
+                (True, "b" * 40, 0, 1, []),
+            ):
+                with self.subTest(stale=stale, trusted=checkout == trusted, runner_exit=runner_exit):
+                    if stale:
+                        results.mkdir(exist_ok=True)
+                    process = subprocess.run(
+                        [bash, "--noprofile", "--norc", "-e", "-c", checkout_probe + commands],
+                        cwd=work, env={**env, "MOCK_CHECKOUT": checkout, "MOCK_EXIT": str(runner_exit)},
+                        capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
+                    )
+                    self.assertEqual(status, process.returncode, process.stderr)
+                    self.assertEqual("" if stale else "runner started\n", process.stdout)
+                    self.assertEqual(expected, process.stderr.splitlines())
+
+
 class RecoveryHostTest(unittest.TestCase):
     def setUp(self):
         self.directory = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -218,6 +387,49 @@ class RecoveryHostTest(unittest.TestCase):
 
 
 class ResultValidatorTest(unittest.TestCase):
+    def test_extended_verifier_projects_only_the_failed_stage(self):
+        def rejects_case(text):
+            return text.replace("INSTRUMENTATION_STATUS_CODE: 0\n",
+                                "INSTRUMENTATION_STATUS_CODE: -2\n", 1).replace("OK (8 tests)", "FAILURES!!!")
+
+        normal = protocol(results.SUITE, results.TESTS)
+        for case, contents, flags, expected_status, expected_kind in (
+            ("success", normal, (), 0, None),
+            ("unreadable-input", None, (), 1, "io"),
+            ("unwritable-output", normal, (), 1, "io"),
+            ("invalid-protocol", "INSTRUMENTATION_ABORTED: stopped\n", (), 1, "protocol"),
+            ("invalid-encoding", b"\xff\n", (), 1, "protocol"),
+            ("test-failure", rejects_case(normal), (), 1, "test-result"),
+            ("unwritable-carrier", rejects_case(normal), (), 1, None),
+            ("scope", "", ("--application-scope-fixture", "unused-fixture",
+                           "--application-scope-uid", "unused-uid"), 1, None),
+            ("d01", "", ("--d01",), 1, None),
+            ("saf", "", ("--saf-fixture",), 1, None),
+            ("process-recovery", "", ("--process-recovery",), 1, None),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                source = work / "instrumentation"
+                if isinstance(contents, str):
+                    source.write_text(contents, encoding="utf-8")
+                elif contents is not None:
+                    source.write_bytes(contents)
+                artifact = work / "output.json"
+                if case == "unwritable-output":
+                    artifact = work / "absent-directory" / "output.json"
+                step_output_path = work / "step-output"
+                step_output_path.touch()
+                channel = work if case == "unwritable-carrier" else step_output_path
+                output = subprocess.run(
+                    [sys.executable, DIRECTORY / "verify-extended-transport-results.py",
+                     *flags, source, work / "junit.xml", artifact],
+                    env={**os.environ, "ADAPTIVE_EXTENDED_VERIFIER_OUTPUT": str(channel)},
+                    capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(expected_status, output.returncode, output.stderr)
+                expected = f"extended_verifier_failure={expected_kind}\n".encode() if expected_kind else b""
+                self.assertEqual(expected, step_output_path.read_bytes())
+
     def test_invalid_experiment_id_and_log_pid_are_rejected(self):
         with self.assertRaises(ValueError):
             results.read_ready(ready(OLD_RUN), "invalid-id")
@@ -252,7 +464,25 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(48, baseline.verify(path, consent)["executed"])
+            self.assertEqual(51, baseline.verify(path, consent)["executed"])
+            journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
+            target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
+            journal.remove(target)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaises(ValueError) as missing:
+                baseline.verify(path, consent)
+            self.assertIn("opensTheSelectedJournalEventBeyondTheFirstViewport", str(missing.exception))
+            journal.append(target)
+            for klass, methods in baseline.LANGUAGE_CLASSES.items():
+                target_suite = next(node for node in suites if node.find(f"./testcase[@classname='{klass}']") is not None)
+                for method in methods:
+                    target = target_suite.find(f"./testcase[@name='{method}']")
+                    target_suite.remove(target)
+                    ET.ElementTree(suites).write(report, encoding="utf-8")
+                    with self.assertRaises(ValueError) as missing:
+                        baseline.verify(path, consent)
+                    self.assertIn(method, str(missing.exception))
+                    target_suite.append(target)
             for method in ("appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites",
                            "navigationAndPaneWidthFollowWindowAndFontScale"):
                 owner = next(node for node in suites if node.find(f"./testcase[@name='{method}']") is not None)

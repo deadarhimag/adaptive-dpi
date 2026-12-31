@@ -1,18 +1,64 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+mode="${1:-baseline}"
+android_failure_phase=setup
+extended_phase_output=
+if [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true ]]; then
+  # The workflow owns this step output. Child tools only receive the existing logs.
+  extended_phase_output=${GITHUB_OUTPUT:-}
+  unset GITHUB_OUTPUT
+fi
+
+report_android_failure_phase() {
+  local status=$1 phase=$2 head
+  if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
+    return 0
+  fi
+  case "$phase" in
+    setup|saf-preflight|vpn-consent|fixture-setup|instrumentation|verification|post-verification|resource-release) ;;
+    *) return 0 ;;
+  esac
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
+    printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
+    if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
+      { printf 'extended_failure_phase=%s\n' "$phase" >> "$extended_phase_output"; } 2>/dev/null || true
+    fi
+  fi
+}
+
+report_basic_failure_stage() {
+  local status=$1 basic_head
+  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
+      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
+    local basic_stage=unknown
+    case "${extended_startup_failure:-}" in
+      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
+    esac
+    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
+  fi
+}
+
+if [[ "$mode" == baseline || "$mode" == --extended ]]; then
+  trap 'status=$?; report_android_failure_phase "$status" "$android_failure_phase"; report_basic_failure_stage "$status"; exit "$status"' EXIT
+fi
+
 sdk="${ANDROID_HOME:?}/cmdline-tools/latest/bin"
 emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
-mode="${1:-baseline}"
-android_failure_phase=setup
 d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
+scope_avd_dir=
+basic_avd_dir=
+basic_release=false
 case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
+  --scope) avd_name=application-scope-ci; port=5560; log_dir="${ADAPTIVE_SCOPE_RESULTS_DIR:?}" ;;
   --d01)
     avd_name=d01-ci
     port=5558
@@ -22,6 +68,13 @@ case "$mode" in
   *) echo "Неизвестный набор Android-тестов: $mode" >&2; exit 2 ;;
 esac
 serial="emulator-$port"
+if [[ "$mode" == baseline && "${ADAPTIVE_CI_VERIFY_BASIC_RELEASE:-false}" == true ]]; then
+  basic_release=true
+  [[ ! -e "$log_dir/release.txt" && ! -L "$log_dir/release.txt" ]] || {
+    echo 'Квитанция Basic уже существует.' >&2
+    exit 1
+  }
+fi
 mkdir -p "$log_dir"
 emulator_log="$log_dir/emulator.log"
 emulator_pid=
@@ -42,21 +95,6 @@ blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment ad
 fail() {
   echo "::error::$*" >&2
   exit 1
-}
-
-report_android_failure_phase() {
-  local status=$1 phase=$2 head
-  if (( status == 0 )) || [[ "$mode" != --extended ]]; then
-    return 0
-  fi
-  case "$phase" in
-    setup|saf-preflight|vpn-consent|fixture-setup|instrumentation|verification|post-verification) ;;
-    *) return 0 ;;
-  esac
-  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
-      head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
-    printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
-  fi
 }
 
 extended_annotation_checkout_matches() {
@@ -198,19 +236,78 @@ confirm_d01_teardown() {
     mv -- "$D01_HANDOFF/extended-teardown.partial" "$D01_HANDOFF/extended-teardown"
 }
 
+wait_basic_child() {
+  local pid=$1 tick
+  for ((tick=0; tick<50; tick++)); do
+    if ! kill -0 "$pid" 2>/dev/null; then
+      wait "$pid" 2>/dev/null
+      return $?
+    fi
+    sleep 0.1
+  done
+  return 124
+}
+
+basic_serial_absent() {
+  local state
+  state=$(bash .github/scripts/check-d01-runner-idle.sh --basic-serial-state) &&
+    [[ "$state" == adb-absent ]]
+}
+
+write_basic_release() {
+  local original_status=$1 fixture_closed=false fixture_gone=false avd_absent=false avd_removed=false tls_removed=false result=1
+  local tmp deadline
+  if [[ -z "$fixture_pid" ]]; then
+    fixture_gone=true
+  else
+    if wait_basic_child "$fixture_pid" &&
+        [[ $(grep -Fxc 'FIXTURE_RELEASE closed' "$log_dir/fixture.log") == 1 ]]; then
+      fixture_closed=true
+    fi
+    if ! kill -0 "$fixture_pid" 2>/dev/null; then fixture_gone=true; fi
+  fi
+  if [[ -n "$emulator_pid" ]]; then wait_basic_child "$emulator_pid" || true; fi
+  if [[ -z "$emulator_pid" ]] || ! kill -0 "$emulator_pid" 2>/dev/null; then
+    deadline=$((SECONDS + 8))
+    while (( SECONDS < deadline )); do
+      if basic_serial_absent; then
+        avd_absent=true
+        break
+      fi
+      sleep 0.1
+    done
+  fi
+  if $fixture_gone && $avd_absent &&
+      [[ "$basic_avd_dir" == "$RUNNER_TEMP"/diagnostics-avd.?????? &&
+         -d "$basic_avd_dir" && ! -L "$basic_avd_dir" ]] &&
+      timeout -k 2s 20s rm -rf -- "$basic_avd_dir" &&
+      [[ ! -e "$basic_avd_dir" && ! -L "$basic_avd_dir" ]]; then
+    avd_removed=true
+  fi
+  if [[ -z "$tls_dir" ]]; then
+    tls_removed=true
+  elif $fixture_gone &&
+      [[ "$tls_dir" == "$RUNNER_TEMP"/transport-tls.?????? && -d "$tls_dir" && ! -L "$tls_dir" ]] &&
+      rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" &&
+      rmdir -- "$tls_dir"; then
+    tls_removed=true
+  fi
+  if $fixture_closed && $avd_removed && $tls_removed; then result=0; fi
+  tmp=$(mktemp "$log_dir/release.XXXXXXXX") || return 1
+  {
+    printf 'test_status %s\n' "$original_status"
+    if $fixture_closed; then printf '%s\n' 'FIXTURE_RELEASE closed'; fi
+    if $avd_absent; then printf '%s\n' 'avd absent'; fi
+    printf 'cleanup_status %s\n' "$result"
+  } > "$tmp" && mv -- "$tmp" "$log_dir/release.txt" || return 1
+  return "$result"
+}
+
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
-  local basic_head connect_category_line=
+  local connect_category_line=
   report_android_failure_phase "$status" "$android_failure_phase"
-  if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
-      "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
-      basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
-    local basic_stage=unknown
-    case "$extended_startup_failure" in
-      saf-preflight|vpn-consent|fixture-ready) basic_stage=$extended_startup_failure ;;
-    esac
-    printf 'Basic failure stage=%s\n' "$basic_stage" >&2 || true
-  fi
+  report_basic_failure_stage "$status"
   if [[ -n "$extended_log_pid" ]]; then
     if kill "$extended_log_pid" 2>/dev/null; then log_stop=requested; fi
     wait "$extended_log_pid" || log_status=$?
@@ -313,7 +410,7 @@ cleanup() {
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
   if (( status != 0 )) && [[ "$mode" != --d01 ]]; then
-    printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"
+    { printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"; } 2>/dev/null || true
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
         capture_consent_diagnostics
@@ -360,9 +457,49 @@ cleanup() {
     if [[ -n "$d01_avd_dir" ]]; then rm -rf -- "$d01_avd_dir"; fi
     rm -rf -- "$d01_dir"
   fi
-  if [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port"
+  if $basic_release; then
+    local release_status=0
+    write_basic_release "$status" || release_status=$?
+    if (( status == 0 )); then
+      status=$release_status
+      report_android_failure_phase "$status" resource-release
+    fi
+  fi
+  if ! $basic_release && [[ -n "$tls_dir" ]]; then
+    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port" "$tls_dir/counter-port"
     rmdir -- "$tls_dir"
+  fi
+  if [[ "$mode" == --scope ]]; then
+    local scope_pid scope_tick scope_owned_closed=true
+    for scope_pid in "$emulator_pid" "$fixture_pid"; do
+      [[ -n "$scope_pid" ]] || continue
+      for ((scope_tick=0; scope_tick<50; scope_tick++)); do
+        if ! kill -0 "$scope_pid" 2>/dev/null; then break; fi
+        sleep 0.1
+      done
+      if kill -0 "$scope_pid" 2>/dev/null; then
+        scope_owned_closed=false
+      else
+        wait "$scope_pid" 2>/dev/null || true
+      fi
+    done
+    if [[ -n "$scope_avd_dir" ]]; then
+      if $scope_owned_closed &&
+          [[ "$scope_avd_dir" == "$RUNNER_TEMP"/diagnostics-avd.?????? &&
+             -d "$scope_avd_dir" && ! -L "$scope_avd_dir" ]] &&
+          timeout -k 2s 20s rm -rf -- "$scope_avd_dir" &&
+          [[ ! -e "$scope_avd_dir" ]]; then
+        :
+      elif (( status == 0 )); then
+        status=1
+      fi
+    fi
+    if (( status == 0 )) &&
+        { ! $scope_owned_closed ||
+          [[ $(grep -Fxc 'FIXTURE_RELEASE closed' "$log_dir/fixture.log") != 1 ]]; }; then
+      status=1
+    fi
+    exit "$status"
   fi
   if [[ "$mode" == --extended && -n "${D01_HANDOFF:-}" ]]; then
     # Observe and wait for children from their owning shell.
@@ -376,6 +513,7 @@ cleanup() {
     fi
     exit "$status"
   fi
+  if $basic_release; then exit "$status"; fi
 }
 trap cleanup EXIT
 
@@ -385,6 +523,8 @@ sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить �
 "$emulator" -accel-check || fail "Эмулятору недоступно аппаратное ускорение KVM."
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
+if [[ "$mode" == --scope ]]; then scope_avd_dir=$ANDROID_AVD_HOME; fi
+if $basic_release; then basic_avd_dir=$ANDROID_AVD_HOME; fi
 export ANDROID_AVD_HOME
 if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
 avd_path="$ANDROID_AVD_HOME/$avd_name.avd"
@@ -418,7 +558,7 @@ until [[ "$boot_completed" == 1 ]]; do
     fail "Эмулятор $avd_name завершился до загрузки Android (код $status)."
   fi
   (( SECONDS < deadline )) || fail "Android на $serial не загрузился за 300 секунд."
-  boot_completed=$(timeout 5s "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+  boot_completed=$(timeout 5s "$adb" -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r') || boot_completed=
   if [[ "$boot_completed" != 1 ]]; then sleep 2; fi
 done
 
@@ -460,7 +600,7 @@ run_saf_preflight() {
     "$directory/instrumentation.log" "$directory/TEST-SafFixture.xml" "$directory/results.json" ||
     extended_startup_fail saf-preflight 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
 }
-if [[ "$mode" != --d01 ]]; then
+if [[ "$mode" != --d01 && "$mode" != --scope ]]; then
   android_failure_phase=saf-preflight
   run_saf_preflight
   android_failure_phase=setup
@@ -521,9 +661,14 @@ openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
+if $basic_release; then fixture_args+=(--confirm-basic-release); fi
 case "$mode" in
-  --extended) fixture_args+=(--extended --held-tcp-port-file "$tls_dir/held-tcp-port") ;;
+  --extended)
+    fixture_args+=(--extended --held-tcp-port-file "$tls_dir/held-tcp-port"
+      --counter-port-file "$tls_dir/counter-port")
+    ;;
   --d01) fixture_args+=(--d01-peer-evidence "$d01_dir/peer.log") ;;
+  --scope) fixture_args+=(--trace-tcp --scope-probes) ;;
 esac
 repeated_origin_args=()
 if [[ "$mode" == --extended && "${ADAPTIVE_REPEATED_ORIGIN:-}" == 1 ]]; then
@@ -595,6 +740,31 @@ if [[ "$mode" == --d01 ]]; then
   python3 .github/scripts/verify-d01-stop-start.py --expected-pid "$d01_pid" "$d01_dir/android.log" "$d01_dir/peer.log"
   exit 0
 fi
+if [[ "$mode" == --scope ]]; then
+  scope_dir="$log_dir/application-scope"
+  mkdir -p "$scope_dir"
+  scope_filter=$(python3 .github/scripts/verify-extended-transport-results.py --scope-filter)
+  [[ -n "$fixture_certificate" ]] && kill -0 "$fixture_pid" || fail 'Стенд изоляции приложений недоступен.'
+  scope_status=0
+  timeout 260s "$adb" -s "$serial" shell am instrument -w -r \
+    -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget 10.0.2.2 \
+    -e transportCertificate "$fixture_certificate" -e requireTransportFixture true \
+    org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
+    | tr -d '\r' > "$scope_dir/instrumentation.log" || scope_status=$?
+  uid_log_status=0
+  timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AppTransportTest:I '*:S' > "$scope_dir/uid-attribution.log" ||
+    uid_log_status=$?
+  # Preserve an empty or partial fixture trace on failure for portable diagnosis.
+  awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log"
+  if (( scope_status != 0 )); then exit "$scope_status"; fi
+  (( uid_log_status == 0 )) || fail 'Первичная квитанция UID недоступна.'
+  python3 .github/scripts/verify-extended-transport-results.py \
+    --application-scope-fixture "$scope_dir/fixture-trace.log" --application-scope-uid "$scope_dir/uid-attribution.log" \
+    "$scope_dir/instrumentation.log" \
+    "$scope_dir/TEST-ApplicationScope.xml" "$scope_dir/results.json"
+  check_app_anr
+  exit 0
+fi
 if [[ "$mode" == --extended ]]; then
   # Файл принадлежит этому запуску. Стенд удерживает сокет до конца теста.
   held_port_file="$tls_dir/held-tcp-port"
@@ -606,6 +776,16 @@ if [[ "$mode" == --extended ]]; then
       ! cmp -s -- "$held_port_file" <(printf '%s\n' "$held_tcp_port") ||
       ! kill -0 "$fixture_pid" 2>/dev/null; then
     fail "Стенд не подтвердил порт сценария held TCP."
+  fi
+  counter_port_file="$tls_dir/counter-port"
+  if [[ ! -r "$counter_port_file" ]] ||
+      ! IFS= read -r counter_port < "$counter_port_file" ||
+      [[ ! "$counter_port" =~ ^[1-9][0-9]{0,4}$ ]] ||
+      ! (( counter_port >= 1024 && counter_port <= 65535 &&
+        (counter_port < 39052 || counter_port > 39058) && counter_port != held_tcp_port )) ||
+      ! cmp -s -- "$counter_port_file" <(printf '%s\n' "$counter_port") ||
+      ! kill -0 "$fixture_pid" 2>/dev/null; then
+    fail "Стенд не подтвердил отдельный порт счётчика Extended."
   fi
   # Только исходящие SYN к выделенному loopback-порту стенда. Android работает без root.
   sudo iptables -w -I OUTPUT 1 "${blackhole[@]}"
@@ -632,7 +812,7 @@ if [[ "$mode" == --extended ]]; then
       stopudp = "^udpStop phase=journal receive=" b " expected=" b " cancelOther=" b " timeout=" b " other=" b " dropped=" b " storageError=" b "$"
       sessionIteration = "(preflight|warmup/[12]|measured/([1-9]|10))"
       sessionTimeout = "^repeatedSessionTimeout (phase=(engineRunning|fixtureRoute|sessionIdle) iteration=" sessionIteration \
-        "|phase=(preflightReceiverWait|preflightSnapshot|preflightJournal) iteration=preflight" \
+        "|phase=(preflightReceiverWait|preflightReceiverReleased|preflightSnapshot|preflightJournal) iteration=preflight" \
         "|phase=resourceSettle iteration=measured/([1-9]|10)" \
         "|phase=activityCleanupIdle iteration=activity)$"
       workerFailure = "^repeatedWorkerFailure area=(TCP|UDP|DNS) cause=(connect|socketTimeout|eof|socket|io|assertion)$"
@@ -668,13 +848,14 @@ if [[ "$mode" == --extended ]]; then
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
     "${repeated_origin_args[@]}" \
-    -e heldTcpPort "$held_tcp_port" \
+    -e heldTcpPort "$held_tcp_port" -e fixtureCounterPort "$counter_port" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
   android_failure_phase=verification
-  python3 .github/scripts/verify-extended-transport-results.py \
-    "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
+  ADAPTIVE_EXTENDED_VERIFIER_OUTPUT="$extended_phase_output" \
+    python3 .github/scripts/verify-extended-transport-results.py \
+      "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
     status=$?
     extended_verifier_failed=true
     exit "$status"
@@ -687,16 +868,21 @@ if [[ "$mode" == --extended ]]; then
   check_app_anr
   exit 0
 fi
+android_failure_phase=instrumentation
 test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter)
-ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache :app:connectedDebugAndroidTest \
+gradle_args=()
+if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--offline); fi
+ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
   -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
   -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
   -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
   2>&1 | tee "$log_dir/gradle-tests.log"
+android_failure_phase=verification
 python3 .github/scripts/verify-android-test-results.py app/build/outputs/androidTest-results/connected \
   "$log_dir/consent.log" "$log_dir/results.json"
+android_failure_phase=post-verification
 timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
 check_app_anr
 bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
