@@ -22,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptivePanel
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 
 @Composable
@@ -34,7 +35,7 @@ internal fun DiagnosticHistory(events: List<DiagnosticEvent>, open: (DiagnosticE
         for (event in events) {
             OutlinedButton(onClick = { open(event) }, modifier = Modifier.fillMaxWidth()) {
                 Column {
-                    Text(event.code.description)
+                    Text(stringResource(event.code.messageRes()))
                     Text(event.time.toString(), style = MaterialTheme.typography.bodySmall)
                 }
             }
@@ -73,7 +74,7 @@ internal fun DiagnosticErrorDialog(
                 modifier = Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(event.code.description)
+                Text(stringResource(event.code.messageRes()))
                 if (event.vpnStopped) {
                     Text(event.connectionNotice())
                     Text(stringResource(R.string.vpn_stop_help))
@@ -110,4 +111,28 @@ internal fun DiagnosticErrorDialog(
             }
         } else null,
     )
+}
+
+private fun DiagnosticCode.messageRes(): Int = when (this) {
+    DiagnosticCode.ConsentFailed -> R.string.diagnostic_code_consent_failed
+    DiagnosticCode.VpnStartFailed -> R.string.diagnostic_code_vpn_start_failed
+    DiagnosticCode.ForegroundFailed -> R.string.diagnostic_code_foreground_failed
+    DiagnosticCode.TunnelFailed -> R.string.diagnostic_code_tunnel_failed
+    DiagnosticCode.TransportApplicationUnavailable -> R.string.diagnostic_code_transport_application_unavailable
+    DiagnosticCode.TransportIpv4Unavailable -> R.string.diagnostic_code_transport_ipv4_unavailable
+    DiagnosticCode.VpnCleanupFailed -> R.string.diagnostic_code_vpn_cleanup_failed
+    DiagnosticCode.VpnCleanupDelayed -> R.string.diagnostic_code_vpn_cleanup_delayed
+    DiagnosticCode.VpnUnexpectedStop -> R.string.diagnostic_code_vpn_unexpected_stop
+    DiagnosticCode.VpnInterrupted -> R.string.diagnostic_code_vpn_interrupted
+    DiagnosticCode.EngineFailed -> R.string.diagnostic_code_engine_failed
+    DiagnosticCode.EngineHung -> R.string.diagnostic_code_engine_hung
+    DiagnosticCode.AppCrash -> R.string.diagnostic_code_app_crash
+    DiagnosticCode.ProcessExitNative -> R.string.diagnostic_code_process_exit_native
+    DiagnosticCode.ProcessExitAnr -> R.string.diagnostic_code_process_exit_anr
+    DiagnosticCode.ProcessExitLowMemory -> R.string.diagnostic_code_process_exit_low_memory
+    DiagnosticCode.ProcessExitResources -> R.string.diagnostic_code_process_exit_resources
+    DiagnosticCode.ProcessExitSignaled -> R.string.diagnostic_code_process_exit_signaled
+    DiagnosticCode.NotificationSettingsFailed -> R.string.diagnostic_code_notification_settings_failed
+    DiagnosticCode.SaveFailed -> R.string.diagnostic_code_save_failed
+    DiagnosticCode.ShareFailed -> R.string.diagnostic_code_share_failed
 }
