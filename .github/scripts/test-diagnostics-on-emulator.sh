@@ -3,6 +3,12 @@ set -euo pipefail
 
 mode="${1:-baseline}"
 android_failure_phase=setup
+extended_phase_output=
+if [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true ]]; then
+  # The workflow owns this step output. Child tools only receive the existing logs.
+  extended_phase_output=${GITHUB_OUTPUT:-}
+  unset GITHUB_OUTPUT
+fi
 
 report_android_failure_phase() {
   local status=$1 phase=$2 head
@@ -16,6 +22,9 @@ report_android_failure_phase() {
   if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
       head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
     printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
+    if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
+      { printf 'extended_failure_phase=%s\n' "$phase" >> "$extended_phase_output"; } 2>/dev/null || true
+    fi
   fi
 }
 

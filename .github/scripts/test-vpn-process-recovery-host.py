@@ -137,16 +137,22 @@ class AndroidRunnerHostTest(unittest.TestCase):
         )
         env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha}
         env.pop("BASH_ENV", None)
-        for mode, checkout, expected in (
-            ("baseline", sha, [phase, legacy]),
-            ("--extended", sha, [phase]),
-            ("baseline", "b" * 40, []),
+        for mode, checkout, output_available, expected, output in (
+            ("baseline", sha, True, [phase, legacy], b""),
+            ("--extended", sha, True, [phase], b"extended_failure_phase=setup\n"),
+            ("--extended", sha, False, [phase], b""),
+            ("--extended", "b" * 40, True, [], b""),
+            ("baseline", "b" * 40, True, [], b""),
         ):
-            with self.subTest(mode=mode, trusted=checkout == sha):
+            with self.subTest(mode=mode, trusted=checkout == sha, output_available=output_available), \
+                    tempfile.TemporaryDirectory() as directory:
+                output_file = Path(directory) / "step-output"
+                output_file.touch()
+                output_path = output_file if output_available else Path(directory)
                 process = subprocess.run(
                     [bash, "--noprofile", "--norc", "-c", command, "ci-test",
                      ".github/scripts/test-diagnostics-on-emulator.sh", mode],
-                    cwd=ROOT, env={**env, "MOCK_CHECKOUT": checkout},
+                    cwd=ROOT, env={**env, "MOCK_CHECKOUT": checkout, "GITHUB_OUTPUT": output_path.as_posix()},
                     capture_output=True, text=True, encoding="utf-8", timeout=10, check=False,
                 )
                 self.assertEqual(1, process.returncode, process.stderr)
@@ -154,6 +160,7 @@ class AndroidRunnerHostTest(unittest.TestCase):
                 markers = [line for line in process.stderr.splitlines() if line.startswith(
                     ("Android CI failure phase=", "Basic failure stage="))]
                 self.assertEqual(expected, markers)
+                self.assertEqual(output, output_file.read_bytes())
 
     def test_basic_preflight_reports_existing_results_before_runner_starts(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
@@ -319,7 +326,15 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(48, baseline.verify(path, consent)["executed"])
+            self.assertEqual(49, baseline.verify(path, consent)["executed"])
+            journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
+            target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
+            journal.remove(target)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaises(ValueError) as missing:
+                baseline.verify(path, consent)
+            self.assertIn("opensTheSelectedJournalEventBeyondTheFirstViewport", str(missing.exception))
+            journal.append(target)
             for method in ("appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites",
                            "navigationAndPaneWidthFollowWindowAndFontScale"):
                 owner = next(node for node in suites if node.find(f"./testcase[@name='{method}']") is not None)
