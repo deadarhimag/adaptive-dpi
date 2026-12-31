@@ -259,8 +259,18 @@ class BuildAndDiagnosticsUiTest {
     }
 
     @Test
+    fun appearanceSettingsPreserveUnknownFieldsAndRestoreFailedWrites() {
+        AppearanceSettingsChecks.verify(compose.activity.applicationContext)
+    }
+
+    @Test
     fun themeChoiceIsAppliedImmediatelyAndStored() {
-        val stored = compose.activity.getSharedPreferences("settings", Context.MODE_PRIVATE)
+        val app = compose.activity.application as AdaptiveDpiApplication
+        val stored = app.getSharedPreferences(AppSettings.FILE_NAME, Context.MODE_PRIVATE)
+        val original = app.settings.appearance.value.value.mode
+        val initiallyAbsent = listOf("theme", "appearance_palette", "appearance_black_in_dark")
+            .filterNot(stored::contains)
+        check(!stored.contains("theme") || stored.all["theme"] == original.name)
         try {
             compose.onNodeWithText(string(R.string.settings)).performClick()
             compose.onNodeWithText(string(R.string.theme_dark)).performScrollTo().performClick()
@@ -271,8 +281,13 @@ class BuildAndDiagnosticsUiTest {
             compose.waitUntil(timeoutMillis = 5_000) { stored.getString("theme", null) == "Light" }
             compose.onNode(hasText(string(R.string.theme_light)) and isSelected()).assertExists()
         } finally {
-            // Выбранная тема не должна влиять на остальные тесты.
-            stored.edit().remove("theme").commit()
+            compose.runOnIdle { app.settings.saveTheme(original) }
+            compose.waitUntil(5_000) { !app.settings.appearance.value.saving }
+            if (initiallyAbsent.isNotEmpty()) {
+                val editor = stored.edit()
+                initiallyAbsent.forEach(editor::remove)
+                org.junit.Assert.assertTrue(editor.commit())
+            }
         }
     }
 
