@@ -425,7 +425,18 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(51, baseline.verify(path, consent)["executed"])
+            self.assertEqual(52, baseline.verify(path, consent)["executed"])
+            handler_suite = next(
+                item for item in suites
+                if any(case.get("classname") == baseline.CALLBACK_CLASS for case in item)
+            )
+            handler_case = handler_suite.find(f"./testcase[@name='{baseline.CALLBACK_METHOD}']")
+            handler_suite.remove(handler_case)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, baseline.CALLBACK_METHOD):
+                baseline.verify(path, consent)
+            handler_suite.append(handler_case)
+
             journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
             target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
             journal.remove(target)

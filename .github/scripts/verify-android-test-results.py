@@ -9,6 +9,8 @@ from xml.etree import ElementTree
 PACKAGE = "org.adaptivedpi.android."
 CONSENT_CLASS = PACKAGE + "VpnConsentInstrumentedTest"
 CONSENT_METHOD = "grantsVpnThroughAndroidConfirmationDialog"
+CALLBACK_CLASS = PACKAGE + "VpnCallbackHandlerInstrumentedTest"
+CALLBACK_METHOD = "partialRegistrationRemovesItsCallbackBeforeQueuedAppWorkRuns"
 # Точные имена: замена одного теста другим при том же количестве должна обнаруживаться.
 # При намеренном изменении набора список обновляется вместе с тестами.
 LANGUAGE_CLASSES = {
@@ -45,6 +47,7 @@ CLASSES = {
     ),
     PACKAGE + "ApplicationTransportInstrumentedTest": ("separatePackageUsesTcpUdpDnsAndHttpsAcrossTwoVpnSessions",),
     PACKAGE + "KernelCapabilitiesInstrumentedTest": ("everyOperationReportsOkOrErrnoOnALoopbackPair",),
+    CALLBACK_CLASS: (CALLBACK_METHOD,),
 }
 DIAGNOSTICS_CLASS = PACKAGE + "DiagnosticsInstrumentedTest"
 DIAGNOSTICS_METHODS = (
@@ -174,6 +177,8 @@ def main():
             if class_name in LANGUAGE_CLASSES or class_name == PACKAGE + "ApplicationTransportInstrumentedTest":
                 # Проверки изоляции приложения выполняются отдельным scope-сценарием.
                 selectors.extend(f"{class_name}#{method}" for method in methods)
+            elif class_name == CALLBACK_CLASS:
+                selectors.append(f"{class_name}#{CALLBACK_METHOD}")
             else:
                 selectors.append(class_name)
         selectors.extend(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS)
