@@ -100,6 +100,8 @@ private val darkStatusColors = StatusColors(
 private val LocalStatusColors = staticCompositionLocalOf { lightStatusColors }
 
 object AdaptiveDpiTheme {
+    fun windowBackground(dark: Boolean): Color = (if (dark) darkColors else lightColors).background
+
     val statusColors: StatusColors
         @Composable
         @ReadOnlyComposable

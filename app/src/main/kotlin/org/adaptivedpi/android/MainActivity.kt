@@ -4,6 +4,8 @@ import android.Manifest
 import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.os.Bundle
 import android.net.Uri
@@ -21,6 +23,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -116,10 +119,14 @@ class MainActivity : ComponentActivity() {
         val storedTheme = settings.getString("theme", null)
         themeMode.value = ThemeMode.entries.firstOrNull { it.name == storedTheme } ?: ThemeMode.System
 
-        enableEdgeToEdge()
+        val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
+            Configuration.UI_MODE_NIGHT_YES
+        val initialDark = themeMode.value.isDark(systemDark)
+        window.setBackgroundDrawable(ColorDrawable(AdaptiveDpiTheme.windowBackground(initialDark).toArgb()))
+        updateSystemBars(initialDark, enforceNavigationContrast = true)
         setContent {
             val mode = themeMode.value
-            val useDarkTheme = mode == ThemeMode.Dark || (mode == ThemeMode.System && isSystemInDarkTheme())
+            val useDarkTheme = mode.isDark(isSystemInDarkTheme())
             SideEffect { updateSystemBars(useDarkTheme) }
 
             AdaptiveDpiTheme(mode) {
@@ -477,10 +484,21 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun updateSystemBars(dark: Boolean) {
+    private fun ThemeMode.isDark(systemDark: Boolean): Boolean = when (this) {
+        ThemeMode.System -> systemDark
+        ThemeMode.Light -> false
+        ThemeMode.Dark -> true
+    }
+
+    private fun updateSystemBars(dark: Boolean, enforceNavigationContrast: Boolean = false) {
         val transparent = android.graphics.Color.TRANSPARENT
         val style = if (dark) SystemBarStyle.dark(transparent) else SystemBarStyle.light(transparent, transparent)
-        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+        val navigationStyle = if (enforceNavigationContrast) {
+            SystemBarStyle.auto(transparent, transparent) { dark }
+        } else {
+            style
+        }
+        enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = navigationStyle)
     }
 
     companion object {
