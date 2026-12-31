@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="transport_test_instruction">Prueba de VPN en curso. Las sesiones se inician automáticamente. Si Android solicita permiso para la VPN, pulse «Aceptar».</string>
+</resources>

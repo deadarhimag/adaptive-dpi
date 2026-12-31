@@ -11,7 +11,13 @@ CONSENT_CLASS = PACKAGE + "VpnConsentInstrumentedTest"
 CONSENT_METHOD = "grantsVpnThroughAndroidConfirmationDialog"
 # Точные имена: замена одного теста другим при том же количестве должна обнаруживаться.
 # При намеренном изменении набора список обновляется вместе с тестами.
+LANGUAGE_CLASSES = {
+    PACKAGE + "AppLanguageInstrumentedTest": ("languageChoiceSurvivesRecreationAndCanReturnToPhoneWithoutResettingAppearance",),
+    PACKAGE + "PhoneLanguageResourcesInstrumentedTest": ("primaryLocaleSelectsRealResourcesWithoutSettingAnAppOverride",),
+}
 CLASSES = {
+    **LANGUAGE_CLASSES,
+    PACKAGE + "VpnJournalUiInstrumentedTest": ("opensTheSelectedJournalEventBeyondTheFirstViewport",),
     PACKAGE + "AdaptiveLayoutInstrumentedTest": ("navigationAndPaneWidthFollowWindowAndFontScale",),
     PACKAGE + "BuildAndDiagnosticsUiTest": (
         "uiTracksTheRunningServiceAndReturnsToIdleAfterStop",
@@ -120,7 +126,9 @@ def main():
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
     if args.filter:
-        print(",".join((*CLASSES, *(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS))))
+        language = (f"{klass}#{method}" for klass, methods in LANGUAGE_CLASSES.items() for method in methods)
+        diagnostics = (f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS)
+        print(",".join((*(klass for klass in CLASSES if klass not in LANGUAGE_CLASSES), *language, *diagnostics)))
         return
     if len(args.paths) != 3:
         parser.error("Укажите каталог отчётов, протокол согласия и путь итогового JSON")
