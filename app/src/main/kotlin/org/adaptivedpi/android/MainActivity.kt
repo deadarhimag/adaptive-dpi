@@ -2,6 +2,7 @@ package org.adaptivedpi.android
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -9,7 +10,6 @@ import android.os.Bundle
 import android.net.Uri
 import android.provider.Settings
 import android.widget.Toast
-import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,9 +23,15 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.res.stringResource
+import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.app.AppCompatDelegate
+import androidx.core.app.LocaleManagerCompat
+import androidx.core.os.LocaleListCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -37,6 +43,7 @@ import org.adaptivedpi.android.ui.AdaptiveDpiApp
 import org.adaptivedpi.android.ui.AppearanceUi
 import org.adaptivedpi.android.ui.LocalAppearance
 import org.adaptivedpi.android.ui.VpnSwitchDialog
+import org.adaptivedpi.android.ui.withResourceLocale
 import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnController
 import org.adaptivedpi.android.vpn.VpnState
@@ -47,9 +54,10 @@ import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import org.adaptivedpi.android.vpn.diagnostics.combinedDiagnosticReport
+import java.util.Locale
 import java.util.UUID
 
-class MainActivity : ComponentActivity() {
+class MainActivity : AppCompatActivity() {
     private val settings by lazy { getSharedPreferences(AppSettings.FILE_NAME, MODE_PRIVATE) }
     private val appearanceSettings get() = (application as AdaptiveDpiApplication).settings
     private val vpnAvailability = mutableStateOf(VpnAvailability.Unknown)
@@ -85,8 +93,32 @@ class MainActivity : ComponentActivity() {
         snapshotPreparation.finishPicker(applicationContext, uri, key, ::snapshotName, TRANSPORT_REPORT_ID)
     }
 
+    private lateinit var attachedPhoneLocale: Locale
+    private var attachedWithFrameworkOverride = false
+    private var phoneLanguageRecreationRequested = false
+
+    override fun attachBaseContext(newBase: Context) {
+        val app = newBase.applicationContext as AdaptiveDpiApplication
+        attachedPhoneLocale = app.phoneLanguage.locale.value
+        attachedWithFrameworkOverride = Build.VERSION.SDK_INT >= 33 &&
+            !LocaleManagerCompat.getApplicationLocales(newBase).isEmpty
+        super.attachBaseContext(
+            if (attachedWithFrameworkOverride) newBase else newBase.withResourceLocale(attachedPhoneLocale),
+        )
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        val app = application as AdaptiveDpiApplication
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                app.phoneLanguage.locale.collect { primary ->
+                    if (primary != attachedPhoneLocale && AppCompatDelegate.getApplicationLocales().isEmpty) {
+                        recreateForPhoneLanguage()
+                    }
+                }
+            }
+        }
         pendingConsentId = savedInstanceState?.getString(PENDING_VPN_CONSENT)
         pendingTransportTarget = savedInstanceState?.getString("pending_transport_target")
         pendingTransportApplication = savedInstanceState?.getString("pending_transport_application")
@@ -161,6 +193,8 @@ class MainActivity : ComponentActivity() {
                         onVpnSettings = ::openVpnSettings,
                         onThemeChange = ::saveTheme,
                         onNotificationSettings = ::openNotificationSettings,
+                        phoneLocale = app.phoneLanguage.locale.collectAsStateWithLifecycle().value,
+                        onFollowPhoneLanguage = ::followPhoneLanguage,
                     )
                 }
                 val feedback = snapshotPreparation.feedback.value
@@ -229,8 +263,32 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun followPhoneLanguage() {
+        val nativeLocalesUnchanged = attachedWithFrameworkOverride &&
+            LocaleListCompat.wrap(resources.configuration.locales) == LocaleManagerCompat.getSystemLocales(this)
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.getEmptyLocaleList())
+        if (nativeLocalesUnchanged) reconcileFrameworkLanguageReset()
+    }
+
+    private fun reconcileFrameworkLanguageReset() {
+        // При совпадении ручного и основного языка сброс не меняет объединённый
+        // список Android. Тогда Activity должна сама применить одноязычный контекст.
+        if (attachedWithFrameworkOverride && LocaleManagerCompat.getApplicationLocales(this).isEmpty &&
+            LocaleListCompat.wrap(resources.configuration.locales) == LocaleManagerCompat.getSystemLocales(this)
+        ) {
+            recreateForPhoneLanguage()
+        }
+    }
+
+    private fun recreateForPhoneLanguage() {
+        if (phoneLanguageRecreationRequested || isChangingConfigurations || isFinishing) return
+        phoneLanguageRecreationRequested = true
+        recreate()
+    }
+
     override fun onResume() {
         super.onResume()
+        reconcileFrameworkLanguageReset()
         refreshVpnAvailability()
         // К этому моменту Registry уже мог доставить сохранённый результат.
         snapshotPreparation.recoverIfNeeded(applicationContext, ::snapshotName)

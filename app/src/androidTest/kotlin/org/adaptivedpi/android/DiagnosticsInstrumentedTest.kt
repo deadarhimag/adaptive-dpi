@@ -27,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
+import org.adaptivedpi.android.vpn.R as VpnR
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
@@ -722,8 +723,15 @@ class DiagnosticsInstrumentedTest {
             await { notifications.activeNotifications.any { it.tag == tag } }
             val posted = notifications.activeNotifications.single { it.tag == tag }
             assertEquals(VpnDiagnostics.CHANNEL_ID, posted.notification.channelId)
-            assertEquals("VPN отключён из-за ошибки", posted.notification.extras.getCharSequence("android.title").toString())
-            assertEquals("Подробнее", posted.notification.actions.single().title.toString())
+            val notificationContext = context.applicationContext
+            assertEquals(
+                notificationContext.getString(VpnR.string.vpn_error_title),
+                posted.notification.extras.getCharSequence("android.title").toString(),
+            )
+            assertEquals(
+                notificationContext.getString(VpnR.string.vpn_error_details),
+                posted.notification.actions.single().title.toString(),
+            )
 
             val instrumentation = InstrumentationRegistry.getInstrumentation()
             ActivityScenario.launch(TransportTestActivity::class.java).use {
