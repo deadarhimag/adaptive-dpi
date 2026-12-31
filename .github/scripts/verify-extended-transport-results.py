@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 import re
 import uuid
 from pathlib import Path
@@ -27,8 +28,48 @@ SAF_TESTS = {
 
 
 STATUS_FIELDS = {"id", "numtests", "current", "class", "test"}
+TRANSPORT_EVENTS = {"transportPhase", "transportProgress"}
 OUTCOMES = {0: None, -1: "error", -2: "failure", -3: "skipped", -4: "skipped"}
 READY = re.compile(r"^I/VpnRecoveryTest\(\s*([1-9][0-9]*)\): READY (.*)$")
+
+
+APPLICATION_SCOPE_SUITE = "org.adaptivedpi.android.ApplicationTransportInstrumentedTest"
+APPLICATION_SCOPE_TESTS = {
+    "excludedUidTransfersWithoutAddingTunPackets",
+    "concurrentExcludedTaggedTcpStaysOutsideRelay",
+}
+
+
+def scope_filter():
+    return ",".join(f"{APPLICATION_SCOPE_SUITE}#{method}" for method in sorted(APPLICATION_SCOPE_TESTS))
+
+
+def verify_scope_fixture(path):
+    events = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        if line.startswith("TCP_EVENT "):
+            event = json.loads(line.removeprefix("TCP_EVENT "))
+            if "attempt" in event:
+                if type(event["attempt"]) is not int:
+                    raise ValueError("Номер попытки трассы должен быть целым")
+                events.append(event)
+    if {event["attempt"] for event in events} != {0, 1}:
+        raise ValueError("Нет двух трассируемых потоков изоляции приложений")
+    used_connections = set()
+    for attempt in (0, 1):
+        flow = [event for event in events if event["attempt"] == attempt]
+        connections = [event.get("connection") for event in flow]
+        if any(type(connection) is not int or connection <= 0 for connection in connections):
+            raise ValueError(f"Некорректный идентификатор соединения: {attempt}")
+        if ([event["event"] for event in flow] != ["handler-start", "first-read", "finish"]
+                or any(event["fixture"] != "echo" or event["error"] is not None for event in flow)
+                or len(set(connections)) != 1
+                or flow[-1]["payloadReceived"] != 2048 or flow[-1]["sent"] != 2048):
+            raise ValueError(f"Неполный трассируемый обмен изоляции приложений: {attempt}")
+        connection = connections[0]
+        if connection in used_connections:
+            raise ValueError("Трассируемые потоки используют один идентификатор соединения")
+        used_connections.add(connection)
 
 
 def canonical_uuid(value):
@@ -54,7 +95,7 @@ def read_ready(text, run_id):
     return records[0] if records else None
 
 
-def read_protocol(text, suite=SUITE, tests=TESTS):
+def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=False):
     completed = {}
     active = None
     fields = {}
@@ -83,12 +124,22 @@ def read_protocol(text, suite=SUITE, tests=TESTS):
             if in_result:
                 raise ValueError("Статус теста после итогового вывода")
             key, _, value = line.removeprefix("INSTRUMENTATION_STATUS: ").partition("=")
-            if key in STATUS_FIELDS:
+            if key in STATUS_FIELDS or (allow_transport_progress and key in TRANSPORT_EVENTS):
                 if key in fields:
                     raise ValueError(f"Повтор поля {key} в статусе runner")
                 fields[key] = value
+            elif allow_transport_progress:
+                fields[key] = value
         elif line.startswith("INSTRUMENTATION_STATUS_CODE: "):
-            if in_result or fields.keys() != STATUS_FIELDS or fields["id"] != "AndroidJUnitRunner":
+            if line == "INSTRUMENTATION_STATUS_CODE: 2" and allow_transport_progress:
+                if (in_result or active is None or len(fields) != 1
+                        or not (fields.keys() & TRANSPORT_EVENTS) or not next(iter(fields.values())).strip()):
+                    raise ValueError("Некорректное промежуточное событие транспорта")
+                fields.clear()
+                continue
+            valid_fields = (not (fields.keys() & TRANSPORT_EVENTS) and STATUS_FIELDS <= fields.keys()
+                            if allow_transport_progress else fields.keys() == STATUS_FIELDS)
+            if in_result or not valid_fields or fields["id"] != "AndroidJUnitRunner":
                 raise ValueError("Неполный статус или неверный runner")
             if fields["numtests"] != str(len(tests)) or fields["current"] != str(len(completed) + 1):
                 raise ValueError("Runner сообщил неверный размер набора или номер теста")
@@ -114,8 +165,9 @@ def read_protocol(text, suite=SUITE, tests=TESTS):
         successes != [expected_summary] or any("FAILURES!!!" in line for line in summary)
     ):
         raise ValueError("Итог runner противоречит статусам тестов")
-    elapsed = next((match[1] for line in summary if (match := re.fullmatch(r"Time: (\d+(?:\.\d+)?)", line))), None)
-    return completed, elapsed
+    # Runner's localized Time line has no reliable unit/locale provenance.
+    # An absent XML time represents a duration we could not establish.
+    return completed, None
 
 
 # Только для публичной аннотации. Обычная проверка протокола остаётся прежней.
@@ -125,7 +177,7 @@ TRACE = (
 )
 
 
-def has_framed_result(text, completed, failed_method, *, match_summary_trace=False):
+def framed_failure(text, completed, failed_method):
     # am -r печатает поля Bundle по порядку ключей. Произвольный stream
     # или stack не может служить границей следующего статуса.
     suite = re.escape(SUITE)
@@ -153,17 +205,16 @@ def has_framed_result(text, completed, failed_method, *, match_summary_trace=Fal
     if failed_method is None:
         parts.append(rf"\n{{0,2}}OK \({len(TESTS)} tests\)\n")
     else:
-        summary_trace = r"(?P=trace)" if match_summary_trace else TRACE
         parts.append(
-            rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n{summary_trace}\n"
+            rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n(?P<summary_trace>{TRACE})\n"
             rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n"
         )
     parts.append(r"\n{1,3}INSTRUMENTATION_CODE: -1\n")
-    return re.fullmatch("".join(parts), text) is not None
+    return re.fullmatch("".join(parts), text)
 
 
 def has_framed_failure(text, completed, failed_method):
-    return has_framed_result(text, completed, failed_method)
+    return framed_failure(text, completed, failed_method) is not None
 
 
 def long_dial_qualification(instrumentation, witness):
@@ -171,17 +222,24 @@ def long_dial_qualification(instrumentation, witness):
     with instrumentation.open("rb") as source:
         raw = source.read(limit + 1)
     if len(raw) > limit or re.search(rb"::|##\[|[\x00-\x08\x0b-\x1f\x7f]", raw):
-        return False
+        return None
     text = raw.decode("utf-8")
     completed, _ = read_protocol(text)
     method = "fullyIdleTcpClosesThroughTunAndReleasesTheConnection"
     if completed.get(method) != 0 or any(status not in (0, -2) for status in completed.values()):
-        return False
+        return None
     failed = [test for test, status in completed.items() if status == -2]
-    if len(failed) > 1 or not has_framed_result(text, completed, next(iter(failed), None), match_summary_trace=True):
-        return False
+    if len(failed) > 1:
+        return None
+    framed = framed_failure(text, completed, next(iter(failed), None))
+    if framed is None or (failed and framed["trace"] != framed["summary_trace"]):
+        return None
     with witness.open("rb") as source:
-        return source.read(64) == b"socketCreated\n"
+        record = source.read(64)
+    if not record:
+        return "markerMissing"
+    allowed = (b"socketCreated\n", b"bindUnavailable\n", b"armUnavailable\n", b"admissionUnconfirmed\n")
+    return record[:-1].decode("ascii") if record in allowed else None
 
 
 def marker_stage(marker, failed_method):
@@ -252,7 +310,55 @@ def counter_comparisons(marker):
     return iteration + " counterSnapshot=baseline-session " + " ".join(growth + relations)
 
 
-def failure_annotation(instrumentation, filtered_log):
+def tcp_connect_evidence(trace, marker):
+    coordinates = re.fullmatch(
+        r"repeatedSessions phase=tcpConnect (iteration=measured/(?:[1-9]|10) worker=[1-4] exchange=[1-3])\n",
+        marker,
+    )
+    if coordinates is None:
+        return None
+
+    outer, separator, cause = trace.partition("\nCaused by: ")
+    heading, _, body = outer.partition("\n")
+    if not separator or not re.fullmatch(r"java\.util\.concurrent\.ExecutionException(?:: .*)?", heading):
+        return None
+    outer_frames = re.match(r"(?:\tat [^\n]+\n)+", body + "\n")
+    if outer_frames is None:
+        return None
+    frames = outer_frames[0].splitlines()
+    first_project = next((index for index, frame in enumerate(frames)
+                          if frame.startswith("\tat org.adaptivedpi.android.")), 0)
+    if (first_project < 1
+            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:707)"
+            or not re.fullmatch(r"\tat java\.util\.concurrent\.FutureTask\.get\(FutureTask\.java:[1-9][0-9]*\)",
+                                frames[first_project - 1])):
+        return None
+
+    cause_match = re.match(
+        r"(java\.(?:net\.(?:ConnectException|SocketException|SocketTimeoutException)|io\.IOException))"
+        r"(?:: [^\n]*)?\n((?:\tat [^\n]+\n)+)",
+        cause,
+    )
+    connect_frame = "\tat org.adaptivedpi.android.TunTransportInstrumentedTest.exchangeTcp(TunTransportInstrumentedTest.kt:356)"
+    if cause_match is None or next((frame for frame in cause_match[2].splitlines()
+                                    if frame.startswith("\tat org.adaptivedpi.android.")), None) != connect_frame:
+        return None
+
+    evidence = "org.adaptivedpi.android.TcpConnectEvidence"
+    if trace.count(evidence) != 1:
+        return None
+    match = re.search(
+        rf"(?m)^\tSuppressed: {re.escape(evidence)}: scenario=repeatedSessions "
+        rf"{re.escape(coordinates[1])} category=(ECONNREFUSED|ECONNRESET|ECONNABORTED|ETIMEDOUT|ENETUNREACH|EHOSTUNREACH|EADDRNOTAVAIL|EACCES|EPERM|java-timeout|other-errno)$",
+        outer,
+    )
+    if match is None or (match[1] == "java-timeout" and cause_match[1] != "java.net.SocketTimeoutException"):
+        return None
+    return match[1], cause_match[1]
+
+
+
+def failure_annotation(instrumentation, filtered_log, include_connect_category=False):
     # Читаем ограниченный объём и различаем конец строки и обрыв файла.
     limit = 256 * 1024
     with instrumentation.open("rb") as source:
@@ -267,7 +373,8 @@ def failure_annotation(instrumentation, filtered_log):
     if len(failures) != 1 or any(status not in (0, -2) for status in completed.values()):
         return None
     method = failures[0]
-    if not has_framed_failure(text, completed, method):
+    framed = framed_failure(text, completed, method)
+    if framed is None:
         return None
     with filtered_log.open("rb") as source:
         marker = source.read(1024).decode("ascii")
@@ -277,6 +384,11 @@ def failure_annotation(instrumentation, filtered_log):
     annotation = f"method={method} classification=test-failure stage={stage}"
     if stage == "verifyCounters":
         annotation += counter_comparisons(marker)
+    elif stage == "tcpConnect" and include_connect_category:
+        evidence = tcp_connect_evidence(framed["trace"], marker)
+        if evidence and evidence == tcp_connect_evidence(framed["summary_trace"], marker):
+            category, _ = evidence
+            annotation += f"\nExtended TCP connect category={category}"
     return annotation
 
 
@@ -308,32 +420,72 @@ def verify_junit(path, class_name=SUITE, tests=TESTS):
     return {"executed": len(cases), "failed": 0, "errors": 0, "skipped": 0, "tests": sorted(tests)}
 
 
+def verify_scope_uid(path):
+    rows = [line.partition("UID_SCOPE ")[2] for line in path.read_text(encoding="utf-8").splitlines()
+            if "UID_SCOPE " in line]
+    if len(rows) != 1 or not re.fullmatch(r"counts=[0-9]{1,5}(?:,[0-9]{1,5}){7}", rows[0]):
+        raise ValueError("Нет единственной полной квитанции восьми наблюдений TUN")
+    counts = [int(value) for value in rows[0].removeprefix("counts=").split(",")]
+    if not all(0 < value <= 65535 for value in counts[:4]) or any(counts[4:]):
+        raise ValueError("Квитанция TUN не подтверждает изоляцию и положительный контроль")
+    return counts
+
+
+def report_extended_verifier_failure(kind):
+    output = os.environ.get("ADAPTIVE_EXTENDED_VERIFIER_OUTPUT")
+    if output:
+        try:
+            with open(output, "a", encoding="ascii", newline="\n") as stream:
+                stream.write(f"extended_verifier_failure={kind}\n")
+        except OSError:
+            pass
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--process-recovery", action="store_true")
     mode.add_argument("--saf-fixture", action="store_true")
+    mode.add_argument("--d01", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
     mode.add_argument("--failure-annotation", type=Path, metavar="FILTERED_LOG")
     mode.add_argument("--long-dial-witness", type=Path, metavar="FILTERED_LOG")
-    parser.add_argument("instrumentation", type=Path)
+    mode.add_argument("--scope-filter", action="store_true")
+    mode.add_argument("--application-scope-fixture", type=Path, metavar="FIXTURE_LOG")
+    parser.add_argument("--application-scope-uid", type=Path, metavar="TUN_LOG")
+    parser.add_argument("--include-tcp-connect-category", action="store_true")
+    parser.add_argument("instrumentation", type=Path, nargs="?")
     parser.add_argument("junit", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if (args.application_scope_fixture is None) != (args.application_scope_uid is None):
+        parser.error("Для изоляции приложений нужны трасса TCP и квитанция наблюдений TUN")
+    if args.scope_filter:
+        if any((args.instrumentation, args.junit, args.output, args.include_tcp_connect_category)):
+            parser.error("Для фильтра изоляции приложения не нужны файлы")
+        print(scope_filter())
+        return
+    if args.instrumentation is None:
+        parser.error("Укажите протокол instrumentation")
     if args.long_dial_witness is not None:
-        if args.junit is not None or args.output is not None:
+        if any((args.junit, args.output, args.application_scope_uid)):
             parser.error("Для long dial нужны только протокол и отфильтрованный маркер")
         try:
-            if long_dial_qualification(args.instrumentation, args.long_dial_witness):
-                print("Extended long dial qualification=socketCreated")
+            outcome = long_dial_qualification(args.instrumentation, args.long_dial_witness)
+            if outcome is not None:
+                print(f"Extended long dial qualification={outcome}")
         except (OSError, ValueError):
             pass
         return
+    if args.include_tcp_connect_category and args.failure_annotation is None:
+        parser.error("--include-tcp-connect-category requires --failure-annotation")
     if args.failure_annotation is not None:
         if args.junit is not None or args.output is not None:
             parser.error("Для аннотации нужны только протокол и отфильтрованный журнал")
         try:
-            annotation = failure_annotation(args.instrumentation, args.failure_annotation)
+            annotation = failure_annotation(
+                args.instrumentation, args.failure_annotation, args.include_tcp_connect_category,
+            )
         except (OSError, ValueError):
             return
         if annotation is not None:
@@ -356,20 +508,39 @@ def main():
         suite = "org.adaptivedpi.android.DiagnosticsInstrumentedTest"
         tests = {"anAbortedVpnProcessIsReportedAfterTheNextLaunch"}
         label = "Восстановление процесса"
+    elif args.d01:
+        suite = "org.adaptivedpi.android.D01OutboundCloseInstrumentedTest"
+        tests = {"outboundRetryKeepsStartBlockedUntilSocketRelease"}
+        label = "D01 Stop → Start"
     elif args.saf_fixture:
         suite, tests = SAF_SUITE, SAF_TESTS
         label = "Предварительная проверка SAF"
+    elif args.application_scope_fixture is not None:
+        suite, tests = APPLICATION_SCOPE_SUITE, APPLICATION_SCOPE_TESTS
+        label = "Изоляция приложений"
     else:
         suite, tests = SUITE, TESTS
         label = "Расширенные Android-тесты"
+    failure_kind = "io"
     try:
         args.junit.unlink(missing_ok=True)
         args.output.unlink(missing_ok=True)
+        failure_kind = "protocol"
         completed, elapsed = read_protocol(args.instrumentation.read_text(encoding="utf-8"), suite, tests)
+        scope_results = {}
+        if args.application_scope_fixture is not None:
+            verify_scope_fixture(args.application_scope_fixture)
+            scope_results = {"tracedExchanges": 2, "tunScopeCounts": verify_scope_uid(args.application_scope_uid)}
+        failure_kind = "io"
         write_junit(args.junit, completed, elapsed, suite)
+        failure_kind = "test-result"
         result = verify_junit(args.junit, suite, tests)
+        result.update(scope_results)
+        failure_kind = "io"
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, ET.ParseError) as error:
+        if suite == SUITE:
+            report_extended_verifier_failure("io" if isinstance(error, OSError) else failure_kind)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
     print(f"{label}: выполнено {result['executed']}, ошибок 0, пропусков 0.")
 

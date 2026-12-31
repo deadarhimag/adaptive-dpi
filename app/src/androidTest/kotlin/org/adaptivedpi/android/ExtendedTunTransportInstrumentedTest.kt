@@ -52,6 +52,7 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.atomic.AtomicReferenceArray
 
@@ -135,42 +136,42 @@ class ExtendedTunTransportInstrumentedTest {
     private val fixture = TunTransportInstrumentedTest()
 
     @Test(timeout = 120_000)
-    fun tcpDownloadSurvivesSeventySecondsThroughTun() = withSession {
-        val before = snapshot()
-        connect(LONG_TCP, onConnectFailure = { error ->
-            recordTcpDownloadPhase(error, TcpDownloadPhase.connect)
-        }).use { socket ->
-            try {
-                socket.getOutputStream().write('D'.code)
-            } catch (error: IOException) {
-                recordTcpDownloadPhase(error, TcpDownloadPhase.commandWrite)
-                throw error
-            }
-            val started = SystemClock.elapsedRealtime()
-            val input = DataInputStream(socket.getInputStream())
-            repeat(SAMPLES) { sample ->
-                val value = try {
-                    input.readInt()
-                } catch (error: IOException) {
-                    recordTcpDownloadPhase(error, TcpDownloadPhase.readInt)
-                    runCatching {
-                        val kind = when (error) {
-                            is EOFException -> "eof"
-                            is SocketTimeoutException -> "timeout"
-                            is SocketException -> "socket"
-                            else -> "io"
+    fun tcpDownloadSurvivesSeventySecondsThroughTun() {
+        val progress = TcpDownloadProgress()
+        try {
+            // A Stop failure must not replace the download failure.
+            withSession(preservePrimary = true) {
+                progress.observe {
+                    val before = snapshot()
+                    stage = TcpDownloadStage.connect
+                    connect(LONG_TCP, onConnectFailure = { error ->
+                        recordTcpDownloadPhase(error, TcpDownloadPhase.connect)
+                    }).use { socket ->
+                        stage = TcpDownloadStage.commandWrite
+                        writeTcpDownloadCommand(socket)
+                        val started = SystemClock.elapsedRealtime()
+                        stage = TcpDownloadStage.readFrame
+                        val input = DataInputStream(socket.getInputStream())
+                        repeat(SAMPLES) { sample ->
+                            stage = TcpDownloadStage.readFrame
+                            val value = readTcpDownloadFrame(input, sample)
+                            stage = TcpDownloadStage.checkFrame
+                            assertEquals("Порядок данных загрузки", sample, value)
+                            verified = sample + 1
                         }
-                        Log.e(TAG, "tcpDownload phase=readInt outcome=$kind completedReads=$sample")
+                        stage = TcpDownloadStage.duration
+                        val elapsed = SystemClock.elapsedRealtime() - started
+                        assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
+                        Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
+                        stage = TcpDownloadStage.close
                     }
-                    throw error
+                    stage = TcpDownloadStage.counters
+                    verifyCounters(before, 1, SAMPLES * 4)
                 }
-                assertEquals("Порядок данных загрузки", sample, value)
             }
-            val elapsed = SystemClock.elapsedRealtime() - started
-            assertTrue("Данные должны продолжаться после 60 с, получено за $elapsed мс", elapsed >= 65_000)
-            Log.i(TAG, "Загрузка TCP: $elapsed мс, сверены $SAMPLES контрольных чисел")
+        } finally {
+            progress.attach()
         }
-        verifyCounters(before, 1, SAMPLES * 4)
     }
 
     @Test(timeout = 120_000)
@@ -206,13 +207,15 @@ class ExtendedTunTransportInstrumentedTest {
         val qualification = InstrumentationRegistry.getArguments().getString("longDialQualification")
             ?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
         var finish: (() -> Int)? = null
-        var socketCreated = false
+        var qualificationOutcome: String? = null
         val onConnected: ((() -> Int) -> Unit)? = qualification?.let { { snapshot -> finish = snapshot } }
+        val onUnavailable: ((String) -> Unit)? = qualification?.let { { outcome -> qualificationOutcome = outcome } }
         val session = withSession(fullyIdleTcp = true) { session ->
             val before = snapshot()
             connect(
                 LONG_TCP, readTimeout = 80_000, longDialSession = session,
                 onLongDialConnected = onConnected,
+                onLongDialUnavailable = onUnavailable,
                 onConnectFailure = { error -> recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp") },
             ).use { socket ->
                 try {
@@ -221,7 +224,13 @@ class ExtendedTunTransportInstrumentedTest {
                 } finally {
                     val snapshot = finish
                     finish = null
-                    socketCreated = snapshot != null && runCatching(snapshot).getOrNull() == 1
+                    if (snapshot != null) {
+                        qualificationOutcome = when (runCatching(snapshot).getOrNull()) {
+                            1 -> "socketCreated"
+                            0 -> "admissionUnconfirmed"
+                            else -> "unknown"
+                        }
+                    }
                 }
                 observeSessionTimeout(null, "idleCounters", fullyIdleTcp = true) { verifyCounters(before, 1, 1) }
                 val started = SystemClock.elapsedRealtime()
@@ -243,8 +252,8 @@ class ExtendedTunTransportInstrumentedTest {
             awaitTransportJournal(session)
         }.filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
         Log.i(TAG, "Idle TCP: записей о тайм-ауте " + timeouts.size)
-        if (qualification != null && socketCreated) {
-            runCatching { Log.e("LongDialQual47", "longDialQualification nonce=$qualification outcome=socketCreated") }
+        if (qualification != null) qualificationOutcome?.let { outcome ->
+            runCatching { Log.e("LongDialQual47", "longDialQualification nonce=$qualification outcome=$outcome") }
         }
     }
 
@@ -357,9 +366,119 @@ class ExtendedTunTransportInstrumentedTest {
         stop()
     }
 
+    internal fun verifyOutboundRetryBlocksStartUntilSocketRelease() = withActivity { activity ->
+        val session = start(activity)
+        val retryEntered = CountDownLatch(1)
+        val allowRetry = CountDownLatch(1)
+        val gateExpired = AtomicBoolean()
+        val attempts = AtomicInteger()
+        val firstCloseState = AtomicReference<VpnState>()
+
+        TransportTestHooks.armS1TerminalReceipt(session).use {
+            try {
+                withOwnedEcho(session) { outbound ->
+                    TransportTestHooks.beforeOutboundTcpClose = close@{ candidate ->
+                        if (candidate !== outbound) return@close
+                        when (attempts.incrementAndGet()) {
+                            1 -> {
+                                firstCloseState.set(VpnController.state.value)
+                                throw IOException("D01: временный отказ до закрытия исходящего сокета")
+                            }
+                            2 -> {
+                                retryEntered.countDown()
+                                if (!allowRetry.await(8, TimeUnit.SECONDS)) gateExpired.set(true)
+                            }
+                        }
+                    }
+                    requestStop()
+                    try {
+                        // Второй вызов достижим только из сохранённого неподтверждённого close.
+                        assertTrue(retryEntered.await(5, TimeUnit.SECONDS))
+                        assertEquals(VpnState.Stopping, firstCloseState.get())
+                        assertFalse(outbound.isClosed)
+                        activity.onActivity {
+                            assertEquals(VpnState.Stopping, VpnController.state.value)
+                            assertEquals(session, VpnController.currentSessionId)
+                            assertNull(VpnController.requestStart(it, target))
+                            assertEquals(session, VpnController.currentSessionId)
+                            assertEquals(VpnState.Stopping, VpnController.state.value)
+                        }
+                        assertFalse(gateExpired.get())
+                        Log.i(TAG, "D01_RETRY_HELD session=$session outboundLocalPort=${outbound.localPort} attempts=2")
+                    } finally {
+                        allowRetry.countDown()
+                    }
+                    stop()
+                    assertFalse(gateExpired.get())
+                    assertEquals(2, attempts.get())
+                    assertTrue(outbound.isClosed)
+                    assertEquals(VpnState.Idle, VpnController.state.value)
+                    assertFalse(VpnController.resourcesBlocked.value)
+                    assertEquals(session, snapshot().sessionId)
+                    TransportTestHooks.beforeOutboundTcpClose = null
+
+                    val next = start(activity)
+                    assertTrue(session != next)
+                    withOwnedEcho(next) { nextOutbound ->
+                        assertTrue(outbound !== nextOutbound)
+                        assertTrue(outbound.isClosed)
+                        Log.i(TAG, "D01_NEXT_EXCHANGE previous=$session session=$next")
+                    }
+                    stop()
+                }
+            } finally {
+                allowRetry.countDown()
+                TransportTestHooks.beforeOutboundTcpClose = null
+            }
+        }
+    }
+
+    private fun withOwnedEcho(session: UUID, block: (Socket) -> Unit) {
+        val nonce = UUID.randomUUID()
+        val capture = TransportTestHooks.armD01OwnedWrite(session, InetSocketAddress(ip, LONG_TCP), nonce)
+        capture.use {
+            connect(LONG_TCP, readTimeout = D01_ECHO_TIMEOUT_MILLIS).use { client ->
+                val deadline = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(D01_ECHO_TIMEOUT_MILLIS.toLong())
+                exchange(client, nonce)
+                val outbound = checkNotNull(capture.finish(deadline)) {
+                    "D01 echo nonce must be written by one outbound socket within the echo budget"
+                }
+                assertTrue(outbound.isConnected)
+                assertFalse(outbound.isClosed)
+                assertEquals(session, VpnController.currentSessionId)
+                Log.i(TAG, "D01_OWNED_ECHO session=$session nonce=$nonce outboundLocalPort=${outbound.localPort} binding=outboundWrite")
+                block(outbound)
+            }
+        }
+    }
+
+    private fun exchange(socket: Socket, nonce: UUID) {
+        val packet = java.nio.ByteBuffer.allocate(16)
+            .putLong(nonce.mostSignificantBits).putLong(nonce.leastSignificantBits).array()
+        socket.getOutputStream().write(byteArrayOf('S'.code.toByte()) + packet)
+        val reply = ByteArray(packet.size)
+        DataInputStream(socket.getInputStream()).readFully(reply)
+        assertTrue(packet.contentEquals(reply))
+    }
+
     @Test(timeout = 180_000)
     fun repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources() {
-        val pairTcpRead = InstrumentationRegistry.getArguments().getString("pairTcpRead") == "true"
+        val args = InstrumentationRegistry.getArguments()
+        val pairTcpRead = args.getString("pairTcpRead") == "true"
+        val traceReset = args.getString("traceTcpReadReset") == "true"
+        require(!traceReset || (!pairTcpRead && args.getString("repeatedOrigin") != "true"))
+        val capture = if (traceReset) TransportTestHooks.beginTcpBoundaryCapture() else null
+        try {
+            runRepeatedSessions(pairTcpRead, traceReset)
+        } finally {
+            if (capture != null) {
+                TransportTestHooks.endTcpBoundaryCapture(capture)
+                capture.observations().forEach { Log.i(TAG, it) }
+            }
+        }
+    }
+
+    private fun runRepeatedSessions(pairTcpRead: Boolean, traceReset: Boolean) {
         withActivity(timeoutIteration = "activity") { activity ->
             val pool = Executors.newFixedThreadPool(4)
             try {
@@ -368,6 +487,7 @@ class ExtendedTunTransportInstrumentedTest {
                     exerciseSession(
                         activity, pool, exchangesPerWorker = 1, counterCheck = "warmup/${iteration + 1}",
                         firstTcpReadAttempt = (TCP_WORKERS * iteration).takeIf { pairTcpRead },
+                        traceReset = traceReset,
                     )
                 }
                 val baseline = resources()
@@ -378,6 +498,7 @@ class ExtendedTunTransportInstrumentedTest {
                         activity, pool, exchangesPerWorker = 3, counterCheck = counterCheck,
                         firstTcpReadAttempt = (TCP_WORKERS * (TCP_WARMUP_SESSIONS + 3 * iteration))
                             .takeIf { pairTcpRead },
+                        traceReset = traceReset,
                     )
                     observeSessionTimeout(counterCheck, "resourceSettle") {
                         awaitCondition(5_000) {
@@ -398,6 +519,26 @@ class ExtendedTunTransportInstrumentedTest {
     private fun stopWhileUdpResponseIsWaiting(activity: ActivityScenario<TransportTestActivity>) {
         val iteration = "preflight"
         val session = start(activity, timeoutIteration = iteration)
+        val responseWorker = AtomicReference<Thread>()
+        val receiveFailure = AtomicReference<TransportTestHooks.UdpReceiveFailure>()
+        TransportTestHooks.onUdpReceiveFailure = { id, worker, failure ->
+            if (id == session && worker === responseWorker.get()) {
+                receiveFailure.compareAndSet(null, failure)
+            }
+        }
+        try {
+            verifyUdpStop(session, iteration, responseWorker, receiveFailure)
+        } finally {
+            TransportTestHooks.onUdpReceiveFailure = null
+        }
+    }
+
+    private fun verifyUdpStop(
+        session: UUID,
+        iteration: String,
+        responseWorker: AtomicReference<Thread>,
+        receiveFailure: AtomicReference<TransportTestHooks.UdpReceiveFailure>,
+    ) {
         DatagramSocket().use { socket ->
             socket.soTimeout = 5_000
             // Отправляем вторую датаграмму, пока поток ответа ждёт на том же сокете.
@@ -415,8 +556,8 @@ class ExtendedTunTransportInstrumentedTest {
                 observeSessionTimeout(iteration, "preflightReceiverWait") {
                     try {
                         awaitCondition(5_000) {
-                            Thread.getAllStackTraces().any { (thread, stack) ->
-                                if (!thread.name.startsWith("HEV response ")) return@any false
+                            val waitingWorkers = Thread.getAllStackTraces().entries.filter { (thread, stack) ->
+                                if (!thread.name.startsWith("HEV response ")) return@filter false
                                 sawWorker = true
                                 val waiting = stack.any { it.methodName.startsWith("poll") || it.methodName == "recvfrom" }
                                 val receiving = stack.any {
@@ -425,6 +566,13 @@ class ExtendedTunTransportInstrumentedTest {
                                 sawWait = sawWait || waiting
                                 sawReceive = sawReceive || receiving
                                 waiting && receiving
+                            }
+                            if (index == 0) {
+                                waitingWorkers.isNotEmpty()
+                            } else {
+                                val worker = waitingWorkers.singleOrNull()?.key
+                                if (worker != null) responseWorker.set(worker)
+                                worker != null
                             }
                         }
                     } catch (error: TimeoutCancellationException) {
@@ -441,7 +589,9 @@ class ExtendedTunTransportInstrumentedTest {
                 awaitSnapshot { it.sessionId == session && it.openedUdp == 1L }
             }
             stop(timeoutIteration = iteration)
-            assertEquals(1L, snapshot().closedUdp)
+            val stopped = snapshot()
+            assertEquals(session, stopped.sessionId)
+            assertEquals(1L, stopped.closedUdp)
         }
         val finalView = observeSessionTimeout(iteration, "preflightJournal") {
             awaitFinishedTransportJournal(session)
@@ -467,6 +617,15 @@ class ExtendedTunTransportInstrumentedTest {
             runCatching { projected?.let { failure.addSuppressed(UdpStopJournalEvidence(it)) } }
             throw failure
         }
+        val waitingWorker = checkNotNull(responseWorker.get())
+        observeSessionTimeout(iteration, "preflightReceiverReleased") {
+            awaitCondition(5_000) { !waitingWorker.isAlive }
+        }
+        val failure = receiveFailure.get()
+        assertTrue(
+            "Ожидалась отмена UDP RECEIVE при Stop для ожидавшего потока. Исход: ${failure ?: "нет записи"}",
+            failure?.isStopCancellation() == true,
+        )
         Log.i(TAG, "UDP: Stop завершил активное ожидание ответа, соединения освобождены")
     }
 
@@ -476,11 +635,24 @@ class ExtendedTunTransportInstrumentedTest {
         exchangesPerWorker: Int,
         counterCheck: String,
         firstTcpReadAttempt: Int?,
+        traceReset: Boolean,
     ) {
-        start(activity, timeoutIteration = counterCheck)
+        val originSession = start(activity, timeoutIteration = counterCheck)
+        val args = InstrumentationRegistry.getArguments()
+        val originSlot = args.getString("repeatedOriginSlot")?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+        val requestedOrigin = args.getString("repeatedOrigin") == "true" && originSlot != null
+        val firstOrdinal = if (counterCheck.startsWith("warmup/")) {
+            TCP_WORKERS * (counterCheck.substringAfter('/').toInt() - 1)
+        } else {
+            TCP_WORKERS * (TCP_WARMUP_SESSIONS + exchangesPerWorker * (counterCheck.substringAfter('/').toInt() - 1))
+        }
+        var originArmed = false
         var counterTimeout: CounterTimeoutFinalization? = null
         try {
             val before = snapshot()
+            originArmed = requestedOrigin && before.sessionId == originSession && runCatching {
+                org.adaptivedpi.android.vpn.RepeatedOriginHooks.begin(originSession, firstOrdinal until firstOrdinal + TCP_WORKERS * exchangesPerWorker)
+            }.getOrDefault(false)
             val measured = counterCheck.startsWith("measured/")
             val tcpFailures = AtomicReferenceArray<TcpWorkerFailure>(TCP_WORKERS)
             val workerFailures = AtomicReferenceArray<RepeatedWorkerFailure>(TCP_WORKERS)
@@ -498,7 +670,12 @@ class ExtendedTunTransportInstrumentedTest {
                         var area: RepeatedWorkerArea? = RepeatedWorkerArea.TCP
                         var udpReceiveReported = false
                         try {
-                            fixture.exchangeAll(ip, onTcpFailure, tcpReadAttempt = tcpReadAttempt, onUdpReceiveTimeout = { kind ->
+                            val trace = if (traceReset) TunTransportInstrumentedTest.TcpTrace(
+                                originSession, firstOrdinal + worker * exchangesPerWorker + exchange,
+                            ) else null
+                            fixture.exchangeAll(ip, onTcpFailure, tcpReadAttempt = tcpReadAttempt, trace = trace,
+                                originOrdinal = (firstOrdinal + worker * exchangesPerWorker + exchange).takeIf { originArmed },
+                                onUdpReceiveTimeout = { kind ->
                                 udpReceiveReported = true
                                 Log.e(
                                     TAG,
@@ -564,7 +741,29 @@ class ExtendedTunTransportInstrumentedTest {
                 counterTimeout = it
             }
         } finally {
-            stop(timeoutIteration = counterCheck, afterFinalized = counterTimeout?.let { it::attach })
+            if (traceReset) {
+                val label = counterCheck.replace("measured/", "load-").replace("warmup/", "warmup-")
+                Log.i(TAG, "RESOURCE session=$label id=$originSession status=stopping")
+            }
+            try {
+                stop(timeoutIteration = counterCheck, afterFinalized = { final ->
+                    counterTimeout?.attach(final)
+                    val complete = originArmed && runCatching {
+                        org.adaptivedpi.android.vpn.RepeatedOriginHooks.finish(originSession, final.sessionId == originSession)
+                    }.getOrDefault(false)
+                    if (requestedOrigin && final.sessionId == originSession &&
+                        counterTimeout?.belongsTo(originSession) == true) runCatching {
+                        val context = InstrumentationRegistry.getInstrumentation().targetContext
+                        val status = java.io.File(context.filesDir, "repeated-origin-$originSlot")
+                        if (!status.createNewFile()) return@runCatching
+                        status.outputStream().use {
+                            it.write(if (complete) "complete\n".toByteArray() else "unknown\n".toByteArray())
+                        }
+                    }
+                })
+            } finally {
+                if (originArmed) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.finish(originSession, false) }
+            }
         }
     }
 
@@ -679,33 +878,31 @@ class ExtendedTunTransportInstrumentedTest {
         assertEquals(before.openedTcp, snapshot().openedTcp)
     }
 
-    private fun <T> withSession(fullyIdleTcp: Boolean = false, block: (UUID) -> T): T =
-        withActivity(fullyIdleTcp = fullyIdleTcp) { activity ->
-            val session = start(activity, fullyIdleTcp = fullyIdleTcp)
-            try {
-                block(session)
-            } finally {
-                stop(fullyIdleTcp = fullyIdleTcp)
-            }
-        }
+    private fun <T> withSession(
+        fullyIdleTcp: Boolean = false,
+        preservePrimary: Boolean = false,
+        block: (UUID) -> T,
+    ): T = withActivity(fullyIdleTcp = fullyIdleTcp, preservePrimary = preservePrimary) { activity ->
+        val session = start(activity, fullyIdleTcp = fullyIdleTcp)
+        withTransportCleanup(preservePrimary, cleanup = { stop(fullyIdleTcp = fullyIdleTcp) }) { block(session) }
+    }
 
     private fun <T> withActivity(
         timeoutIteration: String? = null,
         fullyIdleTcp: Boolean = false,
+        preservePrimary: Boolean = false,
         block: (ActivityScenario<TransportTestActivity>) -> T,
     ): T {
         assertNull("CI должен пройти системное согласие в этом AVD", VpnService.prepare(instrumentation.targetContext))
         return ActivityScenario.launch(TransportTestActivity::class.java).use { activity ->
-            try {
-                block(activity)
-            } finally {
+            withTransportCleanup(preservePrimary, cleanup = {
                 if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
                     requestStop()
                     observeSessionTimeout(timeoutIteration, "activityCleanupIdle", fullyIdleTcp) {
                         awaitState(VpnState.Idle)
                     }
                 }
-            }
+            }) { block(activity) }
         }
     }
 
@@ -829,21 +1026,39 @@ class ExtendedTunTransportInstrumentedTest {
         Log.e(TAG, "repeatedSessions phase=verifyCounters iteration=$counterCheck $evidence")
     }
 
+    private fun readTcpDownloadFrame(input: DataInputStream, sample: Int): Int =
+        try {
+            input.readInt()
+        } catch (error: IOException) {
+            recordTcpDownloadPhase(error, TcpDownloadPhase.readInt)
+            runCatching {
+                Log.e(TAG, "tcpDownload phase=readInt outcome=${tcpDownloadIoOutcome(error)} completedReads=$sample")
+            }
+            throw error
+        }
+
     private fun snapshot() = checkNotNull(VpnController.transport.value)
 
-    private fun acceptedByFixture() = connect(COUNTER).use { DataInputStream(it.getInputStream()).readInt() }
+    private fun acceptedByFixture(): Int {
+        val configured = InstrumentationRegistry.getArguments().getString("fixtureCounterPort")
+        val port = if (configured == null) COUNTER else checkNotNull(configured.toIntOrNull()?.takeIf {
+            it in 1024..65_535 && it !in 39_052..39_058 && it.toString() == configured
+        }) { "Некорректный порт счётчика Extended." }
+        return connect(port).use { DataInputStream(it.getInputStream()).readInt() }
+    }
 
     private fun connect(
         port: Int,
         readTimeout: Int = 8_000,
         longDialSession: UUID? = null,
         onLongDialConnected: ((() -> Int) -> Unit)? = null,
+        onLongDialUnavailable: ((String) -> Unit)? = null,
         onConnectFailure: ((IOException) -> Unit)? = null,
     ): Socket {
         var finish: (() -> Int)? = null
         val scopedSocket = longDialSession?.let { session ->
             runCatching { Socket(Proxy.NO_PROXY) }.getOrNull()?.let { candidate ->
-                finish = runCatching { TransportTestHooks.armLongTcpAdmission(session, candidate, ip) }.getOrNull()
+                finish = runCatching { TransportTestHooks.armLongTcpAdmission(session, candidate, ip, onLongDialUnavailable) }.getOrNull()
                 if (finish != null) candidate else {
                     runCatching { candidate.close() }
                     null
@@ -945,6 +1160,7 @@ class ExtendedTunTransportInstrumentedTest {
         const val TAG = "ExtendedTunTest"
         const val UDP_ECHO = 39_052
         const val LONG_TCP = 39_055
+        const val D01_ECHO_TIMEOUT_MILLIS = 8_000
         const val BLOCKED_TCP = 39_056
         const val TCP_SYN_SENT = "02"
         val WHITESPACE = Regex("\\s+")
@@ -986,6 +1202,8 @@ private class CounterTimeoutFinalization(
     private val expectedSent: Long,
     private val expectedReceived: Long,
 ) {
+    fun belongsTo(owner: UUID): Boolean = session == owner
+
     fun attach(final: TransportSnapshot) {
         if (final.sessionId != session) return
         val sent = relation(final.sentBytes, expectedSent)
@@ -1013,3 +1231,78 @@ private fun recordTcpDownloadPhase(error: IOException, phase: TcpDownloadPhase) 
 }
 
 private class TcpDownloadPhaseEvidence(message: String) : Exception(message, null, false, false)
+
+private inline fun <T> withTransportCleanup(
+    preservePrimary: Boolean,
+    cleanup: () -> Unit,
+    block: () -> T,
+): T {
+    var primary: Throwable? = null
+    try {
+        return block()
+    } catch (failure: Throwable) {
+        if (preservePrimary) primary = failure
+        throw failure
+    } finally {
+        if (primary == null) {
+            cleanup()
+        } else {
+            runCatching(cleanup).exceptionOrNull()?.let { cleanupFailure ->
+                if (cleanupFailure !== primary) primary.addSuppressed(cleanupFailure)
+            }
+        }
+    }
+}
+
+private enum class TcpDownloadStage { snapshot, connect, commandWrite, readFrame, checkFrame, duration, close, counters }
+
+private class TcpDownloadProgress {
+    var stage = TcpDownloadStage.snapshot
+    var verified = 0
+
+    private var failure: Throwable? = null
+    private var elapsedMs = 0L
+
+    fun observe(block: TcpDownloadProgress.() -> Unit) {
+        val started = SystemClock.elapsedRealtime()
+        try {
+            block()
+        } catch (error: Throwable) {
+            failure = error
+            elapsedMs = SystemClock.elapsedRealtime() - started
+            throw error
+        }
+    }
+
+    fun attach() {
+        val error = failure ?: return
+        runCatching {
+            val outcome = when (error) {
+                is IOException -> tcpDownloadIoOutcome(error)
+                is AssertionError -> "assertion"
+                else -> "other"
+            }
+            error.addSuppressed(TcpDownloadProgressEvidence(
+                "stage=${stage.name} outcome=$outcome verified=$verified elapsedMs=$elapsedMs",
+            ))
+        }
+    }
+}
+
+private class TcpDownloadProgressEvidence(message: String) : Exception(message, null, false, false)
+
+private fun writeTcpDownloadCommand(socket: Socket) {
+    try {
+        socket.getOutputStream().write('D'.code)
+    } catch (error: IOException) {
+        recordTcpDownloadPhase(error, TcpDownloadPhase.commandWrite)
+        throw error
+    }
+}
+
+private fun tcpDownloadIoOutcome(error: IOException): String = when (error) {
+    is EOFException -> "eof"
+    is SocketTimeoutException -> "timeout"
+    is SocketException -> "socket"
+    else -> "io"
+}

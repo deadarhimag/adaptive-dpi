@@ -18,16 +18,32 @@ internal object LongDialProbe {
         (result shl 8) or (byte.toInt() and 255)
     }
 
-    fun arm(session: UUID, socket: Socket, target: InetAddress): (() -> Int)? {
+    fun arm(session: UUID, socket: Socket, target: InetAddress, unavailable: ((String) -> Unit)?): (() -> Int)? {
         val source = InetAddress.getByAddress(byteArrayOf(192.toByte(), 0, 2, 1))
-        val targetAddress = checkNotNull(address(target))
-        socket.bind(InetSocketAddress(source, 0))
-        check(socket.isBound && socket.localAddress == source && socket.localPort in 1..65535)
-        val generation = nativeArm(checkNotNull(address(source)), socket.localPort, targetAddress)
-        if (generation == 0L) return null
+        val targetAddress = address(target)
+        if (targetAddress == null) {
+            unavailable?.invoke("armUnavailable")
+            return null
+        }
+        val bound = runCatching {
+            socket.bind(InetSocketAddress(source, 0))
+            socket.isBound && socket.localAddress == source && socket.localPort in 1..65535
+        }.getOrDefault(false)
+        if (!bound) {
+            unavailable?.invoke("bindUnavailable")
+            return null
+        }
+        val generation = runCatching {
+            nativeArm(checkNotNull(address(source)), socket.localPort, targetAddress)
+        }.getOrDefault(0L)
+        if (generation == 0L) {
+            unavailable?.invoke("armUnavailable")
+            return null
+        }
         val scope = Scope(session, generation)
         if (!active.compareAndSet(null, scope)) {
             nativeFinish(generation)
+            unavailable?.invoke("armUnavailable")
             return null
         }
         return {

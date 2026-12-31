@@ -1,0 +1,67 @@
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=0 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=0 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=0 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=0 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=0 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=0 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=1 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=1 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=1 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=1 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=1 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=1 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=2 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=2 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=2 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=2 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=2 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=2 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=3 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=3 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=3 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000c9 attempt=3 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=3 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000c9 attempt=3 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 ExtendedTunTest: RESOURCE session=warmup-1 id=00000000-0000-0000-0000-0000000000c9 status=stopping
+01-01 00:00:00.001 ExtendedTunTest: RESOURCE session=warmup-2 id=00000000-0000-0000-0000-0000000000ca status=stopping
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=8 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=8 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=8 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=8 phase=read result=SocketException received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=9 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=9 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=9 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=9 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=9 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=9 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=10 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=10 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=10 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=10 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=10 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=10 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=11 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=11 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=11 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=11 phase=read result=ok received=5
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=12 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=12 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=12 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=12 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=12 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=12 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=13 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=13 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=13 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=13 phase=read result=ok received=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=13 phase=first-read bytes=5
+01-01 00:00:00.002 ExtendedTunTest: TCP_RELAY session=00000000-0000-0000-0000-0000000000cb attempt=13 phase=outcome stage=EXCHANGED sent=5 read=5 connectMs=1 category=null code=null errno=null operation=null
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=14 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=14 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=14 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=14 phase=read result=ok received=5
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=17 phase=connect result=start received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=17 phase=connect result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=17 phase=write result=ok received=0
+01-01 00:00:00.001 TunTransportTest: TCP_TRACE session=00000000-0000-0000-0000-0000000000cb attempt=17 phase=read result=ok received=5
+01-01 00:00:00.001 ExtendedTunTest: RESOURCE session=load-1 id=00000000-0000-0000-0000-0000000000cb status=stopping

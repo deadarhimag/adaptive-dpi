@@ -26,9 +26,10 @@ LOCAL_CFLAGS := -DFD_SET_DEFINED -DSOCKLEN_T_DEFINED -DENABLE_LIBRARY -fno-stack
 ifeq ($(ADAPTIVE_TEST_HOOKS),1)
 LOCAL_CFLAGS += -DADAPTIVE_TEST_HOOKS
 # Эксперимент 1.6: операции над своим сокетом только в debug, в release их нет (docs/ROADMAP.md, 1.6).
-LOCAL_SRC_FILES := $(filter-out ../../../../.native/hev/src/hev-socks5-session.c \
-    ../../../../.native/hev/src/hev-socks5-session-tcp.c,$(LOCAL_SRC_FILES))
-LOCAL_SRC_FILES += adaptive_ops.c long-dial-probe.c ../../../../.native/hev-socks5-session-debug.c \
+LOCAL_SRC_FILES := $(filter-out ../../../../.native/hev-socks5-tunnel-atomic.c \
+    ../../../../.native/hev/src/hev-socks5-session-udp.c ../../../../.native/hev/src/hev-socks5-session.c ../../../../.native/hev/src/hev-socks5-session-tcp.c,$(LOCAL_SRC_FILES))
+LOCAL_SRC_FILES += adaptive_ops.c origin_adapter.c long-dial-probe.c ../../../../.native/repeated-origin-tunnel.c \
+    ../../../../.native/repeated-origin-hev-socks5-session-udp.c ../../../../.native/repeated-origin-hev-socks5-session.c \
     ../../../../.native/hev-socks5-session-tcp-debug.c
 endif
 LOCAL_STATIC_LIBRARIES := yaml lwip hev-task-system

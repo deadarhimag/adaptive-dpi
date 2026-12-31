@@ -25,7 +25,7 @@ AWAIT_FRAME = re.compile(
 SESSION = re.compile(
     rb"repeatedSessionTimeout (?:"
     rb"phase=(engineRunning|fixtureRoute|sessionIdle) iteration=(?:preflight|warmup/[12]|measured/(?:[1-9]|10))|"
-    rb"phase=(preflightReceiverWait|preflightSnapshot|preflightJournal) iteration=preflight|"
+    rb"phase=(preflightReceiverWait|preflightReceiverReleased|preflightSnapshot|preflightJournal) iteration=preflight|"
     rb"phase=(resourceSettle) iteration=measured/(?:[1-9]|10))\n"
 )
 IMMEDIATE_CAUSE = re.compile(r"^Caused by: ([A-Za-z_$][A-Za-z0-9_$.]*)(?::[^\n]*)?\n", re.MULTILINE)

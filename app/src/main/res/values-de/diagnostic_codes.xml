@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_code_consent_failed">Die VPN-Berechtigung konnte nicht angefordert werden.</string>
+    <string name="diagnostic_code_vpn_start_failed">Der VPN-Dienst konnte nicht gestartet werden.</string>
+    <string name="diagnostic_code_foreground_failed">Der VPN-Dienst konnte nicht in den Vordergrund versetzt werden.</string>
+    <string name="diagnostic_code_tunnel_failed">Die VPN-Schnittstelle konnte nicht erstellt werden.</string>
+    <string name="diagnostic_code_transport_application_unavailable">Die ausgewählte App steht für das VPN nicht zur Verfügung.</string>
+    <string name="diagnostic_code_transport_ipv4_unavailable">Der Transport benötigt ein Netzwerk mit IPv4 und DNS über IPv4.</string>
+    <string name="diagnostic_code_vpn_cleanup_failed">Beim Freigeben der VPN-Ressourcen ist ein Fehler aufgetreten.</string>
+    <string name="diagnostic_code_vpn_cleanup_delayed">Das Beenden des VPN hat länger gedauert als erwartet.</string>
+    <string name="diagnostic_code_vpn_unexpected_stop">Der VPN-Dienst wurde unerwartet beendet.</string>
+    <string name="diagnostic_code_vpn_interrupted">Die vorherige VPN-Sitzung wurde unterbrochen.</string>
+    <string name="diagnostic_code_engine_failed">Die Netzwerk-Engine hat einen kritischen Fehler gemeldet.</string>
+    <string name="diagnostic_code_engine_hung">Die Netzwerk-Engine reagiert nicht mehr.</string>
+    <string name="diagnostic_code_app_crash">Die App wurde wegen eines Fehlers beendet.</string>
+    <string name="diagnostic_code_process_exit_native">Der App-Prozess wurde durch einen Absturz im nativen Code beendet.</string>
+    <string name="diagnostic_code_process_exit_anr">Der App-Prozess wurde beendet, weil er nicht mehr reagierte.</string>
+    <string name="diagnostic_code_process_exit_low_memory">Das System hat den App-Prozess wegen Speichermangels beendet.</string>
+    <string name="diagnostic_code_process_exit_resources">Das System hat den App-Prozess wegen übermäßiger Ressourcennutzung beendet.</string>
+    <string name="diagnostic_code_process_exit_signaled">Der App-Prozess wurde durch ein Signal beendet.</string>
+    <string name="diagnostic_code_notification_settings_failed">Die Benachrichtigungseinstellungen des Systems konnten nicht geöffnet werden.</string>
+    <string name="diagnostic_code_save_failed">Der Bericht konnte nicht gespeichert werden.</string>
+    <string name="diagnostic_code_share_failed">Der Bericht konnte nicht zum Teilen vorbereitet werden.</string>
+</resources>

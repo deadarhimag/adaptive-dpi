@@ -44,6 +44,7 @@ import java.net.Inet4Address
 import java.net.Proxy
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.UUID
 
 class TunTransportInstrumentedTest {
     @Test
@@ -78,7 +79,12 @@ class TunTransportInstrumentedTest {
                             it != null && it.openedTcp > before.openedTcp && it.tunReceivedPackets > before.tunReceivedPackets
                         }!!
                     }
-                    assertTrue("Штатная проба должна подтвердить то же содержимое", TransportTestHooks.checkFixtureResource(address, cert, true))
+                    val probeFailure = TransportTestHooks.fixtureResourceFailure(address, cert, protected = true)
+                    assertTrue(
+                        "Штатная проба должна подтвердить то же содержимое" +
+                            (probeFailure?.let { ": $it" } ?: ""),
+                        probeFailure == null,
+                    )
                     control
                 }
             } finally {
@@ -261,34 +267,59 @@ class TunTransportInstrumentedTest {
 
     internal enum class UdpExchange { UDP_ECHO, DNS_UDP }
 
+    internal data class TcpTrace(val session: UUID, val attempt: Int) {
+        init { require(attempt in 0..127) }
+
+        val port = 39_060 + attempt
+
+        fun record(phase: String, result: String, received: Int) {
+            Log.i("TunTransportTest", "TCP_TRACE session=$session attempt=$attempt phase=$phase result=$result received=$received")
+        }
+    }
+
     internal fun exchangeAll(
         ip: InetAddress,
         onTcpFailure: ((String, IOException) -> Unit)? = null,
         onUdpReceiveTimeout: ((UdpExchange) -> Unit)? = null,
         tcpReadAttempt: Int? = null,
+        originOrdinal: Int? = null,
+        trace: TcpTrace? = null,
         verified: (String, Int, Int) -> Unit,
     ) {
-        val tcp = if (tcpReadAttempt == null) {
+        val tcp = if (originOrdinal != null) org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("TCP", false, originOrdinal) else if (tcpReadAttempt == null) {
             byteArrayOf(1, 2, 3, 4, 97)
         } else {
             // TCR1 and the ordinal occupy the same five bytes as the untagged echo.
             byteArrayOf(0x54, 0x43, 0x52, 0x31, tcpReadAttempt.toByte())
         }
         Socket(Proxy.NO_PROXY).use { client ->
-            assertArrayEquals("TCP echo", tcp, exchangeTcp(client, ip, tcp, onTcpFailure))
+            val response = exchangeTcp(client, ip, tcp, onTcpFailure, trace) {
+                if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.connected(client, "TCP", originOrdinal) }
+            }
+            try {
+                assertArrayEquals("TCP echo", tcp, response)
+            } catch (failure: AssertionError) {
+                trace?.record("read", "PayloadMismatch", response.size)
+                throw failure
+            }
+            trace?.record("read", "ok", response.size)
+            if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.verified(client); org.adaptivedpi.android.vpn.RepeatedOriginHooks.closed(client) }
         }
         verified("TCP", tcp.size, tcp.size)
 
-        val udp = byteArrayOf(5, 4, 3, 2, -14)
+        val udp = originOrdinal?.let { org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("UDP", false, it) } ?: byteArrayOf(5, 4, 3, 2, -14)
         DatagramSocket().use { client ->
-            val reply = exchangeUdp(client, ip, 39_052, udp) {
+            val reply = exchangeUdp(client, ip, 39_052, udp, afterConnect = {
+                if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.connected(client, "UDP", originOrdinal) }
+            }) {
                 onUdpReceiveTimeout?.invoke(UdpExchange.UDP_ECHO)
             }
             assertArrayEquals("UDP echo", udp, reply)
+            if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.verified(client); org.adaptivedpi.android.vpn.RepeatedOriginHooks.closed(client) }
         }
         verified("UDP", udp.size, udp.size)
 
-        val dns = byteArrayOf(
+        val dns = originOrdinal?.let { org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("DNS", false, it) } ?: byteArrayOf(
             0x12, 0x34, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0,
             7, 101, 120, 97, 109, 112, 108, 101, 4, 116, 101, 115, 116, 0, 0, 1, 0, 1,
         )
@@ -298,10 +329,13 @@ class TunTransportInstrumentedTest {
             this[7] = 1
         } + byteArrayOf(0xc0.toByte(), 12, 0, 1, 0, 1, 0, 0, 0, 60, 0, 4, 192.toByte(), 0, 2, 45)
         DatagramSocket().use { client ->
-            val reply = exchangeUdp(client, ip, 39_053, dns) {
+            val reply = exchangeUdp(client, ip, 39_053, dns, afterConnect = {
+                if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.connected(client, "DNS", originOrdinal) }
+            }) {
                 onUdpReceiveTimeout?.invoke(UdpExchange.DNS_UDP)
             }
             assertArrayEquals("DNS A через UDP", dnsReply, reply)
+            if (originOrdinal != null) runCatching { org.adaptivedpi.android.vpn.RepeatedOriginHooks.verified(client); org.adaptivedpi.android.vpn.RepeatedOriginHooks.closed(client) }
         }
         verified("DNS/UDP", dns.size, dnsReply.size)
     }
@@ -311,16 +345,40 @@ class TunTransportInstrumentedTest {
         ip: InetAddress,
         payload: ByteArray,
         onFailure: ((String, IOException) -> Unit)? = null,
+        trace: TcpTrace? = null,
+        afterConnect: () -> Unit = {},
     ): ByteArray {
         client.soTimeout = TIMEOUT
         var phase = "tcpConnect"
+        var received = 0
         try {
-            client.connect(InetSocketAddress(ip, 39_052), TIMEOUT)
+            trace?.record("connect", "start", 0)
+            client.connect(InetSocketAddress(ip, trace?.port ?: 39_052), TIMEOUT)
+            trace?.record("connect", "ok", 0)
+            afterConnect()
             phase = "tcpWrite"
             client.getOutputStream().write(payload)
+            trace?.record("write", "ok", 0)
             phase = "tcpReadFully"
-            return ByteArray(payload.size).also { DataInputStream(client.getInputStream()).readFully(it) }
+            return ByteArray(payload.size).also { response ->
+                val input = DataInputStream(client.getInputStream())
+                if (trace == null) {
+                    input.readFully(response)
+                } else {
+                    while (received < response.size) {
+                        val count = input.read(response, received, response.size - received)
+                        if (count < 0) throw java.io.EOFException()
+                        received += count
+                    }
+                }
+            }
         } catch (error: IOException) {
+            val tracePhase = when (phase) {
+                "tcpConnect" -> "connect"
+                "tcpWrite" -> "write"
+                else -> "read"
+            }
+            trace?.record(tracePhase, error.javaClass.simpleName, received)
             onFailure?.invoke(phase, error)
             throw error
         }
@@ -331,10 +389,12 @@ class TunTransportInstrumentedTest {
         ip: InetAddress,
         port: Int,
         payload: ByteArray,
+        afterConnect: () -> Unit = {},
         onReceiveTimeout: (() -> Unit)? = null,
     ): ByteArray {
         client.soTimeout = TIMEOUT
         client.connect(InetSocketAddress(ip, port))
+        afterConnect()
         client.send(DatagramPacket(payload, payload.size))
         val packet = DatagramPacket(ByteArray(512), 512)
         try {

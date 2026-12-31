@@ -42,7 +42,7 @@ class OutboundClosingAdmissionTest {
                 @Suppress("UNCHECKED_CAST")
                 val lease = open.invoke(transport, TransportSite(TransportSubsystem.TCP, TransportOperation.CONNECT),
                     create, prepare, connect) as OutboundTransport.SocketLease<Socket>
-                val connection = transport.TcpConnection(lease, TransportSite(TransportSubsystem.TCP, TransportOperation.CONNECT))
+                val connection = transport.TcpConnection(lease, TransportSite(TransportSubsystem.TCP, TransportOperation.CONNECT), writeObserver = null)
                 listener.accept().use { peer ->
                     try {
                         connection.close()
