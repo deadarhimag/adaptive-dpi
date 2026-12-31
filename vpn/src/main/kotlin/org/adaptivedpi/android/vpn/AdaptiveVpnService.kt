@@ -84,7 +84,9 @@ class AdaptiveVpnService : VpnService() {
     private var transport: ExperimentalTransport? = null
     private var transportDiagnostics: TransportSessionDiagnostics? = null
     private var closingTransport: ExperimentalTransport? = null
-    private val networkCallbacks = mutableListOf<ConnectivityManager.NetworkCallback>()
+    private val networkCallbacks = VpnCallbackRegistrations<ConnectivityManager.NetworkCallback> {
+        connectivity.unregisterNetworkCallback(it)
+    }
     private val connectivity by lazy { checkNotNull(getSystemService(ConnectivityManager::class.java)) }
     private var transportReadyAt = 0L
     private var transportConfirmed = false
@@ -329,13 +331,15 @@ class AdaptiveVpnService : VpnService() {
                 }
             }
         }
-        connectivity.registerNetworkCallback(
-            NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
-            vanished, stopHandler,
-        )
-        networkCallbacks.add(vanished)
-        connectivity.registerDefaultNetworkCallback(defaultChanged, stopHandler)
-        networkCallbacks.add(defaultChanged)
+        networkCallbacks.register(vanished) { callback ->
+            connectivity.registerNetworkCallback(
+                NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+                callback, stopHandler,
+            )
+        }
+        networkCallbacks.register(defaultChanged) { callback ->
+            connectivity.registerDefaultNetworkCallback(callback, stopHandler)
+        }
         if (!isPhysical(initial)) mainExecutor.execute { stopForNetwork(context, VpnEventType.TransportNetworkLost) }
     }
 
@@ -588,8 +592,7 @@ class AdaptiveVpnService : VpnService() {
         val runningTransport = transport
         transport = null
         closingTransport = runningTransport
-        val callbacks = networkCallbacks.toList()
-        networkCallbacks.clear()
+        val unregisterCallbacks = networkCallbacks.takeCleanup()
         val descriptor = tunnel
         tunnel = null
         val last = VpnController.transport.value?.takeIf { it.sessionId == transportDiagnostics?.id }
@@ -629,10 +632,7 @@ class AdaptiveVpnService : VpnService() {
                 step to { cleanupStage(step); operation() }
             }.toTypedArray())
             cleanupStage(CleanupStep.NetworkCallback)
-            callbacks.forEach { callback ->
-                runCatching { connectivity.unregisterNetworkCallback(callback) }
-                    .onFailure { recordCleanupFailure(CleanupStep.NetworkCallback, it) }
-            }
+            unregisterCallbacks { recordCleanupFailure(CleanupStep.NetworkCallback, it) }
         }
         if (runningTransport != null) {
             cleanupStage(CleanupStep.NativeExit)
