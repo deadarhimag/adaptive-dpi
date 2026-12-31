@@ -23,6 +23,7 @@ CLASSES = {
         "anotherVpnDialogOffersThreeIndependentActions",
         "configurationRestrictionOffersSettingsWithoutSwitching",
     ),
+    PACKAGE + "VpnJournalUiInstrumentedTest": ("opensTheSelectedJournalEventBeyondTheFirstViewport",),
     PACKAGE + "VpnLifecycleInstrumentedTest": (
         "recreatingTheActivityDoesNotStartVpn",
         "oneHundredAndroidServiceSessionsRejectDuplicateStartsAndReachIdle",
