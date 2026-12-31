@@ -17,6 +17,7 @@ LANGUAGE_CLASSES = {
 }
 CLASSES = {
     **LANGUAGE_CLASSES,
+    PACKAGE + "VpnJournalUiInstrumentedTest": ("opensTheSelectedJournalEventBeyondTheFirstViewport",),
     PACKAGE + "AdaptiveLayoutInstrumentedTest": ("navigationAndPaneWidthFollowWindowAndFontScale",),
     PACKAGE + "BuildAndDiagnosticsUiTest": (
         "uiTracksTheRunningServiceAndReturnsToIdleAfterStop",

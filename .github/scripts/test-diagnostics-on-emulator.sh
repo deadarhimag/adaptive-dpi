@@ -6,6 +6,7 @@ emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
 mode="${1:-baseline}"
+android_failure_phase=setup
 d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
@@ -41,6 +42,21 @@ blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment ad
 fail() {
   echo "::error::$*" >&2
   exit 1
+}
+
+report_android_failure_phase() {
+  local status=$1 phase=$2 head
+  if (( status == 0 )) || [[ "$mode" != --extended ]]; then
+    return 0
+  fi
+  case "$phase" in
+    setup|saf-preflight|vpn-consent|fixture-setup|instrumentation|verification|post-verification) ;;
+    *) return 0 ;;
+  esac
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
+    printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
+  fi
 }
 
 extended_annotation_checkout_matches() {
@@ -185,6 +201,7 @@ confirm_d01_teardown() {
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
   local basic_head connect_category_line=
+  report_android_failure_phase "$status" "$android_failure_phase"
   if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
       "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
       basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
@@ -443,9 +460,14 @@ run_saf_preflight() {
     "$directory/instrumentation.log" "$directory/TEST-SafFixture.xml" "$directory/results.json" ||
     extended_startup_fail saf-preflight 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
 }
-if [[ "$mode" != --d01 ]]; then run_saf_preflight; fi
+if [[ "$mode" != --d01 ]]; then
+  android_failure_phase=saf-preflight
+  run_saf_preflight
+  android_failure_phase=setup
+fi
 "$adb" -s "$serial" shell pm grant org.adaptivedpi.android android.permission.POST_NOTIFICATIONS
 consent_in_progress=true
+android_failure_phase=vpn-consent
 run_fresh_consent() {
 timeout 60s "$adb" -s "$serial" shell am instrument -w -r \
   -e class org.adaptivedpi.android.VpnConsentInstrumentedTest#grantsVpnThroughAndroidConfirmationDialog \
@@ -484,6 +506,7 @@ check_app_anr() {
     fail "ANR приложения на $serial, подробности в app-anr.txt."
   fi
 }
+android_failure_phase=fixture-setup
 fixture_log="$log_dir/fixture.log"
 if [[ "$mode" == --extended ]] &&
     pair_dir=$(mktemp -d "$log_dir/tcp-read-pair.XXXXXXXX") &&
@@ -640,6 +663,7 @@ if [[ "$mode" == --extended ]]; then
   extended_log_pid=$!
   exec {extended_log_fd}>&-
   extended_invocation_started=true
+  android_failure_phase=instrumentation
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
@@ -648,12 +672,14 @@ if [[ "$mode" == --extended ]]; then
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
+  android_failure_phase=verification
   python3 .github/scripts/verify-extended-transport-results.py \
     "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
     status=$?
     extended_verifier_failed=true
     exit "$status"
   }
+  android_failure_phase=post-verification
   sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
   grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AdaptiveTun:I '*:S' \

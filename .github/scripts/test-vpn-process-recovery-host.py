@@ -252,7 +252,15 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(50, baseline.verify(path, consent)["executed"])
+            self.assertEqual(51, baseline.verify(path, consent)["executed"])
+            journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
+            target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
+            journal.remove(target)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaises(ValueError) as missing:
+                baseline.verify(path, consent)
+            self.assertIn("opensTheSelectedJournalEventBeyondTheFirstViewport", str(missing.exception))
+            journal.append(target)
             for klass, methods in baseline.LANGUAGE_CLASSES.items():
                 target_suite = next(node for node in suites if node.find(f"./testcase[@classname='{klass}']") is not None)
                 for method in methods:
