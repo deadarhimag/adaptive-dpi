@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_history_loading">Fehlerprotokoll wird geladen…</string>
+    <string name="diagnostic_history_read_error">Das Fehlerprotokoll konnte nicht gelesen werden.</string>
+    <string name="diagnostic_history_partial">Das Fehlerprotokoll konnte nur teilweise gelesen werden.</string>
+</resources>
