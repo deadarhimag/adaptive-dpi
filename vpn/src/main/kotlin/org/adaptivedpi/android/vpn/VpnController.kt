@@ -99,6 +99,11 @@ object VpnController {
     internal fun stopFromNotification(id: String) = lifecycle.stop(id, fromNotification = true)
     internal fun attachService(id: String, stop: () -> Unit) = lifecycle.attachService(id, stop)
     internal fun serviceStarted(id: String) = lifecycle.update(id, VpnEvent.ServiceStarted)
+    internal fun selectNetwork(id: String) = lifecycle.selectNetwork(id)
+    internal fun onSelectedNetworkEvent(context: SelectedNetworkContext, action: () -> Unit) =
+        lifecycle.onSelectedNetworkEvent(context, action)
+    internal fun clearSelectedNetwork(id: String) = lifecycle.clearSelectedNetwork(id)
+
     internal fun transportTunCreated(id: String) = lifecycle.update(id, VpnEvent.TransportTunCreated)
     internal fun updateTransport(snapshot: TransportSnapshot) { transportSnapshot.value = snapshot }
     internal fun engineConfirmed(id: String) = lifecycle.update(id, VpnEvent.EngineConfirmed)
