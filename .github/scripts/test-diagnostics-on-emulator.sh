@@ -6,6 +6,7 @@ emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
 mode="${1:-baseline}"
+android_failure_phase=setup
 d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
@@ -52,6 +53,21 @@ blackhole=(-o lo -d 127.0.0.1 -p tcp --dport 39056 --syn -m comment --comment ad
 fail() {
   echo "::error::$*" >&2
   exit 1
+}
+
+report_android_failure_phase() {
+  local status=$1 phase=$2 head
+  if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
+    return 0
+  fi
+  case "$phase" in
+    setup|saf-preflight|vpn-consent|fixture-setup|instrumentation|verification|post-verification|resource-release) ;;
+    *) return 0 ;;
+  esac
+  if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+      head=$(git rev-parse HEAD 2>/dev/null) && [[ "$head" == "$GITHUB_SHA" ]]; then
+    printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
+  fi
 }
 
 extended_annotation_checkout_matches() {
@@ -263,6 +279,7 @@ write_basic_release() {
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
   local basic_head connect_category_line=
+  report_android_failure_phase "$status" "$android_failure_phase"
   if (( status != 0 )) && [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true &&
       "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
       basic_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$basic_head" == "$GITHUB_SHA" ]]; then
@@ -424,7 +441,10 @@ cleanup() {
   if $basic_release; then
     local release_status=0
     write_basic_release "$status" || release_status=$?
-    if (( status == 0 )); then status=$release_status; fi
+    if (( status == 0 )); then
+      status=$release_status
+      report_android_failure_phase "$status" resource-release
+    fi
   fi
   if ! $basic_release && [[ -n "$tls_dir" ]]; then
     rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port" "$tls_dir/counter-port"
@@ -561,9 +581,14 @@ run_saf_preflight() {
     "$directory/instrumentation.log" "$directory/TEST-SafFixture.xml" "$directory/results.json" ||
     extended_startup_fail saf-preflight 'Предварительная проверка SAF не пройдена. См. saf-fixture/.'
 }
-if [[ "$mode" != --d01 && "$mode" != --scope ]]; then run_saf_preflight; fi
+if [[ "$mode" != --d01 && "$mode" != --scope ]]; then
+  android_failure_phase=saf-preflight
+  run_saf_preflight
+  android_failure_phase=setup
+fi
 "$adb" -s "$serial" shell pm grant org.adaptivedpi.android android.permission.POST_NOTIFICATIONS
 consent_in_progress=true
+android_failure_phase=vpn-consent
 run_fresh_consent() {
 timeout 60s "$adb" -s "$serial" shell am instrument -w -r \
   -e class org.adaptivedpi.android.VpnConsentInstrumentedTest#grantsVpnThroughAndroidConfirmationDialog \
@@ -602,6 +627,7 @@ check_app_anr() {
     fail "ANR приложения на $serial, подробности в app-anr.txt."
   fi
 }
+android_failure_phase=fixture-setup
 fixture_log="$log_dir/fixture.log"
 if [[ "$mode" == --extended ]] &&
     pair_dir=$(mktemp -d "$log_dir/tcp-read-pair.XXXXXXXX") &&
@@ -767,7 +793,7 @@ if [[ "$mode" == --extended ]]; then
       stopudp = "^udpStop phase=journal receive=" b " expected=" b " cancelOther=" b " timeout=" b " other=" b " dropped=" b " storageError=" b "$"
       sessionIteration = "(preflight|warmup/[12]|measured/([1-9]|10))"
       sessionTimeout = "^repeatedSessionTimeout (phase=(engineRunning|fixtureRoute|sessionIdle) iteration=" sessionIteration \
-        "|phase=(preflightReceiverWait|preflightSnapshot|preflightJournal) iteration=preflight" \
+        "|phase=(preflightReceiverWait|preflightReceiverReleased|preflightSnapshot|preflightJournal) iteration=preflight" \
         "|phase=resourceSettle iteration=measured/([1-9]|10)" \
         "|phase=activityCleanupIdle iteration=activity)$"
       workerFailure = "^repeatedWorkerFailure area=(TCP|UDP|DNS) cause=(connect|socketTimeout|eof|socket|io|assertion)$"
@@ -798,6 +824,7 @@ if [[ "$mode" == --extended ]]; then
   extended_log_pid=$!
   exec {extended_log_fd}>&-
   extended_invocation_started=true
+  android_failure_phase=instrumentation
   timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
@@ -806,12 +833,14 @@ if [[ "$mode" == --extended ]]; then
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
+  android_failure_phase=verification
   python3 .github/scripts/verify-extended-transport-results.py \
     "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
     status=$?
     extended_verifier_failed=true
     exit "$status"
   }
+  android_failure_phase=post-verification
   sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
   grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AdaptiveTun:I '*:S' \
@@ -819,6 +848,7 @@ if [[ "$mode" == --extended ]]; then
   check_app_anr
   exit 0
 fi
+android_failure_phase=instrumentation
 test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter)
 gradle_args=()
 if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--offline); fi
@@ -829,8 +859,10 @@ ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradl
   -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
   -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
   2>&1 | tee "$log_dir/gradle-tests.log"
+android_failure_phase=verification
 python3 .github/scripts/verify-android-test-results.py app/build/outputs/androidTest-results/connected \
   "$log_dir/consent.log" "$log_dir/results.json"
+android_failure_phase=post-verification
 timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
 check_app_anr
 bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
