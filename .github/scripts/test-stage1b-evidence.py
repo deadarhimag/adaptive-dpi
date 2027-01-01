@@ -694,8 +694,8 @@ class AndroidCiContract(unittest.TestCase):
 
     def test_exact_baseline_and_disjoint_scope_filter(self):
         selector = self.baseline.selected_methods()
-        self.assertEqual(len(selector), 50)
-        self.assertEqual(len(set(selector)), 50)
+        self.assertEqual(len(selector), 51)
+        self.assertEqual(len(set(selector)), 51)
         self.assertTrue(all("#" in method for method in selector))
         extra = self.scope.scope_filter().split(",")
         self.assertEqual(len(extra), 2)

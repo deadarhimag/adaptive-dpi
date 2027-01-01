@@ -126,6 +126,85 @@ def fake_adb(arguments):
 
 
 class AndroidRunnerHostTest(unittest.TestCase):
+    def test_d01_reports_early_handoff_validation_failure(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: d01_stop_start\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        fixtures = (
+            'git() {\n'
+            '  case "$2" in\n'
+            '    HEAD) printf "%s\\n" "$GITHUB_SHA";;\n'
+            '    HEAD^{tree})\n'
+            '      if [[ "$MOCK_CASE" == missing-tree ]]; then return 42; fi\n'
+            '      printf "%s\\n" "$MOCK_TREE"\n'
+            '      if [[ "$MOCK_CASE" == failed-tree-with-output ]]; then return 42; fi\n'
+            '      ;;\n'
+            '    *) return 99;;\n'
+            '  esac\n'
+            '}\n'
+            'sha256sum() {\n'
+            '  if [[ "$MOCK_CASE" == late-pair && -f ran_d01 ]]; then printf "other-pair\\n"; '
+            'else printf "same-pair\\n"; fi\n'
+            '}\n'
+            'bash() {\n'
+            '  if [[ "$1" == .github/scripts/check-d01-runner-idle.sh ]]; then\n'
+            '    if [[ "$MOCK_CASE" == idle ]]; then printf "listeners\\n"; return 1; fi\n'
+            '    printf "adb-absent\\n"; return 0\n'
+            '  fi\n'
+            '  [[ "$2" == --d01 ]] || return 99\n'
+            '  : > ran_d01\n'
+            '  if [[ "$MOCK_CASE" == d01 ]]; then return 7; fi\n'
+            '  printf \'{"d01StopStart":"pass"}\\n\'\n'
+            '}\n'
+        )
+        for mode, status, marker, ran in (
+            ("success", 0, None, True),
+            ("checkout-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("tree-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("missing-tree", 1, "gate=handoff stage=unavailable", False),
+            ("failed-tree-with-output", 1, "gate=handoff stage=unavailable", False),
+            ("invalid-tree", 1, "gate=handoff stage=unavailable", False),
+            ("missing-checkout", 2, "gate=handoff stage=unavailable", False),
+            ("early-pair", 1, "gate=handoff stage=unavailable", False),
+            ("teardown", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("idle", 1, "gate=idle stage=listeners", False),
+            ("d01", 1, "Точный Android Stop → Start не подтверждён.", True),
+            ("late-pair", 1, None, True),
+        ):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                handoff = root / "handoff"
+                handoff.mkdir()
+                sha, tree = "a" * 40, "b" * 40
+                current_tree = {"tree-mismatch": "d" * 40, "invalid-tree": "invalid"}.get(mode, tree)
+                if mode != "missing-checkout":
+                    commit = "c" * 40 if mode == "checkout-mismatch" else sha
+                    (handoff / "checkout").write_bytes(f"{commit}\n{tree}\n123\n1\n".encode("ascii"))
+                pair = "other-pair" if mode == "early-pair" else "same-pair"
+                (handoff / "apks.sha256").write_bytes(f"{pair}\n".encode("ascii"))
+                extended_exit = 1 if mode == "teardown" else 0
+                (handoff / "extended-teardown").write_bytes(
+                    f"serial=emulator-5556\nemulatorPid=none\nfixturePid=none\n"
+                    f"extendedExit={extended_exit}\nadb=adb-absent\n".encode("ascii")
+                )
+                env = {
+                    **os.environ, "GITHUB_SHA": sha, "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123",
+                    "GITHUB_RUN_ATTEMPT": "1", "MOCK_CASE": mode, "D01_HANDOFF": "./handoff",
+                    "EXTENDED_OUTCOME": "success",
+                }
+                env.pop("BASH_ENV", None)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc"], input=(fixtures + commands).encode("utf-8"),
+                    cwd=root, env=env, capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(status, process.returncode, process.stderr)
+                output = process.stdout.decode("utf-8").splitlines()
+                expected = [f"::error title=D01::{marker}"] if marker else []
+                self.assertEqual(expected, [line for line in output if line.startswith("::error title=D01::")])
+                self.assertEqual(ran, (root / "ran_d01").exists())
+                self.assertEqual(status == 0, any(line.startswith("D01 PASS ") for line in output))
+
     def test_android_boot_requires_successful_adb_query(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
@@ -201,6 +280,79 @@ class AndroidRunnerHostTest(unittest.TestCase):
                     ("Android CI failure phase=", "Basic failure stage="))]
                 self.assertEqual(expected, markers)
                 self.assertEqual(output, output_file.read_bytes())
+
+    def test_basic_instrumentation_reports_only_an_unambiguous_operation(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        setup, trap, _ = runner.partition("\ntrap cleanup EXIT\n")
+        _, start, rest = runner.partition("\nandroid_failure_phase=instrumentation\ntest_filter=")
+        instrumentation, end, _ = rest.partition("\nandroid_failure_phase=post-verification\n")
+        self.assertTrue(trap and start and end)
+        shell = setup + trap + r'''
+fixture_certificate=synthetic-fixture
+git() { printf '%s\n' "$MOCK_CHECKOUT"; }
+python3() {
+  [[ ! ${GITHUB_OUTPUT+x} ]] || return 99
+  if [[ "${2:-}" == --filter ]]; then
+    printf '%s\n' 'synthetic-selector'
+    return "$MOCK_FILTER"
+  fi
+  printf '%s\n' verification >> operations
+  return "$MOCK_VERIFIER"
+}
+tee() { cat; return "$MOCK_TEE"; }
+write_basic_release() {
+  printf '%s\n' "$1" > release-status
+  return "$MOCK_RELEASE"
+}
+''' + start + instrumentation + end
+        sha = "a" * 40
+        cases = (
+            # filter, Gradle, tee, verifier, release, checkout, output, exit, phase, operation
+            (19, 0, 0, 0, 0, sha, True, 19, "instrumentation", "filter"),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle"),
+            (0, 0, 37, 0, 0, sha, True, 37, "instrumentation", "tee"),
+            (0, 141, 37, 0, 0, sha, True, 37, "instrumentation", ""),
+            (0, 0, 0, 0, 0, sha, True, 0, "", ""),
+            (0, 0, 0, 31, 0, sha, True, 31, "verification", ""),
+            (0, 0, 0, 0, 41, sha, True, 41, "resource-release", ""),
+            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle"),
+            (0, 23, 0, 0, 0, "b" * 40, True, 23, "", ""),
+            (0, 23, 0, 0, 0, sha, False, 23, "", ""),
+        )
+        for filter_status, gradle, tee, verifier, release, checkout, available, status, phase, operation in cases:
+            with self.subTest(filter=filter_status, gradle=gradle, tee=tee, verifier=verifier, release=release,
+                              trusted=checkout == sha, output_available=available), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                wrapper = work / "gradlew"
+                wrapper.write_bytes(b'#!/usr/bin/env bash\nprintf "%s\\n" gradle >> operations\nexit "$MOCK_GRADLE"\n')
+                wrapper.chmod(0o700)
+                output_file = work / "step-output"
+                output_file.touch()
+                env = {
+                    **os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha, "MOCK_CHECKOUT": checkout,
+                    "GITHUB_OUTPUT": output_file.name if available else ".",
+                    "ANDROID_HOME": ".", "RUNNER_TEMP": ".",
+                    "ADAPTIVE_CI_VERIFY_BASIC_RELEASE": "true", "MOCK_FILTER": str(filter_status),
+                    "MOCK_GRADLE": str(gradle), "MOCK_TEE": str(tee),
+                    "MOCK_VERIFIER": str(verifier), "MOCK_RELEASE": str(release),
+                }
+                env.pop("BASH_ENV", None)
+                run = subprocess.run(
+                    [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"), cwd=work, env=env,
+                    capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(status, run.returncode, run.stderr)
+                expected = [f"basic_failure_phase={phase}"] if phase else []
+                if operation:
+                    expected.append(f"basic_failure_operation={operation}")
+                self.assertEqual(expected, output_file.read_text(encoding="ascii").splitlines())
+                seen = work / "operations"
+                expected_operations = [] if filter_status else ["gradle"]
+                if not any((filter_status, gradle, tee)):
+                    expected_operations.append("verification")
+                self.assertEqual(expected_operations, seen.read_text(encoding="ascii").splitlines() if seen.exists() else [])
+                self.assertEqual(0 if phase == "resource-release" else status, int((work / "release-status").read_text()))
 
     def test_extended_status_report_failure_preserves_d01_handoff(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
@@ -536,7 +688,18 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(51, baseline.verify(path, consent)["executed"])
+            self.assertEqual(52, baseline.verify(path, consent)["executed"])
+            handler_suite = next(
+                item for item in suites
+                if any(case.get("classname") == baseline.CALLBACK_CLASS for case in item)
+            )
+            handler_case = handler_suite.find(f"./testcase[@name='{baseline.CALLBACK_METHOD}']")
+            handler_suite.remove(handler_case)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, baseline.CALLBACK_METHOD):
+                baseline.verify(path, consent)
+            handler_suite.append(handler_case)
+
             journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
             target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
             journal.remove(target)

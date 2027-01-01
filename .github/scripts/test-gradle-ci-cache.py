@@ -22,7 +22,7 @@ class CacheReadyTest(unittest.TestCase):
         work = tempfile.TemporaryDirectory()
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
-        self.suite = ET.Element("testsuite", tests="50", errors="0", skipped="0", failures="0")
+        self.suite = ET.Element("testsuite", tests="51", errors="0", skipped="0", failures="0")
         for selected in android.selected_methods():
             klass, method = selected.split("#")
             ET.SubElement(self.suite, "testcase", classname=klass, name=method)
@@ -46,8 +46,8 @@ class CacheReadyTest(unittest.TestCase):
 
     def test_completed_success_qualifies_and_can_seed_cache(self):
         self.write()
-        self.assertEqual(self.cache_ready(), 50)
-        self.assertEqual(android.verify(self.root, self.consent)["executed"], 51)
+        self.assertEqual(self.cache_ready(), 51)
+        self.assertEqual(android.verify(self.root, self.consent)["executed"], 52)
 
     def test_assertion_failure_can_seed_cache_but_fails_qualification(self):
         self.suite.set("failures", "1")
@@ -56,7 +56,7 @@ class CacheReadyTest(unittest.TestCase):
             with self.subTest(header=header):
                 failure.text = header + "\n\tat test.example.Probe.check(Probe.kt:42)"
                 self.write()
-                self.assertEqual(self.cache_ready("failure"), 50)
+                self.assertEqual(self.cache_ready("failure"), 51)
                 with self.assertRaises(ValueError):
                     android.verify(self.root, self.consent)
 
@@ -85,7 +85,7 @@ class CacheReadyTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cache_ready()
         self.suite.remove(self.suite[0])
-        self.suite.set("tests", "49")
+        self.suite.set("tests", "50")
         self.write()
         with self.assertRaises(ValueError):
             self.cache_ready()
@@ -106,7 +106,7 @@ class CacheReadyTest(unittest.TestCase):
                 self.suite[0].remove(element)
 
     def test_inconsistent_summary_cannot_seed(self):
-        self.suite.set("tests", "51")
+        self.suite.set("tests", "52")
         self.write()
         with self.assertRaises(ValueError):
             self.cache_ready()
