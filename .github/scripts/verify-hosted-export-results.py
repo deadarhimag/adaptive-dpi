@@ -18,6 +18,22 @@ SAF_KEY = "INSTRUMENTATION_STATUS: hostedSafProcessEvidence="
 SAF_RESULT = "RETURNED_TO_NEW_PROCESS_OLD_SNAPSHOT_UNAVAILABLE_FRESH_SAVE"
 
 
+def verify_saf_registration(capture):
+    if len(capture) > LIMIT or not capture.endswith(b"\n") or b"\0" in capture:
+        raise ValueError("Invalid instrumentation registration capture")
+    app = "org.adaptivedpi.android"
+    test_app = app + ".test"
+    prefix = f"instrumentation:{test_app}/".encode("ascii")
+    expected = [
+        f"instrumentation:{test_app}/androidx.test.runner.AndroidJUnitRunner (target={app})",
+        f"instrumentation:{test_app}/org.adaptivedpi.android.HostedSafObserverRunner (target={test_app})",
+    ]
+    actual = [line.removesuffix(b"\r").decode("ascii") for line in capture.split(b"\n")
+              if line.startswith(prefix)]
+    if sorted(actual) != sorted(expected):
+        raise ValueError("Expected two independently targeted runner registrations")
+
+
 def verify(capture, *, saf_process=False):
     suite, method, key, result = (
         (SAF_SUITE, SAF_METHOD, SAF_KEY, SAF_RESULT) if saf_process else (SUITE, METHOD, KEY, RESULT)
@@ -54,6 +70,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--failure-stage", action="store_true")
     mode.add_argument("--saf-process", action="store_true")
+    mode.add_argument("--saf-registration", action="store_true")
     parser.add_argument("--command-status", type=int, default=0)
     parser.add_argument("--capture-to-eof", action="store_true")
     parser.add_argument("capture", type=Path)
@@ -61,6 +78,9 @@ def main():
     try:
         with args.capture.open("rb") as source:
             capture = source.read(LIMIT + 1)
+        if args.saf_registration:
+            verify_saf_registration(capture)
+            return
         if args.failure_stage:
             result = addressed_failure_stage(capture, SUITE, METHOD, KEY, FAILURE,
                                              {"compose", "chooser", "save", "cancel", "cleanup"},
@@ -68,6 +88,8 @@ def main():
         else:
             result = verify(capture, saf_process=args.saf_process)
     except (OSError, ValueError):
+        if args.saf_registration:
+            parser.exit(1, "The hosted SAF runner registrations were not verified.\n")
         if not args.failure_stage:
             parser.exit(1, "The addressed export result was not verified.\n")
         result = "unknown"

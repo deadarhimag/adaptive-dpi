@@ -95,8 +95,12 @@ jobs:
         id: host_runner_tests
         # test-plan: CHECK-1B-HOST
         run: |
-          python3 -B scripts/test_runner.py --validate-plan
-          python3 -B scripts/test_runner.py --portable-host ci
+          source .github/scripts/ci-progress.sh
+          ci_progress_enable_checks
+          ci_progress host start run
+          ci_progress_run_host_stage plan python3 -B scripts/test_runner.py --validate-plan
+          ci_progress_run_host_stage registered-tests python3 -B scripts/test_runner.py --portable-host ci
+          ci_progress host finish-pass run
 
       - name: Запустить модульные тесты, lint и сборку APK
         id: build_and_unit_tests

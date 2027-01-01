@@ -44,17 +44,12 @@ if (invocation == 'unit-tests') {
 def clockStart = System.getenv('ADPI_CI_PROGRESS_STARTED')
 long startedAt = clockStart != null && clockStart ==~ /[0-9]{1,10}/ ?
     clockStart.toLong() : System.currentTimeMillis().intdiv(1000)
-def checks = System.getenv('ADPI_CI_PROGRESS_CHECKS') == 'true'
-def announced = new HashSet()
 def taskProgress = { event, code ->
     if (code == null) return
     long elapsed = Math.max(0L, System.currentTimeMillis().intdiv(1000) - startedAt)
     String line = "CI_PROGRESS area=gradle event=${event} stage=${code} elapsed_s=${elapsed}"
     try {
         println(line)
-        if (checks && event == 'start' && announced.size() < 4 && announced.add(code)) {
-            println("::notice title=CIProgress::${line}")
-        }
     } catch (RuntimeException ignored) {
         // Progress does not participate in task or build outcomes.
     }

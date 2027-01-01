@@ -63,10 +63,14 @@ def file_aliases():
 class RunnerTest(unittest.TestCase):
     def test_android_ci_plan_requires_known_unique_registration(self):
         checks = [{"id": "CHECK-1B-HOST", "kind": "unittest"}, {"id": "CHECK-1B-CI", "kind": "deferred"}]
+        plan_call = "          ci_progress_run_host_stage plan python3 -B scripts/test_runner.py --validate-plan\n"
+        host_call = "          ci_progress_run_host_stage registered-tests python3 -B scripts/test_runner.py --portable-host ci\n"
         host = ("      - name: Host\n        id: host_runner_tests\n"
                 "        # test-plan: CHECK-1B-HOST\n        run: |\n"
-                "          python3 -B scripts/test_runner.py --validate-plan\n"
-                "          python3 -B scripts/test_runner.py --portable-host ci\n")
+                "          source .github/scripts/ci-progress.sh\n"
+                "          ci_progress_enable_checks\n"
+                "          ci_progress host start run\n"
+                + plan_call + host_call + "          ci_progress host finish-pass run\n")
         guest = ("      - name: Guest\n        id: device_tests\n"
                  "        # test-plan: CHECK-1B-CI\n        run: bash .github/scripts/test-diagnostics-on-emulator.sh\n")
         untracked = "      - name: Preparation\n        id: preparation\n        run: printf setup\n"
@@ -80,7 +84,16 @@ class RunnerTest(unittest.TestCase):
             host.replace("CHECK-1B-HOST", "CHECK-1B-HOST CHECK-1B-HOST"),
             host.replace("CHECK-1B-HOST", "CHECK-1B-CI"),
             host.replace("--portable-host ci", "--portable-host quick"),
+            host.replace(plan_call + host_call, host_call + plan_call),
+            host.replace(plan_call, ""),
+            host.replace(host_call, host_call + host_call),
+            host.replace("host_stage plan ", "host_stage registered-tests "),
+            host.replace("ci_progress_run_host_stage registered-tests ", ""),
+            host.replace("source .github/scripts/ci-progress.sh", "source other.sh"),
+            host.replace("          ci_progress host finish-pass run\n", ""),
             host.replace("        run: |\n", "        if: false\n        run: |\n"),
+            host.replace("        run: |\n", "        shell: bash {0}\n        run: |\n"),
+            host.replace("        run: |\n", "        continue-on-error: true\n        run: |\n"),
             host + host,
             guest,
         ):
@@ -205,9 +218,88 @@ class RunnerTest(unittest.TestCase):
                 return int(mode == "nonzero"), False, "executor timed out" if mode == "timeout" else None
 
             with self.subTest(mode=mode), patch.object(runner, "execute", side_effect=execute), \
+                    patch.object(runner, "emit_ci_host_failure") as emit, \
                     redirect_stdout(io.StringIO()) as output:
                 self.assertEqual(runner.portable_host(document, "quick", {}), int(mode != "complete"))
                 self.assertIn("PASS" if mode == "complete" else "FAIL", output.getvalue())
+                emit.assert_not_called()
+
+        _, cases = runner.registered_host_suite(document)
+        first, second = cases[:2]
+        self.assertEqual([("H01", first), ("H02", second)], list(runner.host_case_codes(cases).items())[:2])
+        hundred_cases = [f"HostCase.test_{position}" for position in range(1, 101)]
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "unittest.json"
+            hundredth = {field: [] for field in runner.UNITTEST_OUTCOMES}
+            hundredth.update(ran=100, passed=hundred_cases[:-1], failures=hundred_cases[-1:])
+            runner.save(path, hundredth)
+            self.assertEqual(runner.host_case_codes(hundred_cases)["H100"], hundred_cases[-1])
+            self.assertEqual(runner.unittest_evidence(path, 100, hundred_cases, include_host_case=True)["hostCase"],
+                             "H100")
+
+        def result(*, failures=(), errors=(), missing=(), skipped=()):
+            excluded = set(failures + errors + missing + skipped)
+            data = {field: [] for field in runner.UNITTEST_OUTCOMES}
+            data.update(passed=[case for case in cases if case not in excluded], failures=list(failures),
+                        errors=list(errors), skipped=list(skipped), ran=len(cases) - len(missing))
+            return data
+
+        cleanup = "process group remains after leader exit"
+        states = (
+            ("success", result(), (0, False, None), None, None, False),
+            ("first failure", result(failures=(first,)), (1, False, None), "test-failure", "H01", False),
+            ("second failure", result(failures=(second,)), (1, False, None), "test-failure", "H02", False),
+            ("first error", result(errors=(first,)), (1, False, None), "test-error", "H01", False),
+            ("second error", result(errors=(second,)), (1, False, None), "test-error", "H02", False),
+            ("multiple", result(failures=(first, second)), (1, False, None), "test-failure", None, False),
+            ("mixed", result(failures=(first,), errors=(second,)), (1, False, None), "test-error", None, False),
+            ("partial failure", result(failures=(first,), missing=(second,)), (1, False, None), "tests-incomplete", None, False),
+            ("skipped", result(skipped=(first,)), (0, False, None), "tests-incomplete", None, False),
+            ("no evidence", None, (1, False, None), "result-missing", None, False),
+            ("abnormal exit", result(errors=(first,)), (42, False, None), "worker", None, False),
+            ("wrong status", result(failures=(first,)), (0, False, None), "verification", None, False),
+            ("cleanup", result(), (0, False, cleanup), "worker-cleanup", None, False),
+            ("failure with residue", result(failures=(first,)), (1, False, cleanup), "test-failure", "H01", True),
+            ("cancelled without residue", None, (None, True, None), "interrupted", None, False),
+            ("cancelled with residue", None, (None, True, cleanup), "interrupted", None, True),
+        )
+        for label, payload, outcome, detail, case_code, secondary in states:
+            def execute_ci(command, log, environment, *, timeout):
+                self.assertIsNone(timeout)
+                self.assertNotIn("--test-class", command)
+                if payload is not None:
+                    runner.save(log.parent / "unittest.json", payload)
+                return outcome
+
+            with self.subTest(state=label), patch.object(runner.platform, "system", return_value="Linux"), \
+                    patch.object(runner.shutil, "which", return_value="bash"), \
+                    patch.object(runner, "execute", side_effect=execute_ci), \
+                    patch.object(runner, "emit_ci_host_failure") as emit, redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(runner.portable_host(document, "ci", {}), int(detail is not None))
+                self.assertIn("PASS" if detail is None else "FAIL", output.getvalue())
+                if detail is None:
+                    emit.assert_not_called()
+                else:
+                    emit.assert_called_once_with(detail, {}, case_code=case_code, secondary_cleanup=secondary)
+
+        def corrupt_result(command, log, environment, *, timeout):
+            (log.parent / "unittest.json").write_text("{", encoding="utf-8")
+            return 0, False, None
+
+        with patch.object(runner.platform, "system", return_value="Linux"), \
+                patch.object(runner.shutil, "which", return_value="bash"), \
+                patch.object(runner, "execute", side_effect=corrupt_result), \
+                patch.object(runner, "emit_ci_host_failure") as emit:
+            with self.assertRaises(ValueError):
+                runner.portable_host(document, "ci", {})
+            emit.assert_called_once_with("verification", {})
+
+        with patch.object(runner.subprocess, "run", side_effect=subprocess.TimeoutExpired("bash", 5)) as emit:
+            runner.emit_ci_host_failure("test-error", {}, case_code="H02", secondary_cleanup=True)
+            self.assertEqual(emit.call_args.args[0][-2:], ["test-error", "H02"])
+            self.assertIn("ci_progress host secondary worker-cleanup", emit.call_args.args[0][2])
+            self.assertEqual(emit.call_args.kwargs["timeout"], 5)
+            emit.assert_called_once()
 
     def start_checkpoint_parent(self, directory, boundary):
         fixture = r"""

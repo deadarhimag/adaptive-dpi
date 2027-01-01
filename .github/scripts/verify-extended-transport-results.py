@@ -101,7 +101,11 @@ def read_ready(text, run_id):
 
 
 class InstrumentationRejectedError(ValueError):
-    """The runner explicitly reported an aborted or failed invocation."""
+    """The runner explicitly reported an aborted invocation."""
+
+
+class IncompleteInstrumentationError(ValueError):
+    """The captured protocol ended without all required results."""
 
 
 def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=False, result_summary=None):
@@ -223,7 +227,7 @@ def read_protocol_lines(lines, suite, tests, *, allow_transport_progress=False, 
     if abort:
         raise InstrumentationRejectedError("Android завершил запуск instrumentation с ошибкой")
     if not ended or completed.keys() != tests:
-        raise ValueError(f"Неполный прогон. Нет результата для {sorted(tests - completed.keys())}")
+        raise IncompleteInstrumentationError(f"Неполный прогон. Нет результата для {sorted(tests - completed.keys())}")
     successes = [line for line in summary if line.startswith("OK (")]
     expected_summary = f"OK ({len(tests)} {'test' if len(tests) == 1 else 'tests'})"
     if all(status == 0 for status in completed.values()) and (
@@ -493,7 +497,7 @@ def junit_matches_outcomes(suite, cases, completed):
     return True
 
 
-def verify_junit(path, class_name=SUITE, tests=TESTS, *, completed=None):
+def verify_junit(path, class_name=SUITE, tests=TESTS, *, completed=None, diagnostic_outcomes=None):
     suite = ET.parse(path).getroot()
     cases = suite.findall("testcase")
     expected = {(class_name, name) for name in tests}
@@ -505,7 +509,10 @@ def verify_junit(path, class_name=SUITE, tests=TESTS, *, completed=None):
     has_result_errors = any(suite.get(key) != "0" for key in ("failures", "errors", "skipped"))
     if inconsistent or has_result_errors or any(len(case) for case in cases):
         message = "JUnit XML содержит ошибку, отказ или пропуск"
-        if completed is not None and not inconsistent:
+        confirmed = completed is not None and not inconsistent
+        if diagnostic_outcomes is not None and has_result_errors:
+            confirmed = junit_matches_outcomes(suite, cases, diagnostic_outcomes)
+        if confirmed:
             raise JUnitTestResultError(message)
         raise ValueError(message)
     return {"executed": len(cases), "failed": 0, "errors": 0, "skipped": 0, "tests": sorted(tests)}
@@ -575,7 +582,7 @@ def observe_extended(path, limit, channel):
         line = f"CI_PROGRESS area=extended event={event} stage={public_codes[method]} elapsed_s={elapsed}"
         try:
             os.write(2, (line + "\n").encode("ascii"))
-            if channel == "checks":
+            if channel == "checks" and event == "start":
                 os.write(1, f"::notice title=CIProgress::{line}\n".encode("ascii"))
         except OSError:
             pass
@@ -602,10 +609,8 @@ def report_extended_verifier_failure(kind, *, target_passed=None):
             pass
 
 
-def report_extended_cases(completed, summary):
-    channel = os.environ.get("ADAPTIVE_EXTENDED_RESULTS")
-    if channel not in ("local", "checks") or completed.keys() != TESTS:
-        return
+def agrees_with_terminal_summary(completed, summary):
+    count_cases = len(completed)
     failed = sum(status in (-1, -2) for status in completed.values())
     skipped = sum(OUTCOMES[status] == "skipped" for status in completed.values())
     successes = [line for line in summary if line.startswith("OK (")]
@@ -615,19 +620,36 @@ def report_extended_cases(completed, summary):
     # additionally needs a terminal summary consistent with those statuses.
     if failed:
         if successes or len(failures) != 1 or len(counts) != 1:
-            return
+            return False
         count = re.fullmatch(r"Tests run: ([0-9]{1,3}), +Failures: ([0-9]{1,3})", counts[0])
-        if count is None or int(count[2]) != failed or not len(TESTS) - skipped <= int(count[1]) <= len(TESTS):
-            return
+        if count is None or int(count[2]) != failed or not count_cases - skipped <= int(count[1]) <= count_cases:
+            return False
     elif failures or counts or len(successes) != 1:
-        return
+        return False
     else:
         count = re.fullmatch(r"OK \(([0-9]{1,3}) tests?\)", successes[0])
-        if count is None or not len(TESTS) - skipped <= int(count[1]) <= len(TESTS):
-            return
+        if count is None or not count_cases - skipped <= int(count[1]) <= count_cases:
+            return False
 
+    return True
+
+
+def report_extended_cases(completed, summary):
+    if completed.keys() != TESTS or not agrees_with_terminal_summary(completed, summary):
+        return
     codes = " ".join(f"{case}={OUTCOMES[completed[method]] or 'pass'}" for case, method in EXTENDED_CASES.items())
     write_public_extended("ExtendedCases", "CI_CASES", codes)
+
+
+def record_scope_verification_failure(kind):
+    output = os.environ.get("ADAPTIVE_SCOPE_VERIFICATION_OUTPUT")
+    if not output:
+        return
+    try:
+        with open(output, "x", encoding="ascii", newline="\n") as stream:
+            stream.write(f"verification-{kind}\n")
+    except OSError:
+        pass
 
 
 def main():
@@ -723,7 +745,8 @@ def main():
         suite, tests = SUITE, TESTS
         label = "Расширенные Android-тесты"
     failure_kind = "io"
-    summary = [] if suite == SUITE else None
+    is_scope = args.application_scope_fixture is not None
+    summary = [] if suite == SUITE or is_scope else None
     try:
         args.junit.unlink(missing_ok=True)
         args.output.unlink(missing_ok=True)
@@ -731,13 +754,20 @@ def main():
         completed, elapsed = read_protocol(args.instrumentation.read_text(encoding="utf-8"), suite, tests,
                                            result_summary=summary)
         scope_results = {}
-        if args.application_scope_fixture is not None:
-            verify_scope_fixture(args.application_scope_fixture)
+        if is_scope:
+            failure_kind = "fixture-evidence"
+            try:
+                verify_scope_fixture(args.application_scope_fixture)
+            except (KeyError, TypeError) as error:
+                raise ValueError("Некорректная структура квитанции стенда") from error
+            failure_kind = "uid-evidence"
             scope_results = {"tracedExchanges": 2, "tunScopeCounts": verify_scope_uid(args.application_scope_uid)}
         failure_kind = "io"
         write_junit(args.junit, completed, elapsed, suite)
         failure_kind = "junit-xml"
-        result = verify_junit(args.junit, suite, tests, completed=completed if suite == SUITE else None)
+        diagnostics = completed if is_scope and agrees_with_terminal_summary(completed, summary) else None
+        result = verify_junit(args.junit, suite, tests, completed=completed if suite == SUITE else None,
+                              diagnostic_outcomes=diagnostics)
         result.update(scope_results)
         failure_kind = "io"
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
@@ -753,6 +783,17 @@ def main():
                 target_passed = completed[LONG_DIAL_METHOD] == 0
                 report_extended_cases(completed, summary)
             report_extended_verifier_failure(failure_kind, target_passed=target_passed)
+        elif is_scope:
+            if isinstance(error, InstrumentationRejectedError):
+                failure_kind = "interrupted"
+            elif isinstance(error, IncompleteInstrumentationError):
+                failure_kind = "protocol-incomplete"
+            elif isinstance(error, JUnitTestResultError):
+                failure_kind = ("test-result" if any(status in (-1, -2) for status in completed.values())
+                                else "tests-incomplete")
+            elif isinstance(error, OSError) and failure_kind not in {"fixture-evidence", "uid-evidence"}:
+                failure_kind = "io"
+            record_scope_verification_failure(failure_kind)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
     if suite == SUITE:
         report_extended_cases(completed, summary)

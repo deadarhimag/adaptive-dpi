@@ -2,6 +2,7 @@
 
 import importlib.util
 import io
+from itertools import product
 import json
 import os
 import queue
@@ -169,7 +170,7 @@ class AndroidRunnerHostTest(unittest.TestCase):
             '  printf \'{"d01StopStart":"pass"}\\n\'\n'
             '}\n'
         )
-        for mode, status, marker, ran in (
+        for actions, (mode, status, marker, ran) in product(("false", "true"), (
             ("success", 0, None, True),
             ("missing-head", 1, "gate=handoff stage=head-check", False),
             ("wrong-head", 1, "gate=handoff stage=head-check", False),
@@ -186,8 +187,8 @@ class AndroidRunnerHostTest(unittest.TestCase):
             ("missing-result", 1, "Точный Android Stop → Start не подтверждён.", True),
             ("late-pair", 1, "gate=handoff stage=late-apk-pair", True),
             ("late-pair-unreadable", 37, "gate=handoff stage=late-apk-pair", True),
-        ):
-            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+        )):
+            with self.subTest(mode=mode, actions=actions), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 helper = root / ".github/scripts/ci-progress.sh"
                 helper.parent.mkdir(parents=True)
@@ -207,9 +208,9 @@ class AndroidRunnerHostTest(unittest.TestCase):
                     f"extendedExit={extended_exit}\nadb=adb-absent\n".encode("ascii")
                 )
                 env = {
-                    **os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha,
-                    "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123",
-                    "GITHUB_RUN_ATTEMPT": "1", "MOCK_CASE": mode, "D01_HANDOFF": "./handoff",
+                    **os.environ, "GITHUB_ACTIONS": actions, "GITHUB_SHA": sha,
+                    "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123", "GITHUB_JOB": "review",
+                    "GITHUB_RUN_ATTEMPT": "1", "RUNNER_TEMP": ".", "MOCK_CASE": mode, "D01_HANDOFF": "./handoff",
                     "EXTENDED_OUTCOME": "success",
                 }
                 env.pop("BASH_ENV", None)
@@ -240,7 +241,10 @@ class AndroidRunnerHostTest(unittest.TestCase):
                     prefix = f"CI_PROGRESS area=d01 event={event} "
                     expected = [line for line in progress if line.startswith(prefix)]
                     observed = [line for line in notices if line.startswith(prefix)]
-                    self.assertEqual([] if mode in {"missing-head", "wrong-head"} else expected, observed)
+                    trusted = actions == "true" and mode not in {"missing-head", "wrong-head"}
+                    # A failed D01 consumes the outcome notice on its first proven failure.
+                    mirrored = trusted and (event == "failure" if status else event == "finish-pass")
+                    self.assertEqual(expected if mirrored else [], observed)
 
     def test_android_boot_requires_successful_adb_query(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
@@ -697,6 +701,151 @@ git() {
                     log, = Path(directory).glob("application-scope-private.*/runner.log")
                     self.assertEqual("synthetic-private-output\n", log.read_text(encoding="ascii"))
 
+    def test_host_workflow_reports_first_stage_and_preserves_exit(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: host_runner_tests\n", 1)[1].split("\n      - name:", 1)[0]
+        body = step.split("        run: |\n", 1)[1]
+        mocks = r"""
+git() { printf '%s\n' "$GITHUB_SHA"; }
+python3() {
+  printf '%s\n' "$3" >> called
+  if [[ "$3" == --validate-plan ]]; then return "$PLAN_EXIT"; fi
+  if (( TESTS_EXIT != 0 )); then ci_progress host detail test-failure "$HOST_CASE"; fi
+  return "$TESTS_EXIT"
+}
+"""
+        for actions, (plan, tests, expected_status, stage, case) in product(("false", "true"), (
+            (27, 47, 27, "plan", ""), (0, 47, 47, "registered-tests", "H01"),
+            (0, 47, 47, "registered-tests", "H02"), (0, 47, 47, "registered-tests", "H100"),
+            (0, 47, 47, "registered-tests", "foreign"),
+            (0, 0, 0, None, ""),
+        )):
+            with self.subTest(actions=actions, plan=plan, tests=tests, case=case), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                helper = work / ".github/scripts/ci-progress.sh"
+                helper.parent.mkdir(parents=True)
+                shutil.copyfile(DIRECTORY / helper.name, helper)
+                env = {**os.environ, "GITHUB_ACTIONS": actions, "GITHUB_SHA": "a" * 40,
+                       "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "review", "RUNNER_TEMP": ".",
+                       "PLAN_EXIT": str(plan), "TESTS_EXIT": str(tests), "HOST_CASE": case}
+                env.pop("BASH_ENV", None)
+                run = subprocess.run([bash, "--noprofile", "--norc", "-e"], input=(mocks + body).encode(),
+                                     cwd=work, env=env, capture_output=True, timeout=10, check=False)
+                lines = run.stderr.decode("ascii").splitlines()
+                progress = [line for line in lines if line.startswith("CI_PROGRESS ")]
+                self.assertEqual(expected_status, run.returncode, lines)
+                self.assertEqual(["--validate-plan"] if plan else ["--validate-plan", "--portable-host"],
+                                 (work / "called").read_text(encoding="ascii").splitlines())
+                failures = [line for line in progress if "event=failure" in line]
+                self.assertEqual([f"stage={stage}"] if stage else [], [line.split()[3] for line in failures])
+                terminal = [line for line in progress if "event=finish-" in line]
+                self.assertEqual(1, len(terminal))
+                self.assertIn("event=finish-fail" if stage else "event=finish-pass", terminal[0])
+                notices = [line.removeprefix("::notice title=CIProgress::") for line in lines
+                           if line.startswith("::notice title=CIProgress::")]
+                self.assertEqual(actions == "true", bool(notices))
+                details = [line for line in progress if "event=detail" in line]
+                self.assertEqual(int(stage == "registered-tests"), len(details))
+                cases = [entry for line in details for entry in line.split() if entry.startswith("case=")]
+                self.assertEqual([f"case={case}"] if case in {"H01", "H02", "H100"} else [], cases)
+                if actions == "true":
+                    self.assertTrue(all(line in notices for line in failures + details))
+
+    def test_scope_verification_handoff_requires_a_fresh_single_stage(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        launcher = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        _, anchor, rest = launcher.partition('  scope_verification_receipt="$log_dir/scope-failure-stage"\n')
+        verifier, end, _ = rest.partition("  ci_runner_transition post-verification\n")
+        self.assertTrue(anchor and end)
+        preamble = r"""
+set -euo pipefail
+source "$1"
+git() { printf '%s\n' "$GITHUB_SHA"; }
+ci_progress_enable_checks
+ci_runner_progress() { ci_progress scope "$@"; }
+ci_runner_fail() { ci_runner_progress failure "$@"; }
+log_dir=. scope_dir=.
+python3() {
+  case "$SYNTHETIC_PROOF" in
+    fresh) printf 'verification-protocol-incomplete\n' > "$ADAPTIVE_SCOPE_VERIFICATION_OUTPUT" ;;
+    partial) printf 'verification-protocol-incomplete' > "$ADAPTIVE_SCOPE_VERIFICATION_OUTPUT" ;;
+    duplicate) printf 'verification-protocol-incomplete\n%.0s' 1 2 > "$ADAPTIVE_SCOPE_VERIFICATION_OUTPUT" ;;
+    foreign) printf 'verification-unregistered\n' > "$ADAPTIVE_SCOPE_VERIFICATION_OUTPUT" ;;
+    stale) [[ -z "$ADAPTIVE_SCOPE_VERIFICATION_OUTPUT" ]] || return 99 ;;
+  esac
+  return 47
+}
+exec 9>&2 >/dev/null 2>&1
+export ADPI_CI_PROGRESS_FD=9
+"""
+        for proof in ("fresh", "partial", "duplicate", "foreign", "stale", "missing"):
+            with self.subTest(proof=proof), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                receipt = work / "scope-failure-stage"
+                if proof == "stale":
+                    receipt.write_bytes(b"verification-protocol-incomplete\n")
+                env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": "a" * 40, "SYNTHETIC_PROOF": proof,
+                       "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "review", "RUNNER_TEMP": "."}
+                env.pop("BASH_ENV", None)
+                run = subprocess.run([bash, "--noprofile", "--norc", "-c", preamble + anchor + verifier, "scope",
+                                      (DIRECTORY / "ci-progress.sh").as_posix()],
+                                     cwd=work, env=env, capture_output=True, timeout=10, check=False)
+                lines = run.stderr.decode("ascii").splitlines()
+                self.assertEqual(47, run.returncode, lines)
+                self.assertEqual(b"", run.stdout)
+                self.assertTrue(any("event=failure stage=verification" in line for line in lines))
+                details = [line for line in lines if line.startswith("::notice title=CIProgress::")
+                           and "event=detail" in line]
+                expected = ["stage=protocol-incomplete"] if proof == "fresh" else []
+                self.assertEqual(expected, [line.split()[4] for line in details])
+
+    def test_scope_reports_unconfirmed_release_after_the_primary_failure(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        launcher = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        _, anchor, rest = launcher.partition('  if [[ "$mode" == --scope ]]; then\n    local scope_pid')
+        block, end, _ = rest.partition('  if [[ "$mode" == --extended && -n ')
+        self.assertTrue(anchor and end)
+        preamble = r"""
+set -euo pipefail
+source "$1"
+unset ADPI_CI_PROGRESS_CHECKS
+ci_runner_progress() { ci_progress scope "$@"; }
+ci_runner_cleanup_failure() {
+  if (( $1 == 0 )); then ci_runner_progress failure cleanup
+  else ci_runner_progress secondary cleanup; fi
+}
+ci_runner_finish() {
+  if (( $1 == 0 )); then ci_runner_progress finish-pass run
+  else ci_runner_progress finish-fail run; fi
+}
+mode=--scope status=$PRIMARY tls_status=0 log_dir=.
+fixture_pid= emulator_pid= scope_avd_dir=
+if (( PRIMARY != 0 )); then ci_runner_progress failure verification; fi
+finish() {
+"""
+        command = preamble + anchor + block + "\n}\nfinish\n"
+        for primary, report, expected_status, release in (
+            (47, "", 47, "secondary"), (47, "FIXTURE_RELEASE closed\n", 47, "done"),
+            (47, "FIXTURE_RELEASE closed\n" * 2, 47, "secondary"),
+            (0, "", 1, "failure"), (0, "FIXTURE_RELEASE closed\n", 0, "done"),
+        ):
+            with self.subTest(primary=primary, report=report), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                if report:
+                    (work / "fixture.log").write_bytes(report.encode("ascii"))
+                env = {**os.environ, "PRIMARY": str(primary)}
+                env.pop("BASH_ENV", None)
+                run = subprocess.run([bash, "--noprofile", "--norc", "-c", command, "scope",
+                                      (DIRECTORY / "ci-progress.sh").as_posix()],
+                                     cwd=work, env=env, capture_output=True, timeout=10, check=False)
+                lines = run.stderr.decode("ascii").splitlines()
+                self.assertEqual(expected_status, run.returncode, lines)
+                release_events = [line.split()[2] for line in lines if "stage=cleanup " in line]
+                self.assertEqual([f"event={release}"], release_events)
+                if primary:
+                    self.assertIn("event=failure stage=verification", lines[0])
+
     def test_gradle_launch_preserves_first_failure_and_rejects_stale_receipt(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         preamble = r"""
@@ -811,6 +960,52 @@ qualification_dispatched=true
             self.assertEqual(expected, capture)
             self.assertEqual(events, seen)
 
+    def test_progress_notice_budget_preserves_late_events_across_processes(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        preamble = r"""
+set -euo pipefail
+source "$1"
+git() { printf '%s\n' "$GITHUB_SHA"; }
+ci_progress_enable_checks
+"""
+        commands = (
+            "host start plan", "host start registered-tests", "host detail test-failure H01",
+            "host secondary worker-cleanup", "host failure registered-tests",
+            "gradle start unit-tests", "gradle start lint-apk", "gradle failure lint-apk",
+            "basic start instrumentation", "basic failure instrumentation", "basic secondary resource-release",
+            "scope start instrumentation", "scope detail uid-evidence", "scope failure verification",
+            "scope secondary cleanup",
+            "extended start instrumentation", "extended failure verification",
+            "d01 start stop-start", "d01 failure verification",
+            "hosted-export start instrumentation", "hosted-export start saf-process",
+            "hosted-export failure saf-process", "hosted-export secondary cleanup",
+            "hosted-session start echo", "hosted-session failure echo", "hosted-session secondary cleanup",
+        )
+        early = commands[:-7]
+        late = commands[-7:]
+
+        def run(work, env, entries):
+            source = preamble + "\n".join(f"ci_progress {line}" for line in entries) + "\n"
+            result = subprocess.run([bash, "--noprofile", "--norc", "-c", source, "progress",
+                                     (DIRECTORY / "ci-progress.sh").as_posix()],
+                                    cwd=work, env=env, capture_output=True, timeout=15, check=False)
+            self.assertEqual(0, result.returncode, result.stderr)
+            lines = result.stderr.decode("ascii").splitlines()
+            console = [line for line in lines if line.startswith("CI_PROGRESS ")]
+            notices = [line for line in lines if line.startswith("::notice title=CIProgress::")]
+            self.assertEqual(len(entries), len(console))
+            return notices
+
+        with tempfile.TemporaryDirectory() as work:
+            env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": "a" * 40, "RUNNER_TEMP": ".",
+                   "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "review"}
+            env.pop("BASH_ENV", None)
+            self.assertEqual(19, len(run(work, env, early * 2)))
+            self.assertEqual([], run(work, env, early))
+            self.assertEqual(7, len(run(work, env, late * 2)))
+            self.assertEqual([], run(work, env, late))
+            self.assertEqual(26, len(run(work, {**env, "GITHUB_RUN_ATTEMPT": "2"}, commands)))
+
     def test_progress_forwarding_and_missing_terminal_do_not_change_status(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         command = r'''
@@ -833,13 +1028,15 @@ esac
             ("forwarded", "no", 0), ("forwarded", "yes", 124), ("closed", "yes", 124),
         ):
             with self.subTest(output=output, interrupted=interrupted):
-                run = subprocess.run(
-                    [bash, "--noprofile", "--norc", "-c", command, "progress",
-                     (DIRECTORY / "ci-progress.sh").as_posix()], cwd=ROOT,
-                    env={**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": "a" * 40,
-                         "MOCK_OUTPUT": output, "MOCK_INTERRUPTED": interrupted},
-                    capture_output=True, timeout=10, check=False,
-                )
+                with tempfile.TemporaryDirectory() as work:
+                    env = {**os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": "a" * 40,
+                           "GITHUB_RUN_ID": "123", "GITHUB_RUN_ATTEMPT": "1", "GITHUB_JOB": "review", "RUNNER_TEMP": ".",
+                           "MOCK_OUTPUT": output, "MOCK_INTERRUPTED": interrupted}
+                    run = subprocess.run(
+                        [bash, "--noprofile", "--norc", "-c", command, "progress",
+                         (DIRECTORY / "ci-progress.sh").as_posix()], cwd=work, env=env,
+                        capture_output=True, timeout=10, check=False,
+                    )
                 self.assertEqual(status, run.returncode)
                 self.assertEqual(b"", run.stdout)
                 if output == "closed":
@@ -1364,13 +1561,13 @@ class ResultValidatorTest(unittest.TestCase):
                     self.assertIsNone(process.poll())
                     with capture.open("ab") as stream:
                         stream.write(("\n".join(frame(1, 0, methods[0]) + frame(2, 1, methods[1])) + "\n").encode("ascii"))
-                    self.assertIn(b"event=returned stage=E01", published.get(timeout=5))
                     self.assertIn(b"event=start stage=E02", published.get(timeout=5))
                 finally:
                     process.terminate()
                     process.wait(timeout=5)
                     reader.join(timeout=5)
                 self.assertTrue(published.empty())
+                self.assertIn(b"event=returned stage=E01", process.stderr.read())
 
         for malformed in (
             ["INSTRUMENTATION_STATUS: stack=untrusted"] + frame(1, 1, methods[0]),
@@ -1382,6 +1579,52 @@ class ResultValidatorTest(unittest.TestCase):
                 results.read_protocol_lines(malformed, results.SUITE, results.TESTS,
                                             progress=lambda *event: emitted.append(event))
             self.assertEqual([], emitted)
+
+    def test_scope_verification_reports_only_the_confirmed_operation(self):
+        normal = protocol(results.APPLICATION_SCOPE_SUITE, results.APPLICATION_SCOPE_TESTS)
+        failed = (normal.replace("INSTRUMENTATION_STATUS_CODE: 0\n", "INSTRUMENTATION_STATUS_CODE: -2\n", 1)
+                  .replace("OK (2 tests)", "FAILURES!!!\nTests run: 2,  Failures: 1"))
+        skipped = normal.replace("INSTRUMENTATION_STATUS_CODE: 0\n", "INSTRUMENTATION_STATUS_CODE: -3\n", 1)
+        fixture = "".join(
+            "TCP_EVENT " + json.dumps({"attempt": attempt, "connection": attempt + 1, "event": event,
+                                       "fixture": "echo", "error": None, "payloadReceived": 2048, "sent": 2048}) + "\n"
+            for attempt in (0, 1) for event in ("handler-start", "first-read", "finish")
+        )
+        uid = "UID_SCOPE counts=1,1,1,1,0,0,0,0\n"
+        for stream, trace, uid_receipt, expected in (
+            (normal, fixture, uid, None),
+            (failed, fixture, uid, "test-result"),
+            (skipped, fixture, uid, "tests-incomplete"),
+            (failed.replace("Failures: 1", "Failures: 2"), fixture, uid, "junit-xml"),
+            (normal.rsplit("INSTRUMENTATION_CODE:", 1)[0], fixture, uid, "protocol-incomplete"),
+            (normal.replace("INSTRUMENTATION_STATUS: current=1", "INSTRUMENTATION_STATUS: current=0", 1),
+             fixture, uid, "protocol"),
+            ("INSTRUMENTATION_ABORTED: stopped\n", fixture, uid, "interrupted"),
+            (normal, "", uid, "fixture-evidence"),
+            (normal, fixture, "UID_SCOPE counts=1,1,1,1,1,0,0,0\n", "uid-evidence"),
+            (failed, fixture, "", "uid-evidence"),
+        ):
+            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                input_paths = [work / name for name in ("fixture", "uid", "instrumentation")]
+                for path, text in zip(input_paths, (trace, uid_receipt, stream)):
+                    path.write_bytes(text.encode("ascii"))
+                receipt = work / "scope-failure-stage"
+                env = {**os.environ, "ADAPTIVE_SCOPE_VERIFICATION_OUTPUT": str(receipt)}
+                run = subprocess.run([sys.executable, "-B", str(DIRECTORY / "verify-extended-transport-results.py"),
+                                      "--application-scope-fixture", str(input_paths[0]), "--application-scope-uid",
+                                      str(input_paths[1]), str(input_paths[2]), str(work / "junit.xml"), str(work / "result.json")],
+                                     env=env, capture_output=True, timeout=10, check=False)
+                self.assertEqual(1 if expected else 0, run.returncode)
+                self.assertEqual(f"verification-{expected}\n".encode("ascii") if expected else None,
+                                 receipt.read_bytes() if receipt.exists() else None)
+                self.assertEqual(not expected, (work / "result.json").is_file())
+        with tempfile.TemporaryDirectory() as directory:
+            receipt = Path(directory) / "scope-failure-stage"
+            receipt.write_bytes(b"existing\n")
+            with mock.patch.dict(os.environ, {"ADAPTIVE_SCOPE_VERIFICATION_OUTPUT": str(receipt)}):
+                results.record_scope_verification_failure("uid-evidence")
+            self.assertEqual(b"existing\n", receipt.read_bytes())
 
     def test_extended_case_evidence_requires_a_complete_consistent_result(self):
         kotlin = ROOT / "app/src/androidTest/kotlin/org/adaptivedpi/android/ExtendedTunTransportInstrumentedTest.kt"

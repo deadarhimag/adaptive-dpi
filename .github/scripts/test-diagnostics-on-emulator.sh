@@ -682,7 +682,7 @@ cleanup() {
     fi
   fi
   if [[ "$mode" == --scope ]]; then
-    local scope_pid scope_tick scope_owned_closed=true
+    local scope_pid scope_tick scope_owned_closed=true scope_avd_removed=true
     for scope_pid in "$emulator_pid" "$fixture_pid"; do
       [[ -n "$scope_pid" ]] || continue
       for ((scope_tick=0; scope_tick<50; scope_tick++)); do
@@ -703,19 +703,19 @@ cleanup() {
           [[ ! -e "$scope_avd_dir" ]]; then
         :
       else
-        ci_runner_cleanup_failure "$status"
-        if (( status == 0 )); then status=1; fi
+        scope_avd_removed=false
       fi
     fi
-    if (( status == 0 )); then
-      if $scope_owned_closed && [[ $(grep -Fxc 'FIXTURE_RELEASE closed' "$log_dir/fixture.log") == 1 ]]; then
-        ci_runner_progress done cleanup
-      else
+    if $scope_owned_closed && $scope_avd_removed &&
+        [[ $(grep -Fxc 'FIXTURE_RELEASE closed' "$log_dir/fixture.log" 2>/dev/null) == 1 ]]; then
+      if (( tls_status == 0 )); then ci_runner_progress done cleanup; fi
+    else
+      if (( tls_status == 0 )); then
         ci_runner_cleanup_failure "$status"
-        status=1
+      else
+        ci_runner_progress secondary resource-release
       fi
-    elif ! $scope_owned_closed; then
-      ci_runner_progress secondary cleanup
+      if (( status == 0 )); then status=1; fi
     fi
     ci_runner_finish "$status"
     exit "$status"
@@ -1085,10 +1085,28 @@ if [[ "$mode" == --scope ]]; then
     fail 'Первичная квитанция UID недоступна.'
   fi
   ci_runner_transition verification
-  python3 .github/scripts/verify-extended-transport-results.py \
+  scope_verification_receipt="$log_dir/scope-failure-stage"
+  if [[ -e "$scope_verification_receipt" || -L "$scope_verification_receipt" ]]; then
+    scope_verification_receipt=
+  fi
+  ADAPTIVE_SCOPE_VERIFICATION_OUTPUT="$scope_verification_receipt" \
+    python3 .github/scripts/verify-extended-transport-results.py \
     --application-scope-fixture "$scope_dir/fixture-trace.log" --application-scope-uid "$scope_dir/uid-attribution.log" \
     "$scope_dir/instrumentation.log" \
-    "$scope_dir/TEST-ApplicationScope.xml" "$scope_dir/results.json"
+    "$scope_dir/TEST-ApplicationScope.xml" "$scope_dir/results.json" || {
+    status=$?
+    if [[ -n "$scope_verification_receipt" && -f "$scope_verification_receipt" &&
+          ! -L "$scope_verification_receipt" ]]; then
+      for kind in protocol protocol-incomplete interrupted fixture-evidence uid-evidence test-result tests-incomplete junit-xml io; do
+        if cmp -s -- "$scope_verification_receipt" <(printf 'verification-%s\n' "$kind"); then
+          ci_runner_progress detail "$kind"
+          break
+        fi
+      done
+    fi
+    ci_runner_fail verification
+    exit "$status"
+  }
   ci_runner_transition post-verification
   check_app_anr
   exit 0

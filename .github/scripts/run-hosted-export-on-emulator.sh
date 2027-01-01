@@ -61,20 +61,24 @@ ci_progress hosted-export done "$progress_stage" || true
 # The ordinary target-APK instrumentation has finished. The second runner
 # lives under the test UID so that the original MainActivity can actually die.
 stage=unknown
+progress_stage=saf-registration
+ci_progress hosted-export start "$progress_stage" || true
 [[ "$user" == 0 ]]
 observer=org.adaptivedpi.android.HostedSafObserverRunner
-registered=$(timeout 10s "$adb" -s "$serial" shell pm list instrumentation | tr -d '\r')
-grep -Fxq "instrumentation:$test_app/$observer (target=$test_app)" <<<"$registered"
-timeout 10s "$adb" -s "$serial" shell am force-stop --user "$user" "$app"
-progress_stage=dispatch
+registration="$private/saf-process.registration"
+timeout 10s "$adb" -s "$serial" shell pm list instrumentation | head -c 65537 >"$registration"
+python3 -B "$verifier" --saf-registration "$registration"
+ci_progress hosted-export done "$progress_stage" || true
+progress_stage=saf-process
 ci_progress hosted-export start "$progress_stage" || true
+timeout 10s "$adb" -s "$serial" shell am force-stop --user "$user" "$app"
 saf_capture="$private/saf-process.instrumentation"
 timeout -k 3s 150s "$adb" -s "$serial" shell am instrument --user "$user" -w -r \
   -e class 'org.adaptivedpi.android.HostedSafProcessInstrumentedTest#returnsFromOpenTransportPickerAfterProcessDeath' \
   "$test_app/$observer" 2>"$private/saf-process.stderr" | head -c 65537 >"$saf_capture"
 ci_progress hosted-export done "$progress_stage" || true
 stage=verification
-progress_stage=verification
+progress_stage=saf-verification
 ci_progress hosted-export start "$progress_stage" || true
 [[ "$(python3 -B "$verifier" --saf-process "$saf_capture")" == RETURNED_TO_NEW_PROCESS_OLD_SNAPSHOT_UNAVAILABLE_FRESH_SAVE ]]
 ci_progress hosted-export done "$progress_stage" || true

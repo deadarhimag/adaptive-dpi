@@ -363,10 +363,14 @@ def android_ci_plan(catalog, workflow):
             raise ValueError(f"invalid Android CI registry references: {identities[0]}")
         if identities[0] == "host_runner_tests":
             commands = section.partition("\n        run: |\n")[2].strip().splitlines()
-            if (keys != ["CHECK-1B-HOST"] or re.search(r"(?m)^        if:", section)
+            if (keys != ["CHECK-1B-HOST"] or re.search(r"(?m)^        (?:if|shell|continue-on-error):", section)
                     or [line.strip() for line in commands] != [
-                        "python3 -B scripts/test_runner.py --validate-plan",
-                        "python3 -B scripts/test_runner.py --portable-host ci",
+                        "source .github/scripts/ci-progress.sh",
+                        "ci_progress_enable_checks",
+                        "ci_progress host start run",
+                        "ci_progress_run_host_stage plan python3 -B scripts/test_runner.py --validate-plan",
+                        "ci_progress_run_host_stage registered-tests python3 -B scripts/test_runner.py --portable-host ci",
+                        "ci_progress host finish-pass run",
                     ]):
                 raise ValueError("Host CI step must run the full registered CHECK-1B-HOST suite")
             host_required = True
@@ -749,7 +753,11 @@ def run_unittest(suite, directory):
     return exit_code
 
 
-def unittest_evidence(path, expected, cases):
+def host_case_codes(cases):
+    return {f"H{position:02d}": case for position, case in enumerate(cases, 1)}
+
+
+def unittest_evidence(path, expected, cases, *, include_host_case=False):
     if not expected or len(cases) != expected or len(set(cases)) != expected:
         raise ValueError("invalid expected Python case catalog")
     raw = read(path)
@@ -766,9 +774,14 @@ def unittest_evidence(path, expected, cases):
     unexpected = sorted(observed.keys() - wanted)
     duplicate = sorted(case for case, count in observed.items() if count > 1)
     complete = raw["ran"] == expected == sum(outcomes.values()) and not (missing or unexpected or duplicate)
-    return {"success": complete and outcomes["passed"] == expected, "complete": complete,
-            "expected": expected, "ran": raw["ran"], "outcomes": outcomes, "results": path.name,
-            "missing": missing, "unexpected": unexpected, "duplicate": duplicate}
+    evidence = {"success": complete and outcomes["passed"] == expected, "complete": complete,
+                "expected": expected, "ran": raw["ran"], "outcomes": outcomes, "results": path.name,
+                "missing": missing, "unexpected": unexpected, "duplicate": duplicate}
+    if include_host_case and complete and expected - outcomes["passed"] == 1:
+        failed = raw["errors"] or raw["failures"]
+        if failed:
+            evidence["hostCase"] = next((code for code, case in host_case_codes(cases).items() if case == failed[0]), None)
+    return evidence
 
 
 def python_cases(check):
@@ -778,15 +791,73 @@ def python_cases(check):
     return catalog["suites"][check["id"]]
 
 
+def registered_host_suite(document):
+    check, = selected_checks(document, ["CHECK-1B-HOST"])
+    cases = python_cases(check)
+    if not cases or len(set(cases)) != len(cases) or len(cases) != check["expectedTests"]:
+        raise ValueError("invalid portable host Python case catalog")
+    return check, cases
+
+
+def host_cleanup_warning(warning):
+    return bool(warning and (
+        warning in {"process group remains after leader exit", "could not confirm cancellation cleanup"}
+        or warning.startswith(("could not confirm process group cleanup: ", "could not confirm cancellation cleanup: "))
+    ))
+
+
+def ci_host_failure(code, cancelled, warning, missing, evidence):
+    cleanup = host_cleanup_warning(warning)
+    if cancelled:
+        return "interrupted", cleanup
+    test_failure = None
+    if code == 1 and evidence and evidence["complete"]:
+        if evidence["outcomes"]["errors"]:
+            test_failure = "test-error"
+        elif evidence["outcomes"]["failures"]:
+            test_failure = "test-failure"
+    if warning:
+        if cleanup and test_failure:
+            return test_failure, True
+        return ("worker-cleanup" if cleanup else "worker"), False
+    if code not in (0, 1, 2):
+        return "worker", False
+    if missing:
+        return "result-missing", False
+    if code == 2:
+        return "verification", False
+    if not evidence["complete"]:
+        return "tests-incomplete", False
+    if test_failure:
+        return test_failure, False
+    outcomes = evidence["outcomes"]
+    if code == 0 and not any(outcomes[key] for key in ("failures", "errors", "unexpectedSuccesses")):
+        return "tests-incomplete", False
+    return "verification", False
+
+
+def emit_ci_host_failure(detail, environment, *, case_code=None, secondary_cleanup=False):
+    # Keep the emitter's fixed events on stderr. Suppress shell diagnostics, including source errors.
+    program = ('source .github/scripts/ci-progress.sh >/dev/null 2>&1 || exit 1; '
+               'export ADPI_CI_PROGRESS_FD=9; ci_progress host detail "$@" 9>&2 2>/dev/null')
+    if secondary_cleanup:
+        program += "; ci_progress host secondary worker-cleanup 9>&2 2>/dev/null"
+    try:
+        arguments = [detail, case_code] if case_code else [detail]
+        subprocess.run(["bash", "-c", program, "host-progress", *arguments], cwd=ROOT, env=environment,
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError, KeyboardInterrupt):
+        pass  # Failure to report must preserve the test runner's result.
+
+
 def portable_host(document, mode, environment):
     """Run the existing synthetic host suite or its registered quick subset."""
     if mode in {"host", "ci"} and (platform.system() != "Linux" or not shutil.which("bash")):
         raise ValueError("full portable host check requires Linux and Bash")
-    check, = selected_checks(document, ["CHECK-1B-HOST"])
-    cases = python_cases(check)
+    check, cases = registered_host_suite(document)
     test_class = check["portableQuickClass"] if mode == "quick" else None
     expected = [case for case in cases if case.partition(".")[0] == test_class] if test_class else cases
-    if not expected or len(set(cases)) != len(cases) or len(cases) != check["expectedTests"]:
+    if not expected:
         raise ValueError("invalid portable host Python case catalog")
     source, = unittest_sources(check)
     with tempfile.TemporaryDirectory() as work:
@@ -797,13 +868,31 @@ def portable_host(document, mode, environment):
             command.extend(("--test-class", test_class))
         # Android CI retains its existing job deadline for the registered host suite.
         limit = {"quick": 60, "host": 300, "ci": None}[mode]
-        code, cancelled, warning = execute(command, directory / "process.log", environment, timeout=limit)
-        if cancelled or warning or not (directory / "unittest.json").is_file():
-            print(test_class or "host", "FAIL", 0)
-            return 1
-        evidence = unittest_evidence(directory / "unittest.json", len(expected), expected)
-        passed = code == 0 and evidence["success"]
-        print(test_class or "host", "PASS" if passed else "FAIL", evidence["ran"])
+        try:
+            code, cancelled, warning = execute(command, directory / "process.log", environment, timeout=limit)
+        except OSError:
+            if mode == "ci":
+                emit_ci_host_failure("worker", environment)
+            raise
+        result = directory / "unittest.json"
+        missing = not result.is_file()
+        early_failure = bool(cancelled or warning or missing)
+        evidence = None
+        inspect_after_warning = mode == "ci" and code == 1 and not (cancelled or missing) and host_cleanup_warning(warning)
+        if not early_failure or inspect_after_warning:
+            try:
+                evidence = unittest_evidence(result, len(expected), expected, include_host_case=mode == "ci")
+            except (OSError, ValueError):
+                if not early_failure:
+                    if mode == "ci":
+                        emit_ci_host_failure("verification", environment)
+                    raise
+        passed = not early_failure and code == 0 and evidence["success"]
+        if mode == "ci" and not passed:
+            detail, secondary_cleanup = ci_host_failure(code, cancelled, warning, missing, evidence)
+            case_code = evidence.get("hostCase") if detail in {"test-error", "test-failure"} else None
+            emit_ci_host_failure(detail, environment, case_code=case_code, secondary_cleanup=secondary_cleanup)
+        print(test_class or "host", "PASS" if passed else "FAIL", 0 if early_failure else evidence["ran"])
         return 0 if passed else 1
 
 
@@ -1995,8 +2084,11 @@ def main():
     if args.plan == "android-ci":
         try:
             workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
-            print(json.dumps(android_ci_plan(document["checks"], workflow), indent=2))
-        except (OSError, ValueError) as error:
+            plan = android_ci_plan(document["checks"], workflow)
+            _, cases = registered_host_suite(document)
+            plan["hostCaseCodes"] = host_case_codes(cases)
+            print(json.dumps(plan, indent=2))
+        except (OSError, ValueError, KeyError) as error:
             print(f"cannot prepare Android CI plan: {error}", file=sys.stderr)
             return 1
         return 0
