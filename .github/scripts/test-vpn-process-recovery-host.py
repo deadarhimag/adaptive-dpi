@@ -207,7 +207,8 @@ class AndroidRunnerHostTest(unittest.TestCase):
                     f"extendedExit={extended_exit}\nadb=adb-absent\n".encode("ascii")
                 )
                 env = {
-                    **os.environ, "GITHUB_SHA": sha, "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123",
+                    **os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha,
+                    "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123",
                     "GITHUB_RUN_ATTEMPT": "1", "MOCK_CASE": mode, "D01_HANDOFF": "./handoff",
                     "EXTENDED_OUTCOME": "success",
                 }
@@ -223,14 +224,23 @@ class AndroidRunnerHostTest(unittest.TestCase):
                 self.assertEqual(ran, (root / "ran_d01").exists())
                 self.assertEqual(status == 0, any(line.startswith("D01 PASS ") for line in output))
                 events = process.stderr.decode("ascii").splitlines()
-                self.assertEqual(ran, any("area=d01-runner event=start stage=instrumentation" in line for line in events))
+                progress = [line for line in events if line.startswith("CI_PROGRESS ")]
+                notice_prefix = "::notice title=CIProgress::"
+                notices = [line.removeprefix(notice_prefix) for line in events if line.startswith(notice_prefix)]
+                self.assertEqual(ran, any("area=d01-runner event=start stage=instrumentation" in line for line in progress))
                 failure_stage = {
                     "idle": "idle", "d01": "stop-start", "missing-result": "result",
                     "late-pair": "late-pair", "late-pair-unreadable": "late-pair",
                 }.get(mode, "handoff")
-                failures = [line.split()[3] for line in events if "area=d01 event=failure" in line]
+                failures = [line.split()[3] for line in progress if "area=d01 event=failure" in line]
                 self.assertEqual([f"stage={failure_stage}"] if status else [], failures)
-                self.assertEqual(1, sum("area=d01 event=finish-" in line for line in events))
+                self.assertEqual(1, sum("area=d01 event=finish-" in line for line in progress))
+                # Actions mirrors selected progress records. That delivery is a separate assertion.
+                for event in ("failure", "finish-pass", "finish-fail"):
+                    prefix = f"CI_PROGRESS area=d01 event={event} "
+                    expected = [line for line in progress if line.startswith(prefix)]
+                    observed = [line for line in notices if line.startswith(prefix)]
+                    self.assertEqual([] if mode in {"missing-head", "wrong-head"} else expected, observed)
 
     def test_android_boot_requires_successful_adb_query(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
