@@ -5,8 +5,46 @@ import android.app.UiAutomation
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.system.Os
+import android.system.OsConstants
+import android.system.StructPollfd
 import android.view.accessibility.AccessibilityNodeInfo
+import java.io.ByteArrayOutputStream
+import java.util.Base64
 import java.util.UUID
+
+private const val HOSTED_OBSERVATION_MILLIS = 12_000L
+
+internal fun UiAutomation.readHostedShellScript(script: String, limit: Int): ByteArray {
+    require(limit > 0)
+    val deadline = SystemClock.uptimeMillis() + HOSTED_OBSERVATION_MILLIS
+    // UiAutomation on Android 14 tokenizes the command. Send shell syntax through stdin.
+    val (stdout, stdin) = executeShellCommandRw("/system/bin/sh")
+    return stdout.use { pipe ->
+        ParcelFileDescriptor.AutoCloseOutputStream(stdin).use { input ->
+            input.write((script + "\n").toByteArray(Charsets.UTF_8))
+        }
+        val readable = OsConstants.POLLIN or OsConstants.POLLHUP
+        val invalid = OsConstants.POLLERR or OsConstants.POLLNVAL
+        val event = StructPollfd().apply {
+            fd = pipe.fileDescriptor
+            events = readable.toShort()
+        }
+        val events = arrayOf(event)
+        val output = ByteArrayOutputStream()
+        val buffer = ByteArray(minOf(8192, limit))
+        while (output.size() < limit) {
+            val remaining = deadline - SystemClock.uptimeMillis()
+            check(remaining > 0 && Os.poll(events, remaining.toInt()) > 0) { "Guest shell output timed out" }
+            val flags = event.revents.toInt()
+            check((flags and invalid) == 0 && (flags and readable) != 0) { "Guest shell output was unavailable" }
+            val count = Os.read(pipe.fileDescriptor, buffer, 0, minOf(buffer.size, limit - output.size()))
+            if (count == 0) break
+            output.write(buffer, 0, count)
+        }
+        output.toByteArray()
+    }
+}
 
 /** Drives platform windows on the single disposable CI guest. */
 internal class HostedSystemUi(private val automation: UiAutomation) {
@@ -70,7 +108,8 @@ internal class HostedSystemUi(private val automation: UiAutomation) {
     }
 
     companion object {
-        internal fun <T : Any> await(reason: String, read: () -> T?): T = checkNotNull(poll(12_000, read)) { reason }
+        internal fun <T : Any> await(reason: String, read: () -> T?): T =
+            checkNotNull(poll(HOSTED_OBSERVATION_MILLIS, read)) { reason }
 
         private fun <T : Any> poll(waitMillis: Long, read: () -> T?): T? {
             val deadline = SystemClock.uptimeMillis() + waitMillis
@@ -143,22 +182,32 @@ internal class HostedDocumentsUi(
 
     fun readDownload(name: String): ByteArray? {
         val path = downloadPath(name)
-        val command = "if [ -f '$path' ]; then printf s; head -c 1048577 '$path'; else printf n; fi"
-        val raw = ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command)).use {
-            it.readNBytes(MAX_REPORT_BYTES + 2)
-        }
+        val limit = MAX_REPORT_BYTES + 1
+        // Encoding keeps the final success marker distinct from every possible report byte.
+        val command = "if [ -L '$path' ]; then printf x; " +
+            "elif [ -f '$path' ]; then set -o pipefail && printf s && " +
+            "head -c $limit '$path' | base64 -w 0 && printf .; " +
+            "elif [ ! -e '$path' ]; then printf n; else printf x; fi"
+        val raw = automation.readHostedShellScript(command, ((limit + 2) / 3) * 4 + 3)
+        return decodeDownload(raw)
+    }
+
+    private fun decodeDownload(raw: ByteArray): ByteArray? {
         return when {
             raw.contentEquals(byteArrayOf('n'.code.toByte())) -> null
-            raw.firstOrNull() == 's'.code.toByte() && raw.size <= MAX_REPORT_BYTES + 1 -> raw.copyOfRange(1, raw.size)
+            raw.size >= 2 && raw.first() == 's'.code.toByte() && raw.last() == '.'.code.toByte() ->
+                Base64.getDecoder().decode(raw.copyOfRange(1, raw.lastIndex)).also {
+                    check(it.size <= MAX_REPORT_BYTES) { "The guest Downloads read exceeded its limit" }
+                }
             else -> error("The guest Downloads read was unavailable or exceeded its limit")
         }
     }
 
     fun deleteDownload(name: String) {
         val path = downloadPath(name)
-        ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand("rm -f -- '$path'")).use {
-            check(it.readNBytes(1).isEmpty()) { "Unexpected guest cleanup output" }
-        }
+        val command = "rm -f -- '$path' && [ ! -e '$path' ] && [ ! -L '$path' ] && printf d"
+        val output = automation.readHostedShellScript(command, 2)
+        check(output.contentEquals(byteArrayOf('d'.code.toByte()))) { "Guest cleanup was not confirmed" }
         check(readDownload(name) == null) { "The generated document was not removed" }
     }
 

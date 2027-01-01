@@ -225,8 +225,14 @@ class HostedSessionExportInstrumentedTest {
             data.toString(Charsets.UTF_8)
         }
 
+    private fun downloadsShell(automation: UiAutomation, script: String): String {
+        val data = automation.readHostedShellScript(script, 4097)
+        check(data.size <= 4096) { "Guest observation exceeded its bound" }
+        return data.toString(Charsets.UTF_8)
+    }
+
     private fun downloads(automation: UiAutomation): Set<String> {
-        val listed = shell(automation,
+        val listed = downloadsShell(automation,
             "cd /sdcard/Download && find . -mindepth 1 -maxdepth 1 -print0 && printf ok")
         check(listed.endsWith("ok")) { "Downloads was unavailable" }
         val entries = listed.removeSuffix("ok").split('\u0000')
@@ -236,7 +242,7 @@ class HostedSessionExportInstrumentedTest {
 
     private fun downloadMetadata(automation: UiAutomation, name: String): String {
         check(Regex("adaptive-dpi-ci-[0-9a-f]{32}\\.txt").matches(name))
-        val result = shell(automation, "stat -c '%s|%i|%a|%u|%g|%y|%z' '/sdcard/Download/$name'")
+        val result = downloadsShell(automation, "stat -c '%s|%i|%a|%u|%g|%y|%z' '/sdcard/Download/$name'")
         check(result.count { it == '|' } == 6 && result.count { it == '\n' } == 1) {
             "Saved file metadata was unavailable"
         }
