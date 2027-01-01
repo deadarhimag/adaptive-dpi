@@ -148,9 +148,8 @@ def run(adb, serial, user, fixture_host, failure_file=None):
             except ValueError:
                 if failure_file is not None:
                     stage = addressed_failure_stage(capture, SUITE, METHOD, EVIDENCE, FAILURE,
-                                                    {"echo", "after-echo", "stop", "save", "cancel", "cleanup"})
-                    if status and stage == "verification":
-                        stage = "unknown"
+                                                    {"echo", "after-echo", "stop", "save", "cancel", "cleanup"},
+                                                    command_status=status, capture_to_eof=True)
                 raise
             stage = "verification"
     except (OSError, ValueError, subprocess.SubprocessError):

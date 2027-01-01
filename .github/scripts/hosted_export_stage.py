@@ -9,7 +9,10 @@ MAX_CAPTURE = 65536
 STATUS = "INSTRUMENTATION_STATUS_CODE: "
 
 
-def addressed_failure_stage(capture, suite, method, evidence, failure, allowed):
+def addressed_failure_stage(capture, suite, method, evidence, failure, allowed, *, command_status=0, capture_to_eof=False):
+    # The bounded command exited, but an empty capture establishes no test start.
+    if capture_to_eof and not capture and 0 < command_status < 124:
+        return "instrument-command"
     if len(capture) > MAX_CAPTURE or not capture.endswith(b"\n") or b"\0" in capture:
         return "unknown"
     try:
@@ -28,7 +31,7 @@ def addressed_failure_stage(capture, suite, method, evidence, failure, allowed):
         codes = [(index, line.removeprefix(STATUS)) for index, line in enumerate(lines) if line.startswith(STATUS)]
         statuses = [code for _, code in codes]
         if not markers and statuses == ["1", "0"]:
-            if _completed_status(lines, suite, method) == 0:
+            if command_status == 0 and _completed_status(lines, suite, method) == 0:
                 return "verification"
             return "unknown"
         if len(markers) != 1 or statuses not in (["1", "2", "-1"], ["1", "2", "-2"]):
