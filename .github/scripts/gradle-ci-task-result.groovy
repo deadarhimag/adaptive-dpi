@@ -7,7 +7,7 @@ import java.nio.file.StandardOpenOption
 // Gradle13 runs with configuration caching disabled, like the Stage 1B observer.
 def invocation = System.getenv('ADPI_GRADLE_CI_INVOCATION')
 def receipt = System.getenv('ADPI_GRADLE_CI_RECEIPT')
-if (gradle.parent != null || !receipt || !(invocation in ['unit-tests', 'lint-apk'])) return
+if (gradle.parent != null || !(invocation in ['unit-tests', 'lint-apk'])) return
 
 def taskStages = [:]
 if (invocation == 'unit-tests') {
@@ -41,13 +41,43 @@ if (invocation == 'unit-tests') {
     taskStages[':app:packageDebugAndroidTest'] = 'apk-android-test'
 }
 
+def clockStart = System.getenv('ADPI_CI_PROGRESS_STARTED')
+long startedAt = clockStart != null && clockStart ==~ /[0-9]{1,10}/ ?
+    clockStart.toLong() : System.currentTimeMillis().intdiv(1000)
+def checks = System.getenv('ADPI_CI_PROGRESS_CHECKS') == 'true'
+def announced = new HashSet()
+def taskProgress = { event, code ->
+    if (code == null) return
+    long elapsed = Math.max(0L, System.currentTimeMillis().intdiv(1000) - startedAt)
+    String line = "CI_PROGRESS area=gradle event=${event} stage=${code} elapsed_s=${elapsed}"
+    try {
+        println(line)
+        if (checks && event == 'start' && announced.size() < 4 && announced.add(code)) {
+            println("::notice title=CIProgress::${line}")
+        }
+    } catch (RuntimeException ignored) {
+        // Progress does not participate in task or build outcomes.
+    }
+}
+
 def lock = new Object()
+gradle.taskGraph.beforeTask { task ->
+    synchronized (lock) {
+        taskProgress('start', taskStages[task.path])
+    }
+}
 Throwable taskFailure = null
 String stage = 'unknown'
 boolean ambiguous = false
 gradle.taskGraph.afterTask { task, state ->
-    if (state.failure == null) return
     synchronized (lock) {
+        def code = taskStages[task.path]
+        if (state.failure == null) {
+            taskProgress(state.skipped || !state.didWork ? 'skip' : 'done', code)
+            return
+        }
+        // Task failures can coexist. Only the terminal observer confirms a result.
+        taskProgress('task-failed', code)
         if (taskFailure != null) {
             ambiguous = true
         } else {
@@ -73,7 +103,7 @@ gradle.buildFinished { result ->
             }
         }
     }
-    if (operation != 'unknown') {
+    if (receipt && operation != 'unknown') {
         try {
             Files.newOutputStream(Paths.get(receipt), StandardOpenOption.WRITE, StandardOpenOption.APPEND,
                 LinkOption.NOFOLLOW_LINKS).withCloseable { output ->

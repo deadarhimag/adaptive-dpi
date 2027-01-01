@@ -2,6 +2,8 @@ import argparse
 import json
 import os
 import re
+import stat
+import time
 import uuid
 from pathlib import Path
 from xml.etree import ElementTree as ET
@@ -9,16 +11,18 @@ from xml.etree import ElementTree as ET
 
 SUITE = "org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest"
 LONG_DIAL_METHOD = "fullyIdleTcpClosesThroughTunAndReleasesTheConnection"
-TESTS = {
-    "tcpDownloadSurvivesSeventySecondsThroughTun",
-    "tcpUploadSurvivesSeventySecondsThroughTun",
-    LONG_DIAL_METHOD,
-    "stopClosesTcpHeldInPrepareBeforeServerAccepts",
-    "stopCancelsAnAlreadyBlockingSystemConnect",
-    "delayedNativePollWarnsAndStopKeepsResourcesUntilMutexReturns",
-    "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources",
-    "blockedSocketCleanupDoesNotHoldVpnRouteOrAdmitAnotherSession",
+# Public codes for the synthetic Extended catalogue, kept stable if the test order changes.
+EXTENDED_CASES = {
+    "E01": "tcpDownloadSurvivesSeventySecondsThroughTun",
+    "E02": "tcpUploadSurvivesSeventySecondsThroughTun",
+    "E03": LONG_DIAL_METHOD,
+    "E04": "stopClosesTcpHeldInPrepareBeforeServerAccepts",
+    "E05": "stopCancelsAnAlreadyBlockingSystemConnect",
+    "E06": "delayedNativePollWarnsAndStopKeepsResourcesUntilMutexReturns",
+    "E07": "repeatedSessionsCarryTcpUdpAndDnsWithoutAccumulatingResources",
+    "E08": "blockedSocketCleanupDoesNotHoldVpnRouteOrAdmitAnotherSession",
 }
+TESTS = set(EXTENDED_CASES.values())
 SAF_SUITE = "org.adaptivedpi.android.SafFixtureInstrumentedTest"
 SAF_TESTS = {
     "startsInTestPackageAndReceivesExactBytesAfterRelease",
@@ -96,18 +100,69 @@ def read_ready(text, run_id):
     return records[0] if records else None
 
 
-def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=False):
+class InstrumentationRejectedError(ValueError):
+    """The runner explicitly reported an aborted or failed invocation."""
+
+
+def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=False, result_summary=None):
+    # splitlines() also treats control characters as separators. For the public
+    # abort classification require the same last line when split only on LF.
+    abort_line = next((line.removesuffix("\r") for line in reversed(text.split("\n")) if line.strip(" \t\r")), "")
+    return read_protocol_lines(text.splitlines(), suite, tests, allow_transport_progress=allow_transport_progress,
+                               result_summary=result_summary, abort_line=abort_line)
+
+
+def extended_progress_frame(lines, current, method, status):
+    if status not in (0, 1):
+        return False
+    expected = [
+        f"INSTRUMENTATION_STATUS: class={SUITE}",
+        f"INSTRUMENTATION_STATUS: current={current}",
+        "INSTRUMENTATION_STATUS: id=AndroidJUnitRunner",
+        f"INSTRUMENTATION_STATUS: numtests={len(TESTS)}",
+        "INSTRUMENTATION_STATUS: stream=" + ("." if status == 0 else ""),
+    ]
+    if status == 1 and current == 1:
+        expected.append(f"{SUITE}:")
+    expected.extend((f"INSTRUMENTATION_STATUS: test={method}", f"INSTRUMENTATION_STATUS_CODE: {status}"))
+    return lines == expected
+
+
+def read_protocol_lines(lines, suite, tests, *, allow_transport_progress=False, result_summary=None,
+                        progress=None, abort_line=None):
     completed = {}
     active = None
     fields = {}
     summary = []
     in_result = False
     ended = False
-    for line in text.splitlines():
+    abort = False
+    live_frame = []
+    for line in lines:
+        if progress is not None and not in_result:
+            # Untrusted stream/stack text can resemble a Bundle. After a noncanonical
+            # frame, only the complete terminal verifier may publish outcomes.
+            if len(live_frame) >= 8 or len(line) > 512:
+                progress = None
+                live_frame.clear()
+            else:
+                live_frame.append(line)
         if ended and line.strip():
             raise ValueError("После итогового статуса runner остался вывод")
-        if line.startswith(("INSTRUMENTATION_FAILED:", "INSTRUMENTATION_ABORTED:")):
-            raise ValueError("Android завершил запуск instrumentation с ошибкой")
+        if abort:
+            if line.strip():
+                raise ValueError("После прерывания runner остался вывод")
+            continue
+        if line.startswith("INSTRUMENTATION_FAILED:"):
+            raise ValueError("Android отклонил запуск instrumentation")
+        if line.startswith("INSTRUMENTATION_ABORTED:"):
+            prefix = "INSTRUMENTATION_ABORTED: "
+            detail = line.removeprefix(prefix) if line.startswith(prefix) else ""
+            if (line != abort_line or fields or in_result or not 1 <= len(detail) <= 512
+                    or detail != detail.strip() or not detail.isprintable()):
+                raise ValueError("Неподтверждённое прерывание runner")
+            abort = True
+            continue
         if line.startswith("INSTRUMENTATION_CODE:"):
             if not in_result or fields or active is not None or line != "INSTRUMENTATION_CODE: -1":
                 raise ValueError("Некорректный итоговый статус runner")
@@ -148,16 +203,25 @@ def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=Fa
             if fields["class"] != suite or method not in tests or method in completed:
                 raise ValueError(f"Неожиданный или повторный тест: {fields['class']}#{method}")
             status = int(line.removeprefix("INSTRUMENTATION_STATUS_CODE: "))
+            if progress is not None and not extended_progress_frame(live_frame, len(completed) + 1, method, status):
+                progress = None
+            live_frame.clear()
             if status == 1 and active is None:
                 active = method
+                if progress is not None:
+                    progress("start", method)
             elif status in OUTCOMES and active == method:
                 completed[method] = status
                 active = None
+                if progress is not None:
+                    progress("returned", method)
             else:
                 raise ValueError(f"{method}: неожиданный статус {status}")
             fields.clear()
         elif in_result and not ended:
             summary.append(line.strip())
+    if abort:
+        raise InstrumentationRejectedError("Android завершил запуск instrumentation с ошибкой")
     if not ended or completed.keys() != tests:
         raise ValueError(f"Неполный прогон. Нет результата для {sorted(tests - completed.keys())}")
     successes = [line for line in summary if line.startswith("OK (")]
@@ -168,6 +232,8 @@ def read_protocol(text, suite=SUITE, tests=TESTS, *, allow_transport_progress=Fa
         raise ValueError("Итог runner противоречит статусам тестов")
     # Runner's localized Time line has no reliable unit/locale provenance.
     # An absent XML time represents a duration we could not establish.
+    if result_summary is not None:
+        result_summary.extend(summary)
     return completed, None
 
 
@@ -456,7 +522,74 @@ def verify_scope_uid(path):
     return counts
 
 
+def write_public_extended(title, local_prefix, payload):
+    channel = os.environ.get("ADAPTIVE_EXTENDED_RESULTS")
+    try:
+        if channel == "checks":
+            os.write(1, f"::notice title={title}::{payload}\n".encode("ascii"))
+        elif channel == "local":
+            os.write(2, f"{local_prefix} area=extended {payload}\n".encode("ascii"))
+    except OSError:
+        pass
+
+
+def follow_instrumentation_lines(path, deadline):
+    descriptor = None
+    owner = os.getppid()
+    while descriptor is None and time.monotonic() < deadline and os.getppid() == owner:
+        try:
+            if path.is_symlink():
+                return
+            descriptor = os.open(path, os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_NOFOLLOW", 0))
+        except FileNotFoundError:
+            time.sleep(0.1)
+    if descriptor is None:
+        return
+    with os.fdopen(descriptor, "rb") as stream:
+        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode):
+            return
+        buffer = b""
+        total = 0
+        while time.monotonic() < deadline and os.getppid() == owner:
+            chunk = stream.read1(8192)
+            if not chunk:
+                time.sleep(0.1)
+                continue
+            total += len(chunk)
+            if total > 2 * 1024 * 1024:
+                return
+            *lines, buffer = (buffer + chunk).split(b"\n")
+            for line in lines:
+                yield line.decode("utf-8", errors="strict")
+
+
+def observe_extended(path, limit, channel):
+    public_codes = {method: code for code, method in EXTENDED_CASES.items()}
+    began = time.monotonic()
+    epoch = os.environ.get("ADPI_CI_PROGRESS_STARTED", "")
+    offset = max(0, int(time.time()) - int(epoch)) if re.fullmatch(r"[0-9]{1,10}", epoch) else 0
+
+    def report(event, method):
+        # A returned frame is distinct from an outcome verified against the complete suite and JUnit.
+        elapsed = offset + int(time.monotonic() - began)
+        line = f"CI_PROGRESS area=extended event={event} stage={public_codes[method]} elapsed_s={elapsed}"
+        try:
+            os.write(2, (line + "\n").encode("ascii"))
+            if channel == "checks":
+                os.write(1, f"::notice title=CIProgress::{line}\n".encode("ascii"))
+        except OSError:
+            pass
+
+    try:
+        # The observer reads the fresh tee capture without joining the instrumentation pipeline.
+        read_protocol_lines(follow_instrumentation_lines(path, began + limit), SUITE, TESTS, progress=report)
+    except (OSError, ValueError):
+        # This producer reports live boundaries only. The existing terminal verifier decides the result.
+        pass
+
+
 def report_extended_verifier_failure(kind, *, target_passed=None):
+    write_public_extended("ExtendedVerification", "CI_VERIFICATION", f"stage={kind}")
     output = os.environ.get("ADAPTIVE_EXTENDED_VERIFIER_OUTPUT")
     if output:
         try:
@@ -469,9 +602,39 @@ def report_extended_verifier_failure(kind, *, target_passed=None):
             pass
 
 
+def report_extended_cases(completed, summary):
+    channel = os.environ.get("ADAPTIVE_EXTENDED_RESULTS")
+    if channel not in ("local", "checks") or completed.keys() != TESTS:
+        return
+    failed = sum(status in (-1, -2) for status in completed.values())
+    skipped = sum(OUTCOMES[status] == "skipped" for status in completed.values())
+    successes = [line for line in summary if line.startswith("OK (")]
+    failures = [line for line in summary if line == "FAILURES!!!"]
+    counts = [line for line in summary if line.startswith("Tests run:")]
+    # The existing verdict accepts the parsed statuses. Public per-case evidence
+    # additionally needs a terminal summary consistent with those statuses.
+    if failed:
+        if successes or len(failures) != 1 or len(counts) != 1:
+            return
+        count = re.fullmatch(r"Tests run: ([0-9]{1,3}), +Failures: ([0-9]{1,3})", counts[0])
+        if count is None or int(count[2]) != failed or not len(TESTS) - skipped <= int(count[1]) <= len(TESTS):
+            return
+    elif failures or counts or len(successes) != 1:
+        return
+    else:
+        count = re.fullmatch(r"OK \(([0-9]{1,3}) tests?\)", successes[0])
+        if count is None or not len(TESTS) - skipped <= int(count[1]) <= len(TESTS):
+            return
+
+    codes = " ".join(f"{case}={OUTCOMES[completed[method]] or 'pass'}" for case, method in EXTENDED_CASES.items())
+    write_public_extended("ExtendedCases", "CI_CASES", codes)
+
+
 def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--observe-extended", action="store_true")
+    parser.add_argument("--observe-limit", type=int)
     mode.add_argument("--process-recovery", action="store_true")
     mode.add_argument("--saf-fixture", action="store_true")
     mode.add_argument("--d01", action="store_true")
@@ -486,6 +649,16 @@ def main():
     parser.add_argument("junit", type=Path, nargs="?")
     parser.add_argument("output", type=Path, nargs="?")
     args = parser.parse_args()
+    if args.observe_extended:
+        if (args.instrumentation is None or args.junit is not None or args.output is not None
+                or args.observe_limit is None or not 1 <= args.observe_limit <= 600):
+            parser.error("--observe-extended requires the capture and a bounded --observe-limit")
+        channel = os.environ.get("ADAPTIVE_EXTENDED_RESULTS")
+        if channel in ("local", "checks"):
+            observe_extended(args.instrumentation, args.observe_limit, channel)
+        return
+    if args.observe_limit is not None:
+        parser.error("--observe-limit requires --observe-extended")
     if (args.application_scope_fixture is None) != (args.application_scope_uid is None):
         parser.error("Для изоляции приложений нужны трасса TCP и квитанция наблюдений TUN")
     if args.scope_filter:
@@ -550,11 +723,13 @@ def main():
         suite, tests = SUITE, TESTS
         label = "Расширенные Android-тесты"
     failure_kind = "io"
+    summary = [] if suite == SUITE else None
     try:
         args.junit.unlink(missing_ok=True)
         args.output.unlink(missing_ok=True)
         failure_kind = "protocol"
-        completed, elapsed = read_protocol(args.instrumentation.read_text(encoding="utf-8"), suite, tests)
+        completed, elapsed = read_protocol(args.instrumentation.read_text(encoding="utf-8"), suite, tests,
+                                           result_summary=summary)
         scope_results = {}
         if args.application_scope_fixture is not None:
             verify_scope_fixture(args.application_scope_fixture)
@@ -571,11 +746,16 @@ def main():
             target_passed = None
             if isinstance(error, OSError):
                 failure_kind = "io"
+            elif isinstance(error, InstrumentationRejectedError):
+                failure_kind = "interrupted"
             elif isinstance(error, JUnitTestResultError):
                 failure_kind = "test-result"
                 target_passed = completed[LONG_DIAL_METHOD] == 0
+                report_extended_cases(completed, summary)
             report_extended_verifier_failure(failure_kind, target_passed=target_passed)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
+    if suite == SUITE:
+        report_extended_cases(completed, summary)
     print(f"{label}: выполнено {result['executed']}, ошибок 0, пропусков 0.")
 
 

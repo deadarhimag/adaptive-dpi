@@ -73,6 +73,7 @@ HEV_INPUTS = (
 LINT_SEVERITIES = ("Information", "Warning", "Error", "Fatal", "Ignore")
 TERMINAL = {"passed", "failed", "skipped", "not_started", "deferred", "unavailable",
             "authorization_required", "preparation_error", "collection_error", "cancelled"}
+RUN_ERRORS = ("runnerError", "revisionError", "inputError", "preparationError", "cleanupError")
 
 
 def now():
@@ -300,6 +301,8 @@ def select(catalog, identifiers, full):
     unknown = set(identifiers) - by_id.keys()
     if unknown:
         raise ValueError("unknown check ID: " + ", ".join(sorted(unknown)))
+    if len(set(identifiers)) != len(identifiers):
+        raise ValueError("duplicate selected check ID")
     return set(by_id) if full else set(identifiers)
 
 
@@ -327,6 +330,73 @@ def lab_plan(catalog, profile):
         for check in plan:
             verify_host_launch(check)
     return plan
+
+
+def selected_checks(document, identifiers=(), *, full=False, profile=None, snapshot=False):
+    if profile:
+        return lab_plan(document, profile)
+    catalog = document["checks"]
+    selected = select(catalog, identifiers, full)
+    if not snapshot and "CHECK-PRIVACY" in selected:
+        selected |= select(catalog, ["CHECK-PRIVACY-WORKTREE"], False)
+    return [check for check in catalog if check["id"] in selected]
+
+
+def android_ci_plan(catalog, workflow):
+    """Project the explicitly registered workflow checks without loading or running Actions."""
+    steps = []
+    known = {check["id"]: check for check in catalog}
+    monitored_commands = re.compile(
+        r"test-diagnostics-on-emulator\.sh|run-gradle-ci\.sh|qualify-hosted-(?:android|(?:session-)?export)\.sh"
+        r"|test_runner\.py --portable-host ci|scripts/kernel-ops-pcap\.py"
+    )
+    host_required = False
+    for section in re.split(r"(?m)^      - name: ", workflow)[1:]:
+        identities = re.findall(r"(?m)^        id: ([a-z0-9_]+)$", section)
+        registrations = re.findall(r"(?m)^        # test-plan: (.+)$", section)
+        if not registrations and not monitored_commands.search(section):
+            continue
+        if len(identities) != 1 or len(registrations) != 1:
+            raise ValueError(f"monitored Android CI step needs one ID and one test-plan registration: {section.splitlines()[0]}")
+        keys = registrations[0].split()
+        if not keys or len(keys) != len(set(keys)) or any(key not in known for key in keys):
+            raise ValueError(f"invalid Android CI registry references: {identities[0]}")
+        if identities[0] == "host_runner_tests":
+            commands = section.partition("\n        run: |\n")[2].strip().splitlines()
+            if (keys != ["CHECK-1B-HOST"] or re.search(r"(?m)^        if:", section)
+                    or [line.strip() for line in commands] != [
+                        "python3 -B scripts/test_runner.py --validate-plan",
+                        "python3 -B scripts/test_runner.py --portable-host ci",
+                    ]):
+                raise ValueError("Host CI step must run the full registered CHECK-1B-HOST suite")
+            host_required = True
+        steps.append({"id": identities[0], "checks": keys,
+                      "local": [key for key in keys if known[key]["kind"] != "deferred"],
+                      "executionStatus": "not_started"})
+    if not host_required or len({step["id"] for step in steps}) != len(steps):
+        raise ValueError("missing or duplicate Android CI plan steps")
+    return {"profile": "android-ci", "executionStatus": "not_started", "steps": steps}
+
+
+def plan_record(catalog, checks, profile):
+    normalized = json.dumps(catalog, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return {"profile": profile, "selected": [check["id"] for check in checks],
+            "catalogSha256": hashlib.sha256(normalized.encode("ascii")).hexdigest()}
+
+
+def reconcile_checks(expected, outcomes):
+    """Compare a registry selection to closed outcomes from one verified attempt."""
+    expected_ids = list(expected)
+    expected = set(expected_ids)
+    if len(expected) != len(expected_ids):
+        raise ValueError("duplicate expected check ID")
+    counts = Counter(row["id"] for row in outcomes)
+    missing = sorted(expected - counts.keys())
+    unexpected = sorted(counts.keys() - expected)
+    duplicate = sorted(key for key, count in counts.items() if count > 1)
+    not_passed = sorted({row["id"] for row in outcomes if row["status"] != "passed"})
+    return {"missing": missing, "unexpected": unexpected, "duplicate": duplicate, "notPassed": not_passed,
+            "success": bool(expected) and not (missing or unexpected or duplicate or not_passed)}
 
 
 def verify_host_launch(row):
@@ -434,18 +504,19 @@ def origin_for(baseline, run_id):
             **{key: baseline[key] for key in SOURCE_FIELDS if key in baseline}}
 
 
-def doctor_check(check, environment, baseline, blocker):
+def doctor_check(check, environment, baseline, blocker, *, exclude_git_for_snapshot=True):
     status, reason = eligibility(check, True, environment, baseline, blocker=blocker)
     technical, technical_reason = eligibility(check, True, environment, baseline, blocker=blocker,
                                              check_permissions=False)
     permission = check.get("permission")
     if check["kind"] == HEV_JVM_KIND and technical == "not_started":
         technical, technical_reason = "preparation_error", "validate approved inputs in checkpoint preflight"
-    applicable = not (baseline and baseline.get("sourceArchiveSha256") and check.get("requiresProjectGit"))
+    applicable = check_applicable(check, exclude_git_for_snapshot,
+                                  bool(baseline and baseline.get("sourceArchiveSha256")))
     return {**check, "status": status, "reason": reason, "applicable": applicable,
             "technicalReady": technical == "not_started", "technicalStatus": technical,
             "technicalReason": technical_reason, "permissionRequired": bool(permission),
-            "permissionGranted": False, "scenarioReady": status == "not_started",
+            "permissionGranted": False, "scenarioReady": status == technical == "not_started",
             "execution": {"status": "not_started"}}
 
 
@@ -594,16 +665,19 @@ def cancellation_warning(process):
     return "could not confirm cancellation cleanup"
 
 
-def execute(command, log, environment):
+def execute(command, log, environment, *, timeout=None):
     group = {"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP} if os.name == "nt" else {"start_new_session": True}
     with log.open("xb") as output:
         process = subprocess.Popen(command, cwd=ROOT, env=environment, stdout=output,
                                    stderr=subprocess.STDOUT, **group)
         try:
-            code = process.wait()
+            code = process.wait() if timeout is None else process.wait(timeout=timeout)
         except KeyboardInterrupt:
             warning = cancellation_warning(process)
             return process.returncode, True, warning
+        except subprocess.TimeoutExpired:
+            warning = cancellation_warning(process)
+            return process.returncode, False, warning or "executor timed out"
         except (OSError, subprocess.SubprocessError) as error:
             return process.returncode, False, f"could not confirm process completion: {type(error).__name__}"
         return code, False, process_group_warning(process)
@@ -619,7 +693,7 @@ class EvidenceResult(unittest.TextTestResult):
         super().addSuccess(test)
 
 
-def unittest_worker(source, directory, *additional):
+def unittest_worker(source, directory, *additional, test_class=None):
     # These are exact catalog paths. unittest discovery ignores script names with hyphens.
     paths = (source, *additional)
     parents = list(dict.fromkeys(str(path.parent) for path in paths))
@@ -631,7 +705,11 @@ def unittest_worker(source, directory, *additional):
             module = module_from_spec(spec)
             sys.modules[spec.name] = module
             spec.loader.exec_module(module)
-            suite.addTests(unittest.TestLoader().loadTestsFromModule(module))
+            loader = unittest.TestLoader()
+            if test_class:
+                suite.addTests(loader.loadTestsFromName(test_class, module))
+            else:
+                suite.addTests(loader.loadTestsFromModule(module))
         return run_unittest(suite, directory)
     finally:
         for parent in parents:
@@ -698,6 +776,35 @@ def python_cases(check):
     if catalog["schemaVersion"] != 1:
         raise ValueError("unsupported Python case catalog")
     return catalog["suites"][check["id"]]
+
+
+def portable_host(document, mode, environment):
+    """Run the existing synthetic host suite or its registered quick subset."""
+    if mode in {"host", "ci"} and (platform.system() != "Linux" or not shutil.which("bash")):
+        raise ValueError("full portable host check requires Linux and Bash")
+    check, = selected_checks(document, ["CHECK-1B-HOST"])
+    cases = python_cases(check)
+    test_class = check["portableQuickClass"] if mode == "quick" else None
+    expected = [case for case in cases if case.partition(".")[0] == test_class] if test_class else cases
+    if not expected or len(set(cases)) != len(cases) or len(cases) != check["expectedTests"]:
+        raise ValueError("invalid portable host Python case catalog")
+    source, = unittest_sources(check)
+    with tempfile.TemporaryDirectory() as work:
+        directory = Path(work)
+        command = [sys.executable, "-I", "-B", "-X", "utf8", str(Path(__file__).resolve()),
+                   "--unittest-worker", source, str(directory)]
+        if test_class:
+            command.extend(("--test-class", test_class))
+        # Android CI retains its existing job deadline for the registered host suite.
+        limit = {"quick": 60, "host": 300, "ci": None}[mode]
+        code, cancelled, warning = execute(command, directory / "process.log", environment, timeout=limit)
+        if cancelled or warning or not (directory / "unittest.json").is_file():
+            print(test_class or "host", "FAIL", 0)
+            return 1
+        evidence = unittest_evidence(directory / "unittest.json", len(expected), expected)
+        passed = code == 0 and evidence["success"]
+        print(test_class or "host", "PASS" if passed else "FAIL", evidence["ran"])
+        return 0 if passed else 1
 
 
 def build_tasks(check):
@@ -1554,11 +1661,58 @@ def run(catalog, selected, destination, environment, *, profile=None, allow_lab_
 def snapshot(summary, destination):
     assert all(row["status"] in TERMINAL for row in summary["checks"])
     summary["counts"] = dict(sorted(Counter(row["status"] for row in summary["checks"]).items()))
-    selected = [row for row in summary["checks"] if row["selected"] and row.get("applicable", True)]
-    summary["success"] = bool(summary.get("finishedAt") and summary.get("endRevision") == summary["revision"]
-                              and not any(summary.get(key) for key in ("runnerError", "revisionError", "inputError", "preparationError", "cleanupError"))
-                              and selected and all(row["status"] == "passed" for row in selected))
+    summary["reconciliation"], summary["success"] = run_verdict(summary)
     save(destination / "summary.json", summary)
+
+
+def check_applicable(check, profile, source_snapshot):
+    return not (source_snapshot and profile and check.get("requiresProjectGit"))
+
+
+def run_verdict(summary):
+    plan = summary["plan"]
+    inapplicable = set(plan["inapplicable"])
+    expected = [key for key in plan["selected"] if key not in inapplicable]
+    selected = [row for row in summary["checks"] if row["selected"] and row["id"] not in inapplicable]
+    coverage = reconcile_checks(expected, selected)
+    success = bool(coverage["success"] and summary.get("phase") == "finished" and summary.get("finishedAt")
+                   and not summary.get("activeCheck")
+                   and summary.get("revision") and summary.get("endRevision") == summary["revision"]
+                   and not any(summary.get(key) for key in RUN_ERRORS))
+    return coverage, success
+
+
+def verify_run(summary_path, summary, catalog, checks, profile):
+    plan = plan_record(catalog, checks, profile)
+    source_snapshot = summary["sourceSnapshot"]
+    plan["inapplicable"] = [check["id"] for check in checks if not check_applicable(check, profile, source_snapshot)]
+    rows = summary["checks"]
+    if (summary.get("schemaVersion") != 3 or summary.get("origin") != "local" or type(source_snapshot) is not bool
+            or summary.get("phase") not in {"preparation", "execution", "finished"}
+            or bool(summary.get("finishedAt")) != (summary["phase"] == "finished")
+            or (summary.get("revision") and bool(summary["revision"].get("sourceArchiveSha256")) != source_snapshot)
+            or summary.get("plan") != plan or [row["id"] for row in rows] != [check["id"] for check in catalog]):
+        raise ValueError("summary does not match the selected checks and catalog")
+    expected_origin = origin_for(summary["revision"], summary["runId"]) if summary["revision"] else None
+    selected = set(plan["selected"])
+    for row, check in zip(rows, catalog):
+        key = check["id"]
+        if (row.get("selected") is not (key in selected) or row["status"] not in TERMINAL
+                or row.get("applicable") is not check_applicable(check, profile, source_snapshot)
+                or (key not in selected and row["status"] != "skipped")):
+            raise ValueError("invalid check row in run summary")
+        if key in selected and row["status"] == "passed":
+            if (row.get("origin") != expected_origin or row.get("exitCode") != 0
+                    or row["execution"]["status"] != "passed" or row["execution"].get("exitCode") != 0
+                    or row["collection"]["status"] != "complete" or row["evidence"]["success"] is not True
+                    or read(summary_path.parent / key / "result.json") != row):
+                raise ValueError(f"pass lacks matching executor evidence: {key}")
+    coverage, success = run_verdict(summary)
+    if summary.get("success") is not success or summary.get("reconciliation") != coverage:
+        raise ValueError("saved run verdict contradicts the verified result")
+    return {"reconciliation": coverage, "success": success, "phase": summary["phase"],
+            "finished": bool(summary.get("finishedAt")),
+            "activeCheck": summary.get("activeCheck")}
 
 
 def run_checks(catalog, selected, destination, environment, *, profile=None, allow_lab_pcap=False,
@@ -1570,10 +1724,14 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
             source is None or not checkpoint_inputs or HEV_JVM_INPUTS not in environment
             or len(series_selected) != len(HEV_JVM_CHECKS)):
         raise ValueError("HEV/JVM comparison requires the complete authenticated host checkpoint")
-    baseline, tools, blocker = invocation_environment(profile, environment, source)
     local_id = uuid.uuid4()
+    source_snapshot = source is not None
+    plan = plan_record(catalog, [check for check in catalog if check["id"] in selected], profile)
+    plan["inapplicable"] = [check["id"] for check in catalog
+                            if check["id"] in selected and not check_applicable(check, profile, source_snapshot)]
     summary = {"schemaVersion": 3, "origin": "local", "experimentId": local_id.hex, "runId": str(local_id.int),
-               "startedAt": now(), "revision": baseline, "environment": tools, "checks": []}
+               "startedAt": now(), "phase": "preparation", "sourceSnapshot": source_snapshot,
+               "revision": None, "checks": [], "plan": plan}
     if profile:
         summary["labProfile"] = profile
     if profile or any(check["id"] in selected and check["kind"] in OWNED_KINDS for check in catalog):
@@ -1582,15 +1740,29 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
         destination.mkdir(parents=True, exist_ok=False)
     for check in catalog:
         active = check["id"] in selected
-        status, reason = eligibility(check, active, summary["environment"], baseline,
-                                     allow_lab_pcap=allow_lab_pcap, allow_lab_tun=allow_lab_tun, blocker=blocker)
-        if active and check["kind"] == HEV_JVM_KIND and profile != "host":
-            status, reason = "authorization_required", "requires the complete authenticated host checkpoint"
-        applicable = not (source is not None and profile and check.get("requiresProjectGit"))
-        summary["checks"].append({"id": check["id"], "selected": active, "status": status, "reason": reason,
-                                  "applicable": applicable,
-                                  "execution": {"status": "not_started", "exitCode": None, "problem": reason},
+        summary["checks"].append({"id": check["id"], "selected": active,
+                                  "status": "not_started" if active else "skipped",
+                                  "applicable": check_applicable(check, profile, source_snapshot),
+                                  "execution": {"status": "not_started", "exitCode": None, "problem": None},
                                   "collection": {"status": "not_started", "exitCode": None, "problem": None}})
+    record_preparation = not (resume or checkpoint_preflight)
+    if record_preparation:
+        snapshot(summary, destination)
+    try:
+        baseline, tools, blocker = invocation_environment(profile, environment, source)
+    except (OSError, ValueError, subprocess.SubprocessError, KeyboardInterrupt) as error:
+        if record_preparation:
+            summary.update(runnerError=type(error).__name__, phase="finished", finishedAt=now())
+            snapshot(summary, destination)
+        raise
+    summary.update(revision=baseline, environment=tools)
+    for check, row in zip(catalog, summary["checks"]):
+        status, reason = eligibility(check, row["selected"], tools, baseline,
+                                     allow_lab_pcap=allow_lab_pcap, allow_lab_tun=allow_lab_tun, blocker=blocker)
+        if row["selected"] and check["kind"] == HEV_JVM_KIND and profile != "host":
+            status, reason = "authorization_required", "requires the complete authenticated host checkpoint"
+        row.update(status=status, reason=reason)
+        row["execution"]["problem"] = reason
     if blocker:
         if checkpoint_preflight:
             print(json.dumps({"revision": baseline, "environment": tools, "preparationError": blocker,
@@ -1598,7 +1770,7 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
             return 1
         if resume:
             raise ValueError("existing checkpoint requires the original runnable environment")
-        summary.update(preparationError=blocker, endRevision=None, finishedAt=now())
+        summary.update(preparationError=blocker, endRevision=None, phase="finished", finishedAt=now())
         snapshot(summary, destination)
         print(blocker, file=sys.stderr)
         return 1
@@ -1645,6 +1817,7 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
         save(destination / "checkpoint.json", state)
         return False
 
+    summary["phase"] = "execution"
     snapshot(summary, destination)
     results = {row["id"]: row for row in summary["checks"]}
     try:
@@ -1685,6 +1858,9 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
                     state["activeOwner"] = attempt
                 save(destination / "checkpoint.json", state)
             directory.mkdir()
+            summary["activeCheck"] = check["id"]
+            snapshot(summary, destination)
+            began = monotonic()
             try:
                 with gradle_lock(check, can_release=lambda: not process_cleanup_unconfirmed(row)):
                     owner = {"attempt": attempt} if attempt else {}
@@ -1728,7 +1904,9 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
                     row["collection"].update(status="error", problem=problem)
             if not verify_inputs():
                 row.update(status="collection_error", originalStatus=row["status"], reason=summary["inputError"])
+            row["elapsedMs"] = round((monotonic() - began) * 1000)
             save(directory / "result.json", row)
+            summary.pop("activeCheck")
             if (state is not None and not (summary.get("revisionError") or summary.get("inputError") or summary.get("cleanupError"))
                     and row["status"] != "cancelled" and row["collection"]["status"] != "cancelled"):
                 state["completed"][check["id"]] = checkpoint_tree(directory)
@@ -1752,7 +1930,7 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
         except (OSError, ValueError, subprocess.SubprocessError) as error:
             summary["revisionError"] = f"cannot read final revision: {type(error).__name__}"
         verify_inputs()
-        summary["finishedAt"] = now()
+        summary.update(phase="finished", finishedAt=now())
         snapshot(summary, destination)
     return 0 if summary["success"] else 1
 
@@ -1760,6 +1938,8 @@ def run_checks(catalog, selected, destination, environment, *, profile=None, all
 def main():
     # Internal entry point inherited by the local child process with the run identity.
     if len(sys.argv) >= 4 and sys.argv[1] == "--unittest-worker":
+        if len(sys.argv) == 6 and sys.argv[4] == "--test-class":
+            return unittest_worker(ROOT / sys.argv[2], Path(sys.argv[3]), test_class=sys.argv[5])
         return unittest_worker(ROOT / sys.argv[2], Path(sys.argv[3]), *(ROOT / path for path in sys.argv[4:]))
     if len(sys.argv) in (3, 5) and sys.argv[1] in {"--jvm-worker", "--jvm-collect"}:
         context = None
@@ -1771,15 +1951,22 @@ def main():
     document = read(CATALOG)
     profiles = sorted(document["labProfiles"])
     parser = argparse.ArgumentParser(description=__doc__)
-    mode = parser.add_mutually_exclusive_group(required=True)
+    mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--list", action="store_true")
     mode.add_argument("--full", action="store_true")
     mode.add_argument("--only", nargs="+", default=[])
     mode.add_argument("--verify-build", type=Path, metavar="SCENARIO_DIRECTORY")
-    mode.add_argument("--plan", choices=profiles, help="list selected laboratory checks without probing")
-    mode.add_argument("--doctor", choices=profiles, help="probe prerequisites without launching scenarios")
+    mode.add_argument("--validate-plan", action="store_true", help="validate registry links and Python case declarations")
+    mode.add_argument("--portable-host", choices=("quick", "host", "ci"), help="run the registered synthetic host check")
     mode.add_argument("--qualification-host", action="store_true",
                       help="execute the host profile and retain evidence, including blocked checks")
+    inspection = parser.add_mutually_exclusive_group()
+    inspection.add_argument("--plan", nargs="?", const="", choices=["", "android-ci", *profiles],
+                            help="list a profile or an explicit --only/--full selection without probing")
+    inspection.add_argument("--doctor", nargs="?", const="", choices=["", *profiles],
+                            help="probe a profile or an explicit --only/--full selection without launching scenarios")
+    inspection.add_argument("--verify-run", type=Path, metavar="SUMMARY_JSON",
+                            help="reconcile a saved result against --only, --full or --qualification-host")
     parser.add_argument("--allow-lab-tun", action="store_true", help="allow the isolated Linux HEV TUN worker")
     parser.add_argument("--allow-lab-pcap", action="store_true", help="allow the isolated Linux capture worker")
     parser.add_argument("--output", type=Path)
@@ -1793,6 +1980,37 @@ def main():
     if "--checkpoint-receipt-fd" in sys.argv[1:]:
         parser.add_argument("--checkpoint-receipt-fd", type=int, help=argparse.SUPPRESS)
     args = parser.parse_args()
+    inspecting = args.plan is not None or args.doctor is not None or args.verify_run is not None
+    named_profile = args.plan or args.doctor
+    explicit_selection = args.only or args.full or args.qualification_host
+    if inspecting and (args.list or args.verify_build or args.validate_plan or args.portable_host or
+                       bool(named_profile) == bool(explicit_selection)):
+        parser.error("inspection requires exactly one profile or explicit selection")
+    if not inspecting and not (args.list or args.verify_build or args.validate_plan or args.portable_host or explicit_selection):
+        parser.error("select a check, profile or runner operation")
+    if inspecting and (args.checkpoint_input or args.checkpoint_preflight or args.resume or args.hev_jvm_builds):
+        parser.error("checkpoints require execution or checkpoint preflight")
+    if inspecting and (args.allow_lab_tun or args.allow_lab_pcap):
+        parser.error("laboratory launch permissions require execution or checkpoint preflight")
+    if args.plan == "android-ci":
+        try:
+            workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+            print(json.dumps(android_ci_plan(document["checks"], workflow), indent=2))
+        except (OSError, ValueError) as error:
+            print(f"cannot prepare Android CI plan: {error}", file=sys.stderr)
+            return 1
+        return 0
+    if args.validate_plan:
+        command = [sys.executable, "-B", str(ROOT / "scripts/check_test_plan.py")]
+        if args.output:
+            command.extend(("--output", str(args.output.resolve())))
+        return subprocess.run(command, cwd=ROOT, check=False).returncode
+    if args.portable_host:
+        try:
+            return portable_host(document, args.portable_host, dict(os.environ))
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            print(f"portable host check failed: {type(error).__name__}", file=sys.stderr)
+            return 1
     if args.hev_jvm_builds and not (args.qualification_host and args.snapshot and args.checkpoint_input):
         parser.error("--hev-jvm-builds requires qualification-host, an authenticated snapshot and frozen inputs")
     if (args.resume or args.checkpoint_input) and not (args.only or args.qualification_host):
@@ -1812,7 +2030,7 @@ def main():
         environment[HEV_JVM_INPUTS] = json.dumps(arguments)
         args.checkpoint_input = list(dict.fromkeys([*args.checkpoint_input, *paths]))
     if args.snapshot:
-        if args.plan or args.list:
+        if args.plan is not None or args.list or args.verify_run is not None:
             parser.error("--snapshot requires execution, --doctor or --verify-build")
         try:
             source = load_source(args.snapshot)
@@ -1826,20 +2044,24 @@ def main():
     if args.allow_lab_pcap and not (args.qualification_host or
                                     "CHECK-TEST-LAB-PCAP" in args.only):
         parser.error("--allow-lab-pcap requires --qualification-host or --only CHECK-TEST-LAB-PCAP")
-    if args.plan or args.doctor:
-        profile = args.plan or args.doctor
+    if args.plan is not None or args.doctor is not None:
+        profile = named_profile or ("host" if args.qualification_host else None)
         try:
-            plan = lab_plan(document, profile)
-            result = {"profile": profile, "checks": plan}
+            plan = selected_checks(document, args.only, full=args.full, profile=profile, snapshot=source is not None)
+            result = {"plan": plan_record(document["checks"], plan, profile), "profile": profile, "checks": plan,
+                      "executionStatus": "not_started"}
             ready = True
-            if args.doctor:
+            if args.doctor is not None:
                 baseline, tools, blocker = invocation_environment(profile, environment, source)
                 result.update(revision=baseline, environment=tools)
-                result["checks"] = [doctor_check(check, tools, baseline, blocker) for check in plan]
-                ready = result["technicalReady"] = all(
-                    row["technicalReady"] for row in result["checks"] if row["applicable"])
+                result["checks"] = [doctor_check(check, tools, baseline, blocker,
+                                                 exclude_git_for_snapshot=bool(profile))
+                                    for check in plan]
+                applicable = [row for row in result["checks"] if row["applicable"]]
+                ready = result["technicalReady"] = bool(applicable) and all(row["technicalReady"] for row in applicable)
+                result["scenarioReady"] = bool(applicable) and all(row["scenarioReady"] for row in applicable)
         except (OSError, ValueError, subprocess.SubprocessError) as error:
-            print(f"laboratory preparation error: {error}", file=sys.stderr)
+            print(f"cannot prepare selected checks: {error}", file=sys.stderr)
             return 1
         print(json.dumps(result, indent=2))
         return 0 if ready else 1
@@ -1857,8 +2079,12 @@ def main():
         return 0
     profile = "host" if args.qualification_host else None
     try:
-        selected = ({check["id"] for check in lab_plan(document, profile)} if profile else
-                    select(catalog, args.only, args.full))
+        archived = source is not None
+        if args.verify_run:
+            saved = read(args.verify_run)
+            archived = saved.get("sourceSnapshot") is True
+        plan = selected_checks(document, args.only, full=args.full, profile=profile, snapshot=archived)
+        selected = {check["id"] for check in plan}
         if args.allow_lab_tun and not profile:
             host = {check["id"]: check for check in lab_plan(document, "host")}
             if not args.checkpoint_input or not selected <= host.keys() | RUST_RESEARCH_CHECKS:
@@ -1869,10 +2095,18 @@ def main():
             for check in chosen:
                 if check["id"] in RUST_RESEARCH_CHECKS:
                     verify_host_launch(check)
-        if source is None and "CHECK-PRIVACY" in args.only:
-            selected |= select(catalog, ["CHECK-PRIVACY-WORKTREE"], False)
     except ValueError as error:
         parser.error(str(error))
+    except (OSError, KeyError, TypeError, AttributeError) as error:
+        parser.error(f"cannot read run summary: {type(error).__name__}")
+    if args.verify_run:
+        try:
+            result = verify_run(args.verify_run, saved, catalog, plan, profile)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+            print(f"run evidence invalid: {error}", file=sys.stderr)
+            return 1
+        print(json.dumps(result, indent=2))
+        return 0 if result["success"] else 1
     if not args.output:
         parser.error("--output must name a new evidence directory")
     destination = args.output.resolve()

@@ -165,22 +165,23 @@ def doctor(args, jdk, sdk):
 def quick(repo, full=False):
     if not repo:
         raise ValueError("Укажите --repo или ADPI_REPO.")
-    script = repo / ".github/scripts/test-vpn-process-recovery-host.py"
+    script = (repo / "scripts/test_runner.py").resolve()
     if not script.is_file():
-        raise ValueError("Отсутствует штатный сценарий проверки.")
-    if full and (not sys.platform.startswith("linux") or not shutil.which("bash")):
-        raise ValueError("Полный host-набор запускается в Linux с Bash.")
-    # Только в доверенной рабочей копии. Вывод дочернего процесса не попадает в сводку.
-    cmd = [sys.executable, "-I", "-B", "-X", "utf8", str(script)]
-    if not full:
-        cmd.append("ResultValidatorTest")
-    proc = subprocess.run(cmd, cwd=repo, capture_output=True, timeout=300 if full else 60)
-    match = re.search(rb"Ran (\d+) tests? in ", proc.stderr)
-    count = int(match[1]) if match else 0
-    ok = (proc.returncode == 0 and count >= (17 if full else 4)
-          and re.search(rb"(?m)^OK\r?$", proc.stderr) is not None)
-    print("host" if full else "ResultValidatorTest", "PASS" if ok else "FAIL", count)
-    return 0 if ok else 1
+        raise ValueError("В этой рабочей копии отсутствует общий раннер scripts/test_runner.py.")
+    try:
+        catalog = json.loads((repo / "scripts/test-checks.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        raise ValueError("Не удалось прочитать реестр проверок scripts/test-checks.json.") from None
+    if (not isinstance(catalog, dict) or type(catalog.get("schemaVersion")) is not int
+            or catalog["schemaVersion"] != 1 or not isinstance(catalog.get("checks"), list)):
+        raise ValueError("Несовместимый формат реестра проверок.")
+    checks = [check for check in catalog["checks"] if isinstance(check, dict) and check.get("id") == "CHECK-1B-HOST"]
+    if (len(checks) != 1 or checks[0].get("kind") != "unittest"
+            or not isinstance(checks[0].get("portableQuickClass"), str)
+            or not checks[0]["portableQuickClass"].isidentifier()):
+        raise ValueError("В этой ревизии отсутствует регистрация общего host-набора CHECK-1B-HOST для portable.")
+    command = [sys.executable, "-I", "-B", "-X", "utf8", str(script), "--portable-host", "host" if full else "quick"]
+    return subprocess.run(command, cwd=repo, check=False).returncode
 
 
 def _git(repo, *args):

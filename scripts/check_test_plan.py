@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 import re
 
-from test_runner import CATALOG, PYTHON_CASES, ROOT, build_tasks, lab_plan, read, unittest_sources
+from test_runner import CATALOG, PYTHON_CASES, ROOT, android_ci_plan, build_tasks, lab_plan, read, unittest_sources
 
 
 SCENARIO = re.compile(r"\bS1-[A-Z-]+-\d+\b")
@@ -50,6 +50,8 @@ def project():
         raise ValueError("mandatory laboratory host profile missing")
     lab_profiles = {name: [check["id"] for check in lab_plan(runner, name)]
                     for name in runner["labProfiles"]}
+    workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+    android_ci = android_ci_plan(runner["checks"], workflow)
     expected = read(PYTHON_CASES)["suites"]
     unittest_checks = {key for key, check in checks.items() if check["kind"] == "unittest"}
     if set(expected) != unittest_checks:
@@ -61,6 +63,10 @@ def project():
             ids = sorted(case for source in unittest_sources(check) for case in declarations(ROOT / source))
             if ids != sorted(expected[key]) or len(set(ids)) != check["expectedTests"] or len(ids) != len(set(ids)):
                 raise ValueError(f"Python source and explicit expected catalog differ: {key}")
+            quick_class = check.get("portableQuickClass")
+            if quick_class is not None and (len(unittest_sources(check)) != 1 or
+                                            not any(case.partition(".")[0] == quick_class for case in ids)):
+                raise ValueError(f"portable quick class is missing from the registered Python suite: {key}")
     deferred_text = (docs / "DEFERRED_VERIFICATION.md").read_text(encoding="utf-8")
     deferred = set(re.findall(r"^### (DV-1B-\d{3})\b", deferred_text, re.MULTILINE))
     seen_scenarios, seen_checks = set(), set()
@@ -97,7 +103,7 @@ def project():
         raise ValueError(f"unmapped IDs: {sorted(missing)}")
     return {"schemaVersion": 1, "scenarioCount": len(scenarios), "checkCount": len(checks),
             "expectedPythonCounts": {key: len(ids) for key, ids in expected.items()},
-            "testProfiles": sorted(profiles), "labProfiles": lab_profiles, "rows": records,
+            "testProfiles": sorted(profiles), "labProfiles": lab_profiles, "androidCi": android_ci, "rows": records,
             "scenarioDetails": scenarios, "checkDetails": checks,
             "executionStatus": "not_started", "executionAuthority": "results tied to a verified run identity"}
 

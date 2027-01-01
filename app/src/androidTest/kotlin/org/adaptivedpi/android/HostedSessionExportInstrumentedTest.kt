@@ -65,8 +65,19 @@ class HostedSessionExportInstrumentedTest {
         val saved = HostedDocumentsUi.uniqueName()
         val canceled = HostedDocumentsUi.uniqueName()
         var primary: Throwable? = null
-        var failureStage = "unknown"
+        var failureStage = "session-setup"
+        fun checkpoint(stage: String) {
+            failureStage = stage
+            try {
+                instrumentation.sendStatus(2, Bundle().apply {
+                    putString("hostedSessionProgress", stage)
+                })
+            } catch (_: RuntimeException) {
+                // A failed progress write must not change the test outcome.
+            }
+        }
         try {
+            checkpoint("session-setup")
             val downloadsBefore = downloads(automation)
             check(VpnController.state.value == VpnState.Idle)
             click(R.string.settings)
@@ -74,8 +85,11 @@ class HostedSessionExportInstrumentedTest {
             visibleAction(hasSetTextAction() and hasText("com.android.chrome", substring = true))
                 .performTextReplacement(testApp)
             click(R.string.vpn_app_transport_start)
-            acceptHostedVpnConsentAndReturn(application, automation, ui)
+            checkpoint("vpn-consent")
+            acceptHostedVpnConsentAndReturn(application, automation, ui, ::checkpoint)
+            checkpoint("engine-ready")
             compose.waitUntil(20_000) { VpnController.state.value == VpnState.EngineRunning }
+            checkpoint("baseline")
             val session = compose.runOnIdle { checkNotNull(VpnController.currentSessionId) }
             click(R.string.diagnostics)
             openSession(session)
@@ -84,7 +98,7 @@ class HostedSessionExportInstrumentedTest {
             val baseline = checkNotNull(selectedReport(session).baseline?.sample).snapshot
             click(R.string.cancel, inDialog = true)
 
-            failureStage = "echo"
+            checkpoint("echo")
             val activity = "org.adaptivedpi.android.HostedSessionEchoActivity"
             val echo = application.packageManager.getActivityInfo(ComponentName(testApp, activity), 0)
             check(echo.exported && echo.permission == Manifest.permission.DUMP)
@@ -105,19 +119,19 @@ class HostedSessionExportInstrumentedTest {
                     echoConnectionReleased(session, baseline, VpnController.transport.value)
                 }
             }
-            failureStage = "after-echo"
+            checkpoint("after-echo")
             openSession(session)
             expectCapture(R.string.session_export_baseline)
             click(R.string.session_export_after_echo, inDialog = true)
             expectCapture(R.string.session_export_after_echo)
             click(R.string.cancel, inDialog = true)
 
-            failureStage = "stop"
+            checkpoint("stop")
             click(R.string.nav_home)
             click(R.string.vpn_stop)
             compose.waitUntil(20_000) { VpnController.state.value == VpnState.Idle }
             compose.onNode(action(R.string.vpn_start)).assertExists()
-            failureStage = "save"
+            checkpoint("save")
             click(R.string.diagnostics)
             val expected = openPicker(session)
             documents.prepare(SUGGESTED, saved)
@@ -136,7 +150,7 @@ class HostedSessionExportInstrumentedTest {
             }
             val stat = downloadMetadata(automation, saved)
 
-            failureStage = "cancel"
+            checkpoint("cancel")
             check(openPicker(session).contentEquals(expected)) { "The second export selected different report bytes" }
             documents.prepare(SUGGESTED, canceled)
             documents.cancel()
@@ -266,7 +280,12 @@ class HostedSessionExportInstrumentedTest {
     }
 }
 
-private fun acceptHostedVpnConsentAndReturn(application: Context, automation: UiAutomation, ui: HostedSystemUi) {
+private fun acceptHostedVpnConsentAndReturn(
+    application: Context,
+    automation: UiAutomation,
+    ui: HostedSystemUi,
+    checkpoint: (String) -> Unit,
+) {
     check(Build.VERSION.SDK_INT == Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
     val permission = Manifest.permission.POST_NOTIFICATIONS
     val permissionBefore = application.checkSelfPermission(permission)
@@ -276,6 +295,7 @@ private fun acceptHostedVpnConsentAndReturn(application: Context, automation: Ui
     }, consent)
 
     if (permissionBefore != PackageManager.PERMISSION_GRANTED) {
+        checkpoint("notification-dialog")
         // The fresh Android 14 guest may open a second dialog after VPN consent.
         // Dismiss only this app's notification request without choosing a permission.
         val controller = "com.android.permissioncontroller"
@@ -288,6 +308,7 @@ private fun acceptHostedVpnConsentAndReturn(application: Context, automation: Ui
             "The notification permission dialog did not close"
         }
     }
+    checkpoint("vpn-return")
     ui.awaitPackage(setOf(application.packageName))
     check(application.checkSelfPermission(permission) == permissionBefore) {
         "The notification permission changed during VPN setup"

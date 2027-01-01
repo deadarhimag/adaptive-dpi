@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
 # This file is sourced only by the two addressed qualification wrappers.
+source .github/scripts/ci-progress.sh
+ci_progress_enable_checks
 
 report_hosted_export_failure() {
   local title=$1 stage=$2
   case "$title:$stage" in
+    HostedSessionExport:session-setup|HostedSessionExport:vpn-consent|HostedSessionExport:notification-dialog|\
+    HostedSessionExport:vpn-return|HostedSessionExport:engine-ready|HostedSessionExport:baseline|\
     HostedSessionExport:echo|HostedSessionExport:after-echo|HostedSessionExport:stop|\
     HostedExport:compose|HostedExport:chooser|HostedExport:font-preflight|\
     HostedSessionExport:instrument-command|HostedExport:instrument-command|\
@@ -34,7 +38,7 @@ hosted_export_failure_stage() {
   fi
   if hosted_export_cleanup_passed "$dir" &&
       [[ -f "$dir/qualification-failure-stage" && ! -L "$dir/qualification-failure-stage" ]]; then
-    for stage in guest instrument-command verification cleanup echo after-echo stop compose chooser font-preflight save cancel; do
+    for stage in guest instrument-command verification cleanup session-setup vpn-consent notification-dialog vpn-return engine-ready baseline echo after-echo stop compose chooser font-preflight save cancel; do
       if cmp -s "$dir/qualification-failure-stage" <(printf '%s\n' "$stage"); then
         printf '%s\n' "$stage"
         return
@@ -50,33 +54,61 @@ remove_hosted_export_directory() {
 
 qualify_hosted_export() {
   local title=$1 result=$2 pair_label=$3 stage=
-  local private
+  local private area=hosted-export
+  if [[ "$title" == HostedSessionExport ]]; then area=hosted-session; fi
+  ci_progress "$area" start run || true
   umask 077
-  private=$(mktemp -d "$RUNNER_TEMP/android-qualification-private.XXXXXXXX")
+  ci_progress "$area" start dispatch
+  private=$(mktemp -d "$RUNNER_TEMP/android-qualification-private.XXXXXXXX") || {
+    local status=$?
+    ci_progress "$area" failure dispatch
+    ci_progress "$area" finish-fail run
+    exit "$status"
+  }
+  ci_progress "$area" done dispatch
   trap 'remove_hosted_export_directory "$private" || true' EXIT
   trap 'exit 130' INT
   trap 'exit 143' TERM
   source .github/scripts/select-signed-qualification-input.sh
-  if ! select_qualification_input "$private" >"$private/pair.log" 2>&1; then
+  ci_progress "$area" start input || true
+  local selected=false
+  if select_qualification_input "$private" >"$private/pair.log" 2>&1; then
+    selected=true
+    ci_progress "$area" done input || true
+    ci_progress "$area" start guest || true
+  else
+    ci_progress "$area" failure input || true
+  fi
+  if ! $selected; then
     stage=input
-  elif ! ADAPTIVE_EXPORT_QUALIFICATION_DIR="$private" \
-      bash .github/scripts/test-diagnostics-on-emulator.sh --export-qualification >"$private/runner.log" 2>&1; then
+  elif ! ADAPTIVE_EXPORT_QUALIFICATION_DIR="$private" ADPI_CI_PROGRESS_FD=9 \
+      bash .github/scripts/test-diagnostics-on-emulator.sh --export-qualification 9>&2 >"$private/runner.log" 2>&1; then
     stage=$(hosted_export_failure_stage "$private")
   elif hosted_export_cleanup_failed "$private"; then
     stage=cleanup
   elif ! hosted_export_cleanup_passed "$private" ||
       ! cmp -s "$private/qualification-result" <(printf '%s\n' "$result"); then
+    ci_progress "$area" failure result || true
     stage=unknown
   fi
+  ci_progress "$area" start cleanup || true
   if remove_hosted_export_directory "$private"; then
+    ci_progress "$area" done cleanup || true
     trap - EXIT INT TERM
   else
+    if [[ -n "$stage" ]]; then
+      ci_progress "$area" secondary cleanup
+    else
+      ci_progress "$area" failure cleanup
+    fi
     stage=cleanup
   fi
   if [[ -n "$stage" ]]; then
     report_hosted_export_failure "$title" "$stage"
+    ci_progress "$area" finish-fail run || true
     exit 1
   fi
+  ci_progress "$area" finish-pass run || true
   printf '%s %s=%s checkout=%s tree=%s run=%s attempt=%s\n' \
     "$result" "$pair_label" "$qualification_pair_source" "$GITHUB_SHA" "$QUALIFIED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
 }
