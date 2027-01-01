@@ -102,14 +102,59 @@ jobs:
         run: |
           args=()
           if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
-          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" testDebugUnitTest :engine:test || {
+          trusted_gradle_checkout=false
+          gradle_receipts=()
+          if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+              checkout=$(git rev-parse HEAD 2>/dev/null) && [[ "$checkout" == "$GITHUB_SHA" ]]; then
+            trusted_gradle_checkout=true
+            trap 'for receipt in "${gradle_receipts[@]}"; do rm -f -- "$receipt" >/dev/null 2>&1 || true; done' EXIT
+          fi
+          prepare_gradle_operation() {
+            local receipt
+            export ADPI_GRADLE_CI_INVOCATION="$1"
+            unset ADPI_GRADLE_CI_RECEIPT
+            gradle_receipt=
+            gradle_args=("${args[@]}")
+            if "$trusted_gradle_checkout" && [[ -n "${RUNNER_TEMP:-}" ]] &&
+                receipt=$(mktemp "$RUNNER_TEMP/gradle-ci-task.XXXXXXXX" 2>/dev/null); then
+              gradle_receipts+=("$receipt")
+              gradle_receipt="$receipt"
+              export ADPI_GRADLE_CI_RECEIPT="$receipt"
+              gradle_args+=(--init-script .github/scripts/gradle-ci-task-result.groovy)
+            fi
+          }
+          report_gradle_operation() {
+            local status=$1 stage=unknown candidate
+            local -a stages
+            "$trusted_gradle_checkout" || return 0
+            case "$ADPI_GRADLE_CI_INVOCATION" in
+              unit-tests) stages=(test-engine test-app test-vpn test-designsystem) ;;
+              lint-apk) stages=(native-debug-arm64-v8a native-debug-x86_64
+                               native-release-arm64-v8a native-release-x86_64
+                               lint-debug lint-release apk-debug apk-release apk-android-test) ;;
+            esac
+            if (( status == 1 )) && [[ -f "$gradle_receipt" && ! -L "$gradle_receipt" ]]; then
+              for candidate in "${stages[@]}"; do
+                if cmp -s -- "$gradle_receipt" <(printf '%s:%s\n' "$ADPI_GRADLE_CI_INVOCATION" "$candidate"); then
+                  stage=$candidate
+                  break
+                fi
+              done
+            fi
+            printf '::error title=GradleBuild::stage=%s\n' "$stage" >&2 || true
+          }
+          prepare_gradle_operation unit-tests
+          ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" testDebugUnitTest :engine:test || {
             status=$?
             printf '%s\n' 'Gradle CI failure phase=unit-tests' >&2 || true
+            report_gradle_operation "$status"
             exit "$status"
           }
-          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease || {
+          prepare_gradle_operation lint-apk
+          ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease || {
             status=$?
             printf '%s\n' 'Gradle CI failure phase=lint-apk' >&2 || true
+            report_gradle_operation "$status"
             exit "$status"
           }
 
