@@ -380,6 +380,95 @@ write_basic_release() {
                 self.assertEqual(expected_operations, seen.read_text(encoding="ascii").splitlines() if seen.exists() else [])
                 self.assertEqual(0 if phase == "resource-release" else status, int((work / "release-status").read_text()))
 
+    def test_basic_post_verification_reports_first_failed_operation(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        setup, trap, _ = runner.partition("\ntrap cleanup EXIT\n")
+        _, anr_start, rest = runner.partition("\ncheck_app_anr() {\n")
+        anr_body, anr_end, _ = rest.partition("\n}\n")
+        _, verify, late_basic = runner.rpartition(
+            "\nandroid_failure_phase=verification\n"
+            "python3 .github/scripts/verify-android-test-results.py "
+        )
+        self.assertTrue(trap and anr_start and anr_end and verify)
+        shell = setup + trap + anr_start + anr_body + anr_end + r'''
+fixture_certificate=synthetic-fixture
+log_dir=.
+anr_calls=0
+git() { printf '%s\n' "$MOCK_CHECKOUT"; }
+python3() {
+  printf '%s\n' verification >> operations
+  return "$MOCK_VERIFIER"
+}
+timeout() {
+  if [[ "$*" != *" am_anr" ]]; then
+    printf '%s\n' optional-log >> operations
+    return 27
+  fi
+  anr_calls=$((anr_calls + 1))
+  printf '%s\n' "anr-$anr_calls" >> operations
+}
+awk() {
+  if [[ "$anr_calls" == 1 ]]; then
+    return "$MOCK_FIRST_ANR"
+  fi
+  return "$MOCK_SECOND_ANR"
+}
+bash() {
+  [[ "$1" == .github/scripts/test-vpn-process-recovery.sh ]] || return 99
+  printf '%s\n' recovery >> operations
+  return "$MOCK_RECOVERY"
+}
+write_basic_release() {
+  printf '%s\n' "$1" > release-status
+  return "$MOCK_RELEASE"
+}
+''' + verify + late_basic
+        sha = "a" * 40
+        after_verification = ["verification", "optional-log"]
+        full_run = after_verification + ["anr-1", "recovery", "anr-2"]
+        for mode, checkout, statuses, expected_status, phase, operation, reached in (
+            ("baseline", sha, (0, 23, 31, 37, 41), 23, "post-verification", "first-anr-check",
+             after_verification + ["anr-1"]),
+            ("baseline", sha, (0, 0, 31, 37, 41), 31, "post-verification", "process-recovery",
+             after_verification + ["anr-1", "recovery"]),
+            ("baseline", sha, (0, 0, 0, 37, 41), 37, "post-verification", "second-anr-check", full_run),
+            ("baseline", sha, (0, 0, 0, 0, 0), 0, "", "", full_run),
+            ("baseline", sha, (0, 0, 0, 0, 41), 41, "resource-release", "", full_run),
+            ("baseline", sha, (19, 23, 31, 37, 41), 19, "verification", "", ["verification"]),
+            ("baseline", "b" * 40, (0, 0, 0, 37, 0), 37, "", "", full_run),
+            ("--extended", sha, (0, 0, 0, 37, 0), 37, "post-verification", "", full_run),
+        ):
+            with self.subTest(mode=mode, statuses=statuses, trusted=checkout == sha), \
+                    tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                env = {
+                    **os.environ, "GITHUB_ACTIONS": "true", "GITHUB_SHA": sha, "MOCK_CHECKOUT": checkout,
+                    "GITHUB_OUTPUT": "step-output", "ANDROID_HOME": ".", "RUNNER_TEMP": ".",
+                    "ADAPTIVE_CI_VERIFY_BASIC_RELEASE": "true",
+                }
+                env.pop("BASH_ENV", None)
+                keys = ("VERIFIER", "FIRST_ANR", "RECOVERY", "SECOND_ANR", "RELEASE")
+                env.update({f"MOCK_{key}": str(status) for key, status in zip(keys, statuses)})
+                run = subprocess.run(
+                    [bash, "--noprofile", "--norc", "-s", "--", mode],
+                    input=shell.encode("utf-8"), cwd=work, env=env,
+                    capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(expected_status, run.returncode, run.stderr)
+                self.assertEqual(reached, (work / "operations").read_text(encoding="ascii").splitlines())
+                if mode == "baseline":
+                    release_status = 0 if phase == "resource-release" else expected_status
+                    self.assertEqual(release_status, int((work / "release-status").read_text(encoding="ascii")))
+                else:
+                    self.assertFalse((work / "release-status").exists())
+                prefix = "basic" if mode == "baseline" else "extended"
+                expected_output = [f"{prefix}_failure_phase={phase}"] if phase else []
+                if operation:
+                    expected_output.append(f"basic_failure_operation={operation}")
+                output = work / "step-output"
+                self.assertEqual(expected_output, output.read_text(encoding="ascii").splitlines() if output.exists() else [])
+
     def test_scope_keeps_instrumentation_failure_when_evidence_collection_fails(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")

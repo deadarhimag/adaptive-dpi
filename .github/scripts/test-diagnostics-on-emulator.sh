@@ -42,6 +42,12 @@ report_android_failure_phase() {
             { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
           fi
         fi
+      elif [[ "$phase" == post-verification ]]; then
+        case "$basic_failure_operation" in
+          first-anr-check|process-recovery|second-anr-check)
+            { printf 'basic_failure_operation=%s\n' "$basic_failure_operation" >> "$basic_phase_output"; } 2>/dev/null || true
+            ;;
+        esac
       fi
     fi
     if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
@@ -1081,6 +1087,11 @@ python3 .github/scripts/verify-android-test-results.py app/build/outputs/android
   "$log_dir/consent.log" "$log_dir/results.json"
 android_failure_phase=post-verification
 timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
+# Set the operation before each standalone command so errexit preserves its status.
+basic_failure_operation=first-anr-check
 check_app_anr
+basic_failure_operation=process-recovery
 bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
+basic_failure_operation=second-anr-check
 check_app_anr
+basic_failure_operation=

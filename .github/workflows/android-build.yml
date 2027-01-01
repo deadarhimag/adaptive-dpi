@@ -200,7 +200,11 @@ jobs:
                   steps.device_tests.outputs.basic_failure_operation == 'tee' && '-operation-tee' || ''
                 ) ||
                 steps.device_tests.outputs.basic_failure_phase == 'verification' && '-phase-verification' ||
-                steps.device_tests.outputs.basic_failure_phase == 'post-verification' && '-phase-post-verification' ||
+                steps.device_tests.outputs.basic_failure_phase == 'post-verification' && format('-phase-post-verification{0}',
+                  steps.device_tests.outputs.basic_failure_operation == 'first-anr-check' && '-operation-first-anr-check' ||
+                  steps.device_tests.outputs.basic_failure_operation == 'process-recovery' && '-operation-process-recovery' ||
+                  steps.device_tests.outputs.basic_failure_operation == 'second-anr-check' && '-operation-second-anr-check' || ''
+                ) ||
                 steps.device_tests.outputs.basic_failure_phase == 'resource-release' && '-phase-resource-release' || ''
                 ) || ''
               }}${{
