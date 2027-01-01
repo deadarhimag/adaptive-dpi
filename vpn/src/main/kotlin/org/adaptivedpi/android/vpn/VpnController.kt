@@ -3,6 +3,8 @@ package org.adaptivedpi.android.vpn
 import android.content.Context
 import android.content.Intent
 import android.net.VpnService
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
@@ -27,6 +29,52 @@ object VpnController {
     private val transportSnapshot = MutableStateFlow<TransportSnapshot?>(null)
     val transport = transportSnapshot.asStateFlow()
     val processIdentity get() = processId
+
+    private val terminal = MutableStateFlow<VpnSessionTerminal?>(null)
+    val sessionTerminal = terminal.asStateFlow()
+
+    internal class PollRequest(
+        val sessionId: UUID,
+        val requestedAtNanos: Long,
+        val includeBaselineFailures: Boolean,
+    ) {
+        val result = CompletableDeferred<VpnSessionPoll>()
+
+        fun accepts(sample: VpnSessionPoll, activeId: UUID?, state: VpnState): Boolean =
+            activeId == sessionId && state == VpnState.EngineRunning &&
+                sample.snapshot.sessionId == sessionId && sample.snapshot.running &&
+                sample.sampledAtNanos > requestedAtNanos &&
+                (sample.baselineFailures == null || includeBaselineFailures && sample.baselineFailures.sessionId == sessionId)
+    }
+
+    private var pollRequest: PollRequest? = null
+
+    /** Main. Ждём обычный опрос, начатый после запроса, без дополнительного обращения к движку. */
+    suspend fun captureSessionPoll(id: UUID, requestedAtNanos: Long, includeBaselineFailures: Boolean): VpnSessionPoll? {
+        if (pollRequest != null || !canReadSession(id)) return null
+        val request = PollRequest(id, requestedAtNanos, includeBaselineFailures)
+        pollRequest = request
+        return try {
+            withTimeoutOrNull(7_000) { request.result.await() }?.takeIf { canReadSession(id) }
+        } finally {
+            pollRequest = null
+        }
+    }
+
+    private fun canReadSession(id: UUID) = currentSessionId == id && state.value == VpnState.EngineRunning
+
+    internal fun pendingSessionPoll(id: String): PollRequest? =
+        pollRequest?.takeIf { it.sessionId == id.toSessionUuid() }
+
+    internal fun finishSessionPoll(request: PollRequest, sample: VpnSessionPoll) {
+        if (pollRequest === request && request.accepts(sample, currentSessionId, state.value)) {
+            request.result.complete(sample)
+        }
+    }
+
+    internal fun publishSessionTerminal(value: VpnSessionTerminal) {
+        terminal.value = value
+    }
 
     fun activityRestored(previousProcessIdentity: String) {
         lifecycle.activityRestored(previousProcessIdentity == processId)
@@ -97,7 +145,8 @@ object VpnController {
     fun stop() = lifecycle.stop()
 
     internal fun stopFromNotification(id: String) = lifecycle.stop(id, fromNotification = true)
-    internal fun attachService(id: String, stop: () -> Unit) = lifecycle.attachService(id, stop)
+    internal fun attachService(id: String, stop: (userStopAccepted: Boolean) -> Unit) =
+        lifecycle.attachService(id) { stop(lifecycle.acceptedUserStop(id)) }
     internal fun serviceStarted(id: String) = lifecycle.update(id, VpnEvent.ServiceStarted)
     internal fun selectNetwork(id: String) = lifecycle.selectNetwork(id)
     internal fun onSelectedNetworkEvent(context: SelectedNetworkContext, action: () -> Unit) =

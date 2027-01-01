@@ -106,6 +106,8 @@ internal fun AdaptiveDpiApp(
     onNotificationSettings: () -> Unit,
     phoneLocale: Locale,
     onFollowPhoneLanguage: () -> Unit,
+    onSessionExport: (() -> Unit)? = null,
+    sessionExportDialog: @Composable () -> Unit = {},
 ) {
     val diagnosticEvents = diagnosticHistory.entries
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
@@ -122,6 +124,8 @@ internal fun AdaptiveDpiApp(
     BackHandler(enabled = screen != Screen.Home) {
         screen = if (screen == Screen.About || screen == Screen.Developer) Screen.Settings else Screen.Home
     }
+
+    val event = selectedDiagnosticEvent(diagnosticEvents, selectedEventId)
 
     WindowFrame(screen, navigate = { screen = it }) { pair ->
         val links: @Composable () -> Unit = {
@@ -189,6 +193,11 @@ internal fun AdaptiveDpiApp(
             }
 
             Screen.Diagnostics -> ScreenContent(R.string.diagnostics) {
+                if (onSessionExport != null) {
+                    OutlinedButton(onClick = onSessionExport, enabled = event == null) {
+                        Text(stringResource(R.string.session_export_title))
+                    }
+                }
                 DiagnosticExport(vpnEventHistory.loaded, onBuildCombinedReport, onSaveCombinedReport, onShareCombinedReport)
                 VpnEventJournal(vpnEventHistory, onClearVpnEventHistory)
                 DiagnosticsScreen(vpnState, transport, resourcesBlocked)
@@ -214,7 +223,6 @@ internal fun AdaptiveDpiApp(
             }
         }
     }
-    val event = selectedDiagnosticEvent(diagnosticEvents, selectedEventId)
     if (event != null) {
         DiagnosticErrorDialog(
             event = event,
@@ -258,6 +266,8 @@ internal fun AdaptiveDpiApp(
         )
     } else if (event == null && selectedEventId != null) {
         DiagnosticUnavailableDialog { selectedEventId = null }
+    } else if (event == null) {
+        sessionExportDialog()
     }
 }
 

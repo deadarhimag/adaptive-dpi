@@ -17,6 +17,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
     private var operationId: String? = null
     private var stopService: (() -> Unit)? = null
     private var stopIssued = false
+    private var userStopAccepted = false
     private var selectedNetwork: SelectedNetworkContext? = null
     private var networkEpoch = 0L
     private val recordedPermissionResults = mutableSetOf<VpnEventType>()
@@ -29,6 +30,7 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
         if (blocked.value || !state.value.canStart || (restoring && state.value != VpnState.Idle)) return false
         operationId = id
         stopIssued = false
+        userStopAccepted = false
         recordedPermissionResults.clear()
         update(id, VpnEvent.ConsentRequired)
         return true
@@ -102,11 +104,14 @@ internal class VpnLifecycle(private val record: (VpnJournalEvent) -> Unit = {}) 
 
     fun stop(id: String? = operationId, fromNotification: Boolean = false) {
         if (id == null || id != operationId || !state.value.canStop || stopIssued) return
+        userStopAccepted = stopService != null && state.value != VpnState.Stopping
         stopIssued = true
         update(id, VpnEvent.StopRequested)
         record(if (fromNotification) VpnEventType.StopFromNotification else VpnEventType.StopFromApp, id)
         stopService?.invoke()
     }
+
+    fun acceptedUserStop(id: String): Boolean = id == operationId && userStopAccepted
 
     fun cleanupDelayed(id: String, step: String) {
         if (id == operationId && stopService != null && state.value.canStop) delayedStep.value = step
