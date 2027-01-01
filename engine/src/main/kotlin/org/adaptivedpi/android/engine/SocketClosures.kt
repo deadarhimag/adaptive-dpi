@@ -118,6 +118,8 @@ internal class SocketClosures {
 
     fun hasExhaustedRetries() = unconfirmed.any { it.exhausted && !it.isClosed() }
 
+    fun unconfirmedCount(): Int = unconfirmed.count { !it.isClosed() }
+
     fun snapshot() = SocketCloseSummary(closed.get(), alreadyClosed.get(), failed.get(), unknown.get(), unconfirmed.size.toLong())
 
     private companion object {

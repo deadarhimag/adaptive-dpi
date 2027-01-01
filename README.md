@@ -1,54 +1,52 @@
 # adaptive-dpi
 
-Интегрированная база проекта — `main`.
-[Преемственность проекта](docs/MIGRATION.md) описывает происхождение
-ревизий и доказательств.
+Экспериментальное Android-приложение с локальным VPN-транспортом на основе `VpnService`, HEV/lwIP и релея TCP/UDP. При запуске Android запрашивает согласие на VPN, если оно ещё не выдано. Root и внешний VPN-сервер не требуются. Автоматический анализ блокировок и обход DPI запланированы. [Архитектура](docs/ARCHITECTURE.md) · [Движок анализа](docs/ENGINE.md)
 
-Статусы этапов и границы подтверждения описаны в разделе
-[«Сейчас» дорожной карты](docs/ROADMAP.md#сейчас).
-Для конкретной задачи используйте точный SHA из задания или отчёта
-ревью и сверяйте статус по дорожной карте соответствующей ревизии.
+## Что можно проверить
 
-Наличие рабочей ветки само по себе не подтверждает приёмку или разрешение работ.
+- **«Запустить проверочный сеанс»** занимает системный слот VPN и создаёт TUN без маршрутов и DNS-серверов.
+- **«Запустить экспериментальный транспорт»** направляет через TUN только трафик самого приложения к заданному частному IPv4-адресу стенда. IPv6 для самого приложения в этом режиме блокируется.
+- **«Трафик приложения»** направляет TCP, UDP и DNS по IPv4 одного выбранного установленного пакета через локальный транспорт. Режиму нужна физическая сеть с IPv4 и IPv4 DNS. На время сеанса IPv6 выбранного пакета блокируется. При потере или смене физической сети сеанс останавливается.
 
-Android-приложение для автоматического обхода DPI без root и без внешнего сервера. Приложение само замечает, что ресурс недоступен, выясняет механизм блокировки, синтезирует меру обхода под этот ресурс и проверяет её по полученному содержимому. Как это устроено - [архитектура](docs/ARCHITECTURE.md) и [движок анализа](docs/ENGINE.md).
+Сеанс останавливается с главного экрана или из уведомления VPN. На Android 13 и новее для показа уведомления в шторке нужно разрешение системы. На экране «Диагностика» доступны состояние сеанса, журнал и экспорт отчёта. [Тракт и результаты проверок](docs/TRANSPORT.md#подтверждённые-результаты) · [Проверка на устройстве](docs/ANDROID_PHYSICAL_TESTING_RU.md)
 
-**Текущее состояние:** реализован и проверен на эмуляторе Android 14 транспорт (VPN → HEV/lwIP → локальный релей → защищённые сокеты) и режим одного приложения. Сам обход DPI ещё не реализован. План - [дорожная карта](docs/ROADMAP.md).
+Исходники для сборки находятся в ветке `main`. Результаты тестов на эмуляторе и телефоне относятся к конкретным сборкам. [Текущие этапы и открытые проверки](docs/ROADMAP.md#сейчас) · [Преемственность проекта](docs/MIGRATION.md)
 
-Этап 1 готовит универсальную транспортную платформу, включая Fast Path для исправных потоков, сетевые контракты и независимую локальную доменную фильтрацию. Целевая архитектура и фильтрация запланированы. [Архитектура](docs/ARCHITECTURE.md#fast-path) · [Подэтапы](docs/ROADMAP.md#этап-1-универсальная-транспортная-платформа).
+Подэтап 1B принят локально на восстановленной контрольной ревизии. Границы квалификации и отложенные проверки приведены в [разделе локальной приёмки](docs/ROADMAP.md#локальная-приёмка-1b). Устройства, сети и ресурсы в отчётах обозначаются обезличенными тестовыми профилями с указанием объёма подтверждённой совместимости.
 
-Кнопка «Запустить проверочный сеанс» использует TUN без маршрутов или DNS-серверов. Эксперимент со стендом захватывает один частный IPv4-адрес для самого приложения. Отдельный ручной режим «Трафик приложения» захватывает IPv4 выбранного установленного пакета, например Chrome, и блокирует IPv6 для этого пакета. Сеанс можно остановить с главного экрана и из уведомления. На Android 13 и новее для отображения уведомления в шторке требуется разрешение системы. [Проверка экспериментального тракта и Chrome на DEVICE-ANDROID-A](docs/ANDROID_PHYSICAL_TESTING_RU.md)
-
-## Сборка на компьютере №2
+## Сборка из исходников
 
 Понадобятся JDK 17, Git, Python 3.10+, Android SDK с Platform 36 и Build Tools 35.0.0 и NDK `28.2.13676358`. Установите компоненты через Android Studio SDK Manager или `sdkmanager`, примите лицензии SDK. При запуске из терминала укажите `JAVA_HOME` на JDK 17 и `ANDROID_HOME` на каталог SDK. Android Studio может сама записать путь SDK в локальный `local.properties`.
 
-На Windows разместите рабочую копию в пути без кириллицы, например `PROJECT-DIR`. AGP проверяет путь до начала сборки.
+Клонируйте [репозиторий проекта](https://github.com/deadarhimag/adaptive-dpi) и выполняйте команды из его корня. На Windows выберите путь без кириллицы. `prepare-hev.py` получает закреплённые исходники HEV и его подмодулей и подготавливает файлы для NDK. Для первой подготовки понадобится доступ к GitHub.
 
-Проект фиксирует Gradle 8.13 через Wrapper с SHA-256, Android Gradle Plugin 8.13.2, Kotlin и Compose Compiler 2.3.21, Compose BOM 2024.06.00. Эта версия BOM включает Compose UI 1.6.8 и позволяет собрать этап 1 без нативной библиотеки Graphics-Path. Устанавливать Gradle отдельно не требуется. Минимальная версия Android — API 29, версия компиляции и целевая версия — API 36. [Совместимость AGP](https://developer.android.com/build/releases/agp-8-13-0-release-notes) · [Совместимость Kotlin](https://kotlinlang.org/docs/gradle-configure-project.html) · [Состав Compose BOM](https://dl.google.com/dl/android/maven2/androidx/compose/compose-bom/2024.06.00/compose-bom-2024.06.00.pom)
+Проект фиксирует Gradle 8.13 через Wrapper с SHA-256, Android Gradle Plugin 8.13.2, Kotlin и Compose Compiler 2.3.21, Compose BOM 2024.06.00. Gradle загружается через Wrapper. Приложение рассчитано на Android 10 и новее (`minSdk = 29`), `compileSdk` и `targetSdk` равны 36, поддерживаемые ABI — `arm64-v8a` и `x86_64`. [Совместимость AGP](https://developer.android.com/build/releases/agp-8-13-0-release-notes) · [Совместимость Kotlin](https://kotlinlang.org/docs/gradle-configure-project.html) · [Соответствие версий Compose BOM](https://developer.android.com/develop/ui/compose/bom/bom-mapping)
 
 На Windows запустите Gradle Wrapper из корня репозитория.
 
 ```powershell
 python scripts/prepare-hev.py
 .\gradlew.bat testDebugUnitTest :engine:test
-.\gradlew.bat assembleDebug
+.\gradlew.bat :app:assembleDebug
 ```
 
-На Linux и macOS сначала установите право на запуск скрипта.
+На Linux и macOS сделайте Wrapper исполняемым перед запуском.
 
 ```sh
 python3 scripts/prepare-hev.py
 chmod +x ./gradlew
 ./gradlew testDebugUnitTest :engine:test
-./gradlew assembleDebug
+./gradlew :app:assembleDebug
 ```
 
 Debug APK появится в `app/build/outputs/apk/debug/app-debug.apk`. Отчёт о тестах состояний VPN находится в `vpn/build/reports/tests/testDebugUnitTest/index.html`.
 
 ## Сборка в GitHub Actions
 
-Workflow [«Сборка Android»](.github/workflows/android-build.yml) запускается при push в `main`, при pull request и вручную через **Run workflow**. После успешных тестов и сборки откройте в репозитории **Actions → Сборка Android → нужный запуск → Artifacts**. В архиве `adaptive-dpi-android-debug-<коммит>-<запуск>.<попытка>` лежат `app-debug.apk`, `app-debug-androidTest.apk`, сведения о сборке и скрипт тестирования DEVICE-ANDROID-A. На телефоне проверьте коммит и номер в **Настройки → О приложении**. [Инструкция для DEVICE-ANDROID-A](docs/ANDROID_PHYSICAL_TESTING_RU.md) · [Скачивание артефактов в GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+Процесс [«Сборка Android»](.github/workflows/android-build.yml) запускается при push в `main` и при pull request с подходящими изменениями, а также вручную через **Run workflow**. Изменение только Markdown запускает сборку, если затронута инструкция проверки на телефоне. После успешного запуска откройте **Actions → Сборка Android → нужный запуск → Artifacts**. [Скачивание артефактов в GitHub](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/download-workflow-artifacts)
+
+- `adaptive-dpi-android-debug-<SHA из 12 знаков>-<запуск>.<попытка>` содержит подписанные `app-debug.apk` и `app-debug-androidTest.apk`, сведения о сборке и комплект проверки на телефоне. В приложении коммит, номер сборки и код версии показаны в **Настройки → О приложении**. [Инструкция для DEVICE-ANDROID-A](docs/ANDROID_PHYSICAL_TESTING_RU.md)
+- `adaptive-dpi-android-release-unsigned-<SHA из 12 знаков>-<запуск>.<попытка>` содержит `app-release-unsigned.apk` и `build-info.json`. APK в этом артефакте требует подписи для установки. Публичный выпуск предусмотрен отдельным этапом. [Дорожная карта выпуска](docs/ROADMAP.md#57-выпуск)
 
 Для обновления поверх установленной версии Android требует совпадения пакета и сертификата подписи. Сравните поле «certificate SHA-256 digest» из сведений о новой сборке с результатом `apksigner verify --print-certs` для установленного APK. Путь к установленному файлу можно получить командой `adb shell pm path org.adaptivedpi.android` и скопировать `base.apk` командой `adb pull`. Это не затрагивает данные приложения. [Правила обновления Android](https://developer.android.com/google/play/app-updates)
 
@@ -68,7 +66,7 @@ keytool -genkeypair -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-
 keytool -list -v -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-debug
 ```
 
-Во вкладке **Variables** создайте `ANDROID_CI_DEBUG_CERT_SHA256` со значением строки SHA-256 сертификата из `keytool` (двоеточия и любой регистр допустимы). Workflow проверяет оба пароля и отпечаток до сборки, а затем сверяет подпись готового APK. Сборки pull request из форка завершаются с явным сообщением о недоступности подписи. Локальный Gradle продолжает использовать стандартный debug-ключ. [Настройка GitHub Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [Подпись Android-приложений](https://developer.android.com/studio/publish/app-signing)
+Во вкладке **Variables** создайте `ANDROID_CI_DEBUG_CERT_SHA256` со значением строки SHA-256 сертификата из `keytool` (двоеточия и любой регистр допустимы). Workflow проверяет оба пароля и отпечаток до сборки, а затем сверяет подпись готового APK. Для pull request из форка workflow завершает работу до сборки с сообщением о недоступности ключа. Локальная Debug-сборка использует стандартный debug-ключ. [Настройка GitHub Actions Secrets](https://docs.github.com/en/actions/how-tos/write-workflows/choose-what-workflows-do/use-secrets) · [Подпись Android-приложений](https://developer.android.com/studio/publish/app-signing)
 
 Для CI Debug `versionCode` равен `111 + GITHUB_RUN_NUMBER` в `android-build.yml` репозитория `deadarhimag/adaptive-dpi`. Код 111 подтверждён для подписанного Debug APK из прежнего CI 48068550909. Первый запуск даёт 112. Повторная попытка сохраняет номер запуска и код, а следующий запуск увеличивает код на единицу. Сборка отклоняется при коде выше 2 100 000 000. Локальные APK и CI Release сохраняют код версии 25. Перед первой поставкой и при переносе сборки в другой workflow или репозиторий заново сверяйте коды ранее выданных APK. Сверьте код версии в метаданных двух последовательных APK или по `build-info.txt`. Подпись проверьте отдельно командой `apksigner verify --print-certs`. Для обновления нужны тот же пакет, совместимый сертификат и код версии без понижения. [Номера запусков GitHub Actions](https://docs.github.com/en/actions/reference/workflows-and-actions/variables) · [Версии Android-приложения](https://developer.android.com/studio/publish/versioning)
 
@@ -78,7 +76,8 @@ keytool -list -v -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-deb
 - `designsystem` — общая тема и компоненты интерфейса.
 - `vpn` — Android-адаптеры: `VpnService`, согласие, уведомление, наблюдение за сетью, политика сокетов, нативная часть (HEV, JNI), диагностика.
 - `engine` — платформенно-независимый тракт: локальный релей SOCKS5 и исходящий TCP/UDP-транспорт. [Транспорт](docs/TRANSPORT.md)
-- `analysis` — движок анализа (планируется). [Движок](docs/ENGINE.md)
+
+Отдельный модуль `analysis` предусмотрен [проектом движка](docs/ENGINE.md).
 
 ## Документация
 
@@ -88,6 +87,7 @@ keytool -list -v -storetype JKS -keystore $ciKeystore -alias adaptive-dpi-ci-deb
 - [Операции](docs/OPERATIONS.md) — каталог операций обхода и их возможность без root.
 - [Доменная фильтрация](docs/DOMAIN_FILTERING.md) — план правил, мирового каталога, локального хранения и обновлений.
 - [Тестирование](docs/TESTING.md) — уровни проверки, DPI-стенд, критерии приёмки.
-- [Дорожная карта](docs/ROADMAP.md) — этапы, задачи, что удаляется из кода.
+- [Перенос Android CI](tools/android-ci-portable/README.md) — подготовка хоста и ВМ, сравнение окружений и быстрые проверки без эмулятора.
+- [Дорожная карта](docs/ROADMAP.md) — этапы и критерии приёмки.
 - [Лицензии](docs/DEPENDENCIES_AND_LICENSES.md) — сторонние компоненты.
-- [Проверка на DEVICE-ANDROID-A](docs/ANDROID_PHYSICAL_TESTING_RU.md) — пошаговая инструкция.
+- [Проверка на физическом Android](docs/ANDROID_PHYSICAL_TESTING_RU.md) — пошаговая инструкция.

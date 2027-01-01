@@ -6,11 +6,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -20,10 +18,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.dp
 import org.adaptivedpi.android.AppSettings
 import org.adaptivedpi.android.AppearanceState
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.Palette
+import org.adaptivedpi.android.designsystem.SettingsRadioRow
 import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.designsystem.ThemeMode
 
@@ -49,7 +49,9 @@ internal fun AppearanceControls(mode: ThemeMode, onModeChange: (ThemeMode) -> Un
         Text(stringResource(R.string.theme), style = MaterialTheme.typography.titleMedium)
         Column(Modifier.selectableGroup()) {
             for (choice in ThemeMode.entries) {
-                AppearanceOption(choice == mode, stringResource(choice.label())) { onModeChange(choice) }
+                SettingsRadioRow(selected = choice == mode, onClick = { onModeChange(choice) }) {
+                    Text(stringResource(choice.label()))
+                }
             }
         }
         if (ui != null) {
@@ -57,15 +59,18 @@ internal fun AppearanceControls(mode: ThemeMode, onModeChange: (ThemeMode) -> Un
             Text(stringResource(R.string.appearance_palette), style = MaterialTheme.typography.titleMedium)
             Column(Modifier.selectableGroup()) {
                 for (palette in Palette.entries) {
-                    AppearanceOption(palette == appearance.palette, stringResource(palette.label())) {
-                        ui.settings.savePalette(palette)
+                    SettingsRadioRow(
+                        selected = palette == appearance.palette,
+                        onClick = { ui.settings.savePalette(palette) },
+                    ) {
+                        Text(stringResource(palette.label()))
                     }
                 }
             }
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = Spacing.touchTarget)
+                    .heightIn(min = 48.dp)
                     .toggleable(
                         value = appearance.blackInDark,
                         role = Role.Switch,
@@ -89,31 +94,6 @@ internal fun AppearanceControls(mode: ThemeMode, onModeChange: (ThemeMode) -> Un
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-    }
-}
-
-@Composable
-internal fun appearanceSummary(mode: ThemeMode): String {
-    val modeLabel = stringResource(mode.label())
-    val state = LocalAppearance.current?.state ?: return modeLabel
-    if (state.readFailed) return stringResource(R.string.appearance_read_summary)
-    val paletteLabel = stringResource(state.value.palette.label())
-    val summary = stringResource(R.string.appearance_summary, modeLabel, paletteLabel)
-    return if (state.value.blackInDark) stringResource(R.string.appearance_summary_black, summary) else summary
-}
-
-@Composable
-private fun AppearanceOption(selected: Boolean, label: String, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = Spacing.touchTarget)
-            .selectable(selected, onClick = onClick, role = Role.RadioButton),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(Spacing.md),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(label, Modifier.weight(1f))
     }
 }
 

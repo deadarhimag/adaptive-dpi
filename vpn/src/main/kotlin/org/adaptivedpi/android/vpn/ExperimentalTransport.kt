@@ -21,6 +21,7 @@ import org.adaptivedpi.android.vpn.diagnostics.CleanupIssue
 import org.adaptivedpi.android.vpn.diagnostics.CleanupStep
 import org.adaptivedpi.android.vpn.diagnostics.ExceptionKind
 import org.adaptivedpi.android.vpn.diagnostics.VpnCleanupDetails
+import org.adaptivedpi.android.vpn.diagnostics.transportCountPrefix
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.io.FileDescriptor
@@ -62,6 +63,7 @@ data class TransportSnapshot(
     val sessionId: UUID? = null,
     val finalized: Boolean = false,
 ) {
+    val errorsCountPrefix: String get() = errors.transportCountPrefix()
     val transferred get() = tunSentPackets > 0 && tunReceivedPackets > 0 && sentBytes > 0 && receivedBytes > 0
 }
 
@@ -92,7 +94,12 @@ internal class ExperimentalTransport(
     private val failures = diagnostics.reporter()
     private val observer = NativeTransportObserver(diagnostics)
     private val drainLock = ReentrantLock()
-    private val outbound = OutboundTransport(maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures)
+    private val outbound = OutboundTransport(
+        maxSockets = sessionLimit, readTimeoutMillis = 60_000, failures = failures,
+        observeTcpPrepare = target?.let { TransportTestHooks.tcpPrepareObserver(diagnostics.id) },
+        closeOutboundSocket = TransportTestHooks.outboundSocketClose(),
+        observeTcpWrite = target?.let { TransportTestHooks.outboundTcpWriteObserver(diagnostics.id) },
+    )
     private val relay: HevLoopbackRelay
     private var worker: Thread? = null
     val finished = CompletableDeferred<Unit>()
@@ -112,7 +119,16 @@ internal class ExperimentalTransport(
         try {
             requirePreviousTransportReleased()
             outbound.updateNetwork(VpnOutboundSocketPolicy(service, network))
-            relay = HevLoopbackRelay(outbound, target, sessionLimit, failures, diagnostics.flowObserver, onFailure)
+            relay = HevLoopbackRelay(
+                outbound, target, sessionLimit, failures,
+                TransportTestHooks.observeTcpOutcomes(target, diagnostics.id, diagnostics.flowObserver),
+                observeTcpRequest = target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) },
+                repeatedObserver = TransportTestHooks.repeatedRelayObserver(diagnostics.id),
+                onTcpFirstRead = TransportTestHooks.tcpFirstRead(target, diagnostics.id),
+                observeTcpAdmission = target?.let { TransportTestHooks.longTcpAdmissionObserver(diagnostics.id) },
+                onListenerFailure = onFailure,
+            )
+            target?.let { TransportTestHooks.repeatedRelayReady(diagnostics.id, it, relay.port) }
         } catch (error: Throwable) {
             runCatching(outbound::close).exceptionOrNull()?.let(error::addSuppressed)
             runCatching { check(HevBridge.release(token)) }.exceptionOrNull()?.let(error::addSuppressed)

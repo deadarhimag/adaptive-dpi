@@ -35,6 +35,17 @@ class NativeTransportObserverTest {
     }
 
     @Test
+    fun legacyAndTruncatedNativeFramesDoNotPublishCounters() {
+        val session = TransportSessionDiagnostics(UUID.randomUUID(), null)
+        val observer = NativeTransportObserver(session)
+        observer.accept(longArrayOf(42, 0, 0, 3, 0, 2, 0))
+        observer.accept(longArrayOf(0, 42, 0, 0, 3, 0, 2, 0, 6))
+        observer.accept(longArrayOf(-1, 42, 0, 0, 3, 0, 2, 0))
+        assertEquals(0L, session.total)
+        assertEquals(0L, session.summary().dropped)
+    }
+
+    @Test
     fun expectedOutcomesDoNotCountAsProblemsButALaterSetupFailureDoes() {
         val session = TransportSessionDiagnostics(UUID.randomUUID(), null)
         val site = TransportSite(TransportSubsystem.TCP, TransportOperation.READ, TransportProtocol.TCP)

@@ -72,6 +72,7 @@ class LogClearTest {
         now = 60
         val restarted = center()
         assertTrue(restarted.recovered.isEmpty())
+        assertTrue(restarted.errorReport.entries.isEmpty())
         val late = oldExit.copy(pid = 4, timestampMillis = 59)
         restarted.recordProcessExits(oldSystemRecords + late)
         assertEquals(listOf(ExitReasonReader.idOf(late)), restarted.events.value.map { it.id })
@@ -97,13 +98,31 @@ class LogClearTest {
         assertTrue(center.clearLogs(null) { emptyList() })
     }
 
+    @Test fun clearsRecoveryReadFailureFromPublishedHistory() {
+        val directory = folder.newFolder("diagnostics")
+        val snapshots = mutableListOf<DiagnosticErrorReportSnapshot>()
+        val center = DiagnosticCenter(
+            DiagnosticJournal(directory), "1", 36, "16",
+            onErrorHistoryChanged = { snapshots.add(it) },
+            notify = { true },
+        )
+        val unreadableMarker = File(directory, "active-vpn").apply { assertTrue(mkdir()) }
+        center.clearActive(UUID.randomUUID())
+        assertTrue(snapshots.last().recoveryReadFailed)
+        assertTrue(unreadableMarker.delete())
+
+        assertTrue(center.clearLogs(null) { emptyList() })
+        assertEquals(DiagnosticErrorReportSnapshot(historyRead = true), snapshots.last())
+        assertEquals(center.errorReport, snapshots.last())
+    }
+
     @Test fun nativeBatchAndTransportSummaryBeforeClearStayOutOfLaterExports() = runBlocking {
         val directory = folder.newFolder("transport")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         val entered = CountDownLatch(1)
         val proceed = CountDownLatch(1)
         var epoch = 0L
-        fun make() = TransportJournal(scope, batchMillis = 60_000, directoryProvider = { directory }, resetNative = {
+        fun make() = TransportJournal(scope, batchMillis = 60_000, resetNative = {
             entered.countDown()
             check(proceed.await(5, TimeUnit.SECONDS))
             ++epoch
@@ -173,7 +192,7 @@ class LogClearTest {
         val directory = folder.newFolder("flow")
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         try {
-            val journal = TransportJournal(scope, batchMillis = 60_000, directoryProvider = { directory }) {
+            val journal = TransportJournal(scope, batchMillis = 60_000) {
                 TransportLogStore(directory)
             }
             val session = TransportSessionDiagnostics(UUID.randomUUID(), journal)

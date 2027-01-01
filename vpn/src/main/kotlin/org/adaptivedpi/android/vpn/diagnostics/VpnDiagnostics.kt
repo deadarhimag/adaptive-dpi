@@ -40,9 +40,11 @@ object VpnDiagnostics {
     private var notifications: CriticalNotifications? = null
     private var readExits: (() -> List<ProcessExitRecord>)? = null
     @Volatile private var center: DiagnosticCenter? = null
-    val unreadableRecords get() = center?.unreadableRecords ?: 0L
+    val errorReport get() = center?.errorReport ?: DiagnosticErrorReportSnapshot()
 
     val events = current.asStateFlow()
+    private val currentErrorHistory = MutableStateFlow(DiagnosticErrorReportSnapshot())
+    val errorHistory = currentErrorHistory.asStateFlow()
 
     @Synchronized
     fun install(context: Context) {
@@ -53,6 +55,7 @@ object VpnDiagnostics {
 
     private fun restore(app: Context): DiagnosticCenter {
         val dispatcher = CriticalNotifications(app)
+        val stopEvidence = VpnEventStore.inAppDirectory(app.noBackupFilesDir)
         val version = runCatching {
             @Suppress("DEPRECATION")
             app.packageManager.getPackageInfo(app.packageName, 0).versionName
@@ -67,8 +70,10 @@ object VpnDiagnostics {
             version,
             Build.VERSION.SDK_INT,
             Build.VERSION.RELEASE,
-            current,
-            dispatcher::post,
+            current = current,
+            completedStop = stopEvidence::hasCompletedStop,
+            onErrorHistoryChanged = { currentErrorHistory.value = it },
+            notify = dispatcher::post,
         )
         center = initialized
         notifications = dispatcher

@@ -1,9 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="theme">Theme</string>
-    <string name="theme_system">System</string>
-    <string name="theme_light">Light</string>
-    <string name="theme_dark">Dark</string>
     <string name="appearance_palette">Palette</string>
     <string name="palette_classic">Classic</string>
     <string name="palette_ocean">Ocean</string>
@@ -12,10 +8,8 @@
     <string name="palette_amber">Amber</string>
     <string name="appearance_black">AMOLED black background in dark mode</string>
     <string name="appearance_read_error">Could not read settings. Using the system theme with the Classic palette.</string>
-    <string name="appearance_read_summary">Appearance settings unavailable</string>
     <string name="appearance_retry">Retry reading</string>
     <string name="appearance_write_error">Could not save appearance. Restored the last saved choice.</string>
     <string name="appearance_saving">Saving appearance…</string>
-    <string name="appearance_summary">%1$s · %2$s</string>
-    <string name="appearance_summary_black">%1$s · AMOLED</string>
+    <string name="theme_save_failed">Could not confirm that the theme was saved</string>
 </resources>

@@ -12,17 +12,31 @@ expected="${expected//:/}"
 expected="${expected,,}"
 android_results="${ANDROID_TEST_RESULTS_JSON:-}"
 extended_results="${EXTENDED_ANDROID_TEST_RESULTS_JSON:-}"
+qualification_input=false
+if [[ ${7:-} == --qualification-input ]]; then
+  qualification_input=true
+  parent=$(dirname -- "$destination")
+  if [[ $# != 7 || "${GITHUB_ACTIONS:-}" != true ||
+        "$destination" != "${RUNNER_TEMP:?}"/android-qualification-private.????????/pair ||
+        ! -d "$parent" || -L "$parent" || -e "$destination" || -L "$destination" ||
+        -n "$android_results" || -n "$extended_results" ]]; then
+    echo "Недопустимый приватный вход проверки пары APK." >&2
+    exit 1
+  fi
+elif [[ $# != 6 ]]; then
+  exit 2
+fi
 if [[ "${GITHUB_ACTIONS:-}" == true || -n "$expected" ]]; then
   if [[ ! "$expected" =~ ^[0-9a-f]{64}$ ]]; then
     echo "Для CI APK требуется закреплённый ANDROID_CI_DEBUG_CERT_SHA256." >&2
     exit 1
   fi
 fi
-if [[ "${GITHUB_ACTIONS:-}" == true && ! -s "$android_results" ]]; then
+if [[ "${GITHUB_ACTIONS:-}" == true && "$qualification_input" == false && ! -s "$android_results" ]]; then
   echo "Для публикации APK необходим подтверждённый отчёт Android-тестов." >&2
   exit 1
 fi
-if [[ "${GITHUB_ACTIONS:-}" == true && ! -s "$extended_results" ]]; then
+if [[ "${GITHUB_ACTIONS:-}" == true && "$qualification_input" == false && ! -s "$extended_results" ]]; then
   echo "Для публикации APK необходим подтверждённый отчёт расширенных Android-тестов." >&2
   exit 1
 fi
@@ -108,7 +122,7 @@ if [[ -n "$expected" && "$fingerprint" != "$expected" ]]; then
 fi
 for file in "$apk" "$test_apk"; do
   if [[ "$(python3 scripts/apk-certificate.py "$file")" != "$fingerprint" ]]; then
-    echo "Подпись APK не удалось прочитать средством проверки для DEVICE-ANDROID-A." >&2
+    echo "Подпись APK не удалось прочитать средством проверки для эталонного Android." >&2
     exit 1
   fi
 done
@@ -129,6 +143,8 @@ print(summary["executed"])
 PY
   )
   checks="JVM, lint debug/release и Android: $count тестов на эмуляторе, ошибок 0, пропусков 0"
+elif $qualification_input; then
+  checks='Проверена подписанная пара для адресного запуска. Публикационная квалификация отсутствует.'
 else
   checks='Тесты CI: сведения отсутствуют'
 fi
@@ -153,14 +169,21 @@ fi
   sha256sum app-debug.apk app-debug-androidTest.apk
 } > build-info.txt
 python3 - "$revision" "$build_number" "$fingerprint" "$checks" "$android_results" "$extended_results" \
-  "${package_info%%$'\n'*}" "${test_info%%$'\n'*}" > build-info.json <<'PY'
+  "${package_info%%$'\n'*}" "${test_info%%$'\n'*}" "$qualification_input" > build-info.json <<'PY'
 from pathlib import Path
 import hashlib
 import json
 import re
 import sys
 
-commit, build, certificate, checks, android_results, extended_results, app_info, test_info = sys.argv[1:]
+arguments = sys.argv[1:]
+if len(arguments) not in (8, 9):
+    sys.exit("Некорректное число аргументов проверки APK.")
+
+commit, build, certificate, checks, android_results, extended_results, app_info, test_info = arguments[:8]
+qualification_input = arguments[8] if len(arguments) == 9 else "false"
+if qualification_input not in ("true", "false"):
+    sys.exit("Недопустимый режим проверки APK.")
 
 def apk_info(name, badging):
     package, code, version = re.match(r"package: name='([^']+)' versionCode='(\d*)' versionName='([^']*)'", badging).groups()
@@ -185,7 +208,11 @@ test.update(targetPackage=app["package"], runner="androidx.test.runner.AndroidJU
 result = json.loads(Path(android_results).read_text(encoding="utf-8")) if android_results else None
 info = {"commit": commit, "build": build, "certificateSha256": certificate,
         "checks": checks, "androidTests": result, "app": app, "test": test}
+if qualification_input == "true":
+    info["qualificationInputOnly"] = True
 if extended_results:
     info["extendedAndroidTests"] = json.loads(Path(extended_results).read_text(encoding="utf-8"))
+elif build == "local":
+    info["extendedAndroidTests"] = None
 print(json.dumps(info, ensure_ascii=False, indent=2))
 PY

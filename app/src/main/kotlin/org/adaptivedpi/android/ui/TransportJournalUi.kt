@@ -16,9 +16,12 @@ import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 @Composable
 internal fun TransportJournalPanel(
     journal: TransportJournalView,
+    preview: List<String>?,
     preparing: Boolean,
-    exportEnabled: Boolean = true,
-    onExport: () -> Unit,
+    onPrepare: () -> Unit,
+    onSave: (List<String>) -> Unit,
+    onShare: (List<String>) -> Unit,
+    onCancel: (List<String>) -> Unit,
 ) {
     var visible by rememberSaveable { mutableIntStateOf(15) }
     AdaptivePanel {
@@ -47,7 +50,7 @@ internal fun TransportJournalPanel(
     }
     AdaptivePanel {
         Text(stringResource(R.string.transport_journal), style = MaterialTheme.typography.titleMedium)
-        OutlinedButton(onClick = onExport, enabled = journal.ready && !preparing && exportEnabled) {
+        OutlinedButton(onClick = onPrepare, enabled = journal.ready && !preparing && preview == null) {
             Text(stringResource(R.string.transport_export))
         }
         Text(stringResource(R.string.transport_privacy), style = MaterialTheme.typography.bodySmall)
@@ -59,5 +62,13 @@ internal fun TransportJournalPanel(
             OutlinedButton(onClick = { visible += 15 }) { Text(stringResource(R.string.transport_show_more)) }
         }
     }
-    if (preparing) Text(stringResource(R.string.transport_loading))
+    preview?.let { snapshot ->
+        DiagnosticExportDialog(
+            R.string.transport_export,
+            onSave = { onSave(snapshot) },
+            onShare = { onShare(snapshot) },
+            onCancel = { onCancel(snapshot) },
+            closeOnAction = false,
+        )
+    }
 }

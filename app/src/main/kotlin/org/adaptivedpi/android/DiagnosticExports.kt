@@ -17,7 +17,6 @@ import java.nio.file.LinkOption
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.BasicFileAttributes
-import java.security.MessageDigest
 
 class DiagnosticFileProvider : FileProvider()
 
@@ -95,7 +94,7 @@ internal object DiagnosticExports {
     fun shareTransportJournal(context: Context, report: List<String>): Intent =
         shareIntent(context, prepareTransportShare(context, report))
 
-    data class ShareDraft(val file: File, val label: String)
+    data class ShareDraft(val file: File, val label: String, val epoch: Long)
 
     @Synchronized
     fun prepareShare(context: Context, fileName: String, report: String, epoch: Long = this.epoch): ShareDraft =
@@ -143,7 +142,7 @@ internal object DiagnosticExports {
 
     /**
      * Показанный пользователю снимок общего отчёта на время системного диалога сохранения.
-     * Файл приватный и переживает гибель процесса; в состоянии Activity хранятся ID с отпечатком и ключ, без текста.
+     * Файл приватный и переживает гибель процесса; в состоянии Activity хранятся ID и ключ, без текста.
      */
     @Synchronized
     fun storePending(context: Context, report: String, name: String = "${java.util.UUID.randomUUID()}.txt", epoch: Long = this.epoch): String {
@@ -207,28 +206,6 @@ internal object DiagnosticExports {
         }.all { it } }
     }.getOrDefault(false)
 
-    fun fingerprint(report: String): String =
-        MessageDigest.getInstance("SHA-256").digest(report.toByteArray(Charsets.UTF_8))
-            .joinToString("") { "%02x".format(it) }
-
-    fun expectedFingerprint(id: String): String? {
-        val parts = id.split(':')
-        if (parts.size != 4 || parts[0] != "snapshot" || parts[1].isEmpty() ||
-            !pendingName.matches(parts[3])) return null
-        return parts[2].takeIf { it.matches(Regex("[0-9a-f]{64}")) }
-    }
-
-    // Читаем ровно тот файл, который будет возвращён в Ready после явного повтора.
-    @Synchronized
-    fun reviewPending(context: Context, name: String): String? {
-        val file = when (inspectPrepared(context, name)) {
-            PreparedSnapshot.Ready -> name
-            PreparedSnapshot.Interrupted -> "$name.writing"
-            PreparedSnapshot.Missing, PreparedSnapshot.Invalid -> return null
-        }
-        return File(pendingDirectory(context) ?: return null, file).readText(Charsets.UTF_8)
-    }
-
     fun readPending(context: Context, name: String): String? = pendingFile(context, name)?.readText(Charsets.UTF_8)
 
     fun hasPending(context: Context, name: String): Boolean = pendingFile(context, name) != null
@@ -237,7 +214,8 @@ internal object DiagnosticExports {
         pendingName.matches(name) && pendingDirectory(context)?.let { File(it, "$name.writing").isFile } == true
 
     @Synchronized
-    fun cancelPending(context: Context, name: String): Boolean {
+    fun cancelPending(context: Context, name: String, epoch: Long = this.epoch): Boolean {
+        if (epoch != this.epoch) return true
         if (hasInterruptedWrite(context, name)) return false
         deletePending(context, name)
         return true
@@ -254,7 +232,8 @@ internal object DiagnosticExports {
 
     // Переименование фиксирует попытку до первого обращения к внешнему поставщику.
     @Synchronized
-    fun claimWrite(context: Context, name: String): WriteClaim {
+    fun claimWrite(context: Context, name: String, epoch: Long = this.epoch): WriteClaim {
+        if (epoch != this.epoch) return WriteClaim.Missing
         require(pendingName.matches(name))
         val directory = pendingDirectory(context) ?: return WriteClaim.Missing
         val writing = File(directory, "$name.writing")
@@ -271,7 +250,8 @@ internal object DiagnosticExports {
     fun inspectPrepared(context: Context, name: String): PreparedSnapshot = inspectPrepared(context, name, retry = false)
 
     @Synchronized
-    fun armRetry(context: Context, name: String): PreparedSnapshot = inspectPrepared(context, name, retry = true)
+    fun armRetry(context: Context, name: String, epoch: Long = this.epoch): PreparedSnapshot =
+        if (epoch == this.epoch) inspectPrepared(context, name, retry = true) else PreparedSnapshot.Missing
 
     private fun inspectPrepared(context: Context, name: String, retry: Boolean): PreparedSnapshot {
         if (pendingUnavailable || !pendingName.matches(name)) return PreparedSnapshot.Invalid
@@ -303,7 +283,8 @@ internal object DiagnosticExports {
     }
 
     @Synchronized
-    fun deletePending(context: Context, name: String) {
+    fun deletePending(context: Context, name: String, epoch: Long = this.epoch) {
+        if (epoch != this.epoch) return
         retained.remove(name)
         if (pendingUnavailable || !pendingName.matches(name)) return
         val directory = pendingDirectory(context) ?: return
@@ -330,7 +311,7 @@ internal object DiagnosticExports {
         try {
             file.bufferedWriter(Charsets.UTF_8).use(write)
             prepared = true
-            return ShareDraft(file, fileName)
+            return ShareDraft(file, fileName, epoch)
         } finally {
             if (!prepared) file.delete()
         }
@@ -340,6 +321,7 @@ internal object DiagnosticExports {
     fun shareIntent(context: Context, draft: ShareDraft, onHandoff: ((File) -> Unit)? = null): Intent {
         val file = File(draft.file.parentFile, draft.label.removeSuffix(".txt") + "-${java.util.UUID.randomUUID()}.txt")
         try {
+            check(draft.epoch == epoch)
             Files.move(draft.file.toPath(), file.toPath())
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.diagnostic-reports", file, draft.label)
             val intent = Intent(Intent.ACTION_SEND)

@@ -1,11 +1,10 @@
 package org.adaptivedpi.android.vpn.diagnostics
 
 import org.adaptivedpi.android.vpn.VpnState
+import org.adaptivedpi.android.vpn.storage.writeAtomicFile
 import java.io.File
-import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.NoSuchFileException
-import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
 import java.util.UUID
 import java.util.concurrent.TimeUnit
@@ -28,7 +27,11 @@ internal class DiagnosticJournal(
         private set
     var clearedProcessExits: Set<UUID> = emptySet()
         private set
-    val unreadableRecords: Long get() = listOf(historyLosses, crash.losses, active.losses)
+    val recoveryReadFailed get() = crash.readFailed || active.readFailed
+    val unreadableHistoryRecords get() = historyLosses
+    val unreadableRecords get() = unreadableRecordsWithHistory(historyLosses)
+
+    fun unreadableRecordsWithHistory(history: Long): Long = listOf(history, crash.losses, active.losses)
         .fold(0L) { total, loss -> total + loss.coerceAtMost(Long.MAX_VALUE - total) }
 
     init {
@@ -44,8 +47,13 @@ internal class DiagnosticJournal(
         var cleared = emptySet<UUID>()
         val history = readEvents(journal) { index, line ->
             if (index <= 2 && line.startsWith(CLEARED_EXITS_PREFIX)) {
-                cleared = line.removePrefix(CLEARED_EXITS_PREFIX).split(',').mapTo(mutableSetOf(), UUID::fromString)
-                true
+                val parsed = runCatching {
+                    line.removePrefix(CLEARED_EXITS_PREFIX).split(',').mapTo(mutableSetOf(), UUID::fromString)
+                }.getOrNull()
+                if (parsed == null || cleared.isNotEmpty()) false else {
+                    cleared = parsed
+                    true
+                }
             } else if (index > 2 || !line.startsWith(EXIT_IDS_PREFIX)) false else {
                 val parsed = runCatching {
                     line.removePrefix(EXIT_IDS_PREFIX).split(',').map(UUID::fromString)
@@ -85,15 +93,18 @@ internal class DiagnosticJournal(
         return elapsed < maxAgeMillis
     }
 
-    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds) {
+    fun write(events: List<DiagnosticEvent>, exitIds: List<UUID> = processExitIds): List<DiagnosticEvent> {
         val header = diagnosticLossHeader(historyLosses) + clearedExitsHeader() + exitIdsHeader(exitIds)
-        writeFile(journal, header, bounded(events, exitIds))
+        val retained = bounded(events, exitIds)
+        writeFile(journal, header, retained)
         processExitIds = exitIds
+        return retained
     }
 
     fun writeCrash(event: DiagnosticEvent) = crash.replace(event)
     fun markActive(event: DiagnosticEvent) = active.replace(event)
-    fun clearCrash() = crash.replace(null)
+    fun clearCrashIfUnchanged(expected: DiagnosticEvent) = crash.clearIfUnchanged(expected)
+    fun clearActiveIfUnchanged(expected: DiagnosticEvent) = active.clearIfUnchanged(expected)
     fun clearActive() = active.replace(null)
 
     fun clearHistory(clearedExits: Set<UUID>) {
@@ -139,20 +150,27 @@ internal class DiagnosticJournal(
         private val file = File(directory, name)
         @Volatile var losses = 0L
             private set
+        @Volatile var readFailed = false
+            private set
 
         @Synchronized
         fun read(accept: (DiagnosticEvent) -> Boolean = { true }): DiagnosticEvent? {
-            val rows = readEvents(file)
+            val rows = readRows()
             val entry = rows.entries.firstOrNull()?.takeIf(accept)
-            losses = rows.losses
             if (rows.damaged || rows.entries.isNotEmpty() && entry == null) runCatching { write(entry) }
             return entry
         }
 
         @Synchronized
         fun replace(event: DiagnosticEvent?) {
-            losses = readEvents(file).losses
+            readRows()
             write(event)
+        }
+
+        // Сверка и очистка используют тот же монитор, что и запись новой метки.
+        @Synchronized
+        fun clearIfUnchanged(expected: DiagnosticEvent) {
+            if (readRows().entries.firstOrNull() == expected) write(null)
         }
 
         @Synchronized
@@ -160,6 +178,17 @@ internal class DiagnosticJournal(
             deleteDiagnosticFile(File(directory, "${file.name}.tmp"))
             if (event == null) deleteDiagnosticFile(file) else writeFile(file, "", listOf(event))
             losses = 0
+            readFailed = false
+        }
+
+        private fun readRows(): DiagnosticLines<DiagnosticEvent> = try {
+            readEvents(file).also {
+                losses = it.losses
+                readFailed = false
+            }
+        } catch (error: Exception) {
+            readFailed = true
+            throw error
         }
 
         private fun write(event: DiagnosticEvent?) {
@@ -256,18 +285,4 @@ internal fun <T> readDiagnosticLines(
     return DiagnosticLines(entries, losses, damaged)
 }
 
-internal fun writeDiagnosticFile(file: File, bytes: ByteArray) {
-    val directory = checkNotNull(file.parentFile)
-    Files.createDirectories(directory.toPath())
-    // У каждого файла свой временный слот для атомарной замены.
-    val temporary = File(directory, "${file.name}.tmp")
-    try {
-        FileOutputStream(temporary).use {
-            it.write(bytes)
-            it.fd.sync()
-        }
-        Files.move(temporary.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
-    } finally {
-        Files.deleteIfExists(temporary.toPath())
-    }
-}
+internal fun writeDiagnosticFile(file: File, bytes: ByteArray) = writeAtomicFile(file, bytes)

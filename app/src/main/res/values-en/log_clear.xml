@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logs_clear">Clear all logs</string>
+    <string name="logs_clear_title">Clear all logs?</string>
+    <string name="logs_clear_message">App log entries and reports prepared in the app will be permanently deleted. Files you already shared and writes already started in a system destination are managed by the receiving app.</string>
+    <string name="logs_clearing">Clearing logs…</string>
+    <string name="logs_clear_done">Logs cleared</string>
+    <string name="logs_clear_partial">Could not confirm clearing for: %1$s.</string>
+    <string name="logs_clear_errors">error log</string>
+    <string name="logs_clear_reports">prepared reports</string>
+    <string name="logs_clear_reports_restart">prepared reports may become available again after restart</string>
+    <string name="logs_clear_document_unknown">previously authorized document save (outcome unknown)</string>
+</resources>

@@ -1,0 +1,14 @@
+{
+  "generatedFixtures": {
+    "relay-load-android.synthetic.instrumentation.txt": {
+      "kind": "synthetic",
+      "size": 9611,
+      "sha256": "4b7e94eceaaabda2f65e7a35f8241b9d510aa1a108e7654fc382b25bc554854b"
+    },
+    "relay-load-fixture.synthetic.instrumentation.txt": {
+      "kind": "synthetic",
+      "size": 6327,
+      "sha256": "f66ac62b6cf63a80a27ad4e5b56ef3349405894372448e3d042d0250ea80fa14"
+    }
+  }
+}

@@ -7,6 +7,14 @@ import org.adaptivedpi.android.vpn.VpnState
 import java.time.Instant
 import java.util.UUID
 
+/** Для неотрицательных счётчиков. Верхняя граница означает, что известен минимум. */
+internal fun addTransportCounts(total: Long, count: Long): Long =
+    total + count.coerceAtMost(Long.MAX_VALUE - total)
+
+internal fun Long.transportCountPrefix(): String = if (this == Long.MAX_VALUE) "≥" else ""
+
+private fun Long.formatTransportCount(): String = "${transportCountPrefix()}$this"
+
 internal enum class TransportDropSource(val label: String) {
     NATIVE("буфер HEV"), BUSY("занята очередь Kotlin"), LIMIT("лимит ключей Kotlin"), STORAGE("хранилище"),
 }
@@ -23,7 +31,7 @@ data class TransportLogEntry internal constructor(
     fun text(): String = with(failure) {
         val label = if (errno == null && codeLabel != "unknown") "$codeLabel, errno=unknown" else codeLabel
         "$firstTime — $lastTime · ${category.level} · ${site.subsystem} / ${site.operation} / $label · " +
-            "${category.title} (${category.name}, ${category.disposition}) · Повторений $repeats · " +
+            "${category.title} (${category.name}, ${category.disposition}) · Повторений ${repeats.formatTransportCount()} · " +
             "${site.protocol}/${site.direction} · VPN ${vpnState.name} · Сеанс $sessionId"
     }
 }
@@ -40,27 +48,26 @@ data class TransportSessionSummary internal constructor(
     /** Агрегаты пассивной телеметрии сеанса (только числа), если сеанс их сохранил. */
     internal val flowText: String? = null,
 ) {
-    val total get() = byCategory.values.sum()
+    val total get() = byCategory.values.fold(0L, ::addTransportCounts)
     val expected get() = count(TransportDisposition.EXPECTED)
     val unexpected get() = count(TransportDisposition.UNEXPECTED)
     val unknown get() = count(TransportDisposition.UNKNOWN)
 
-    private fun count(disposition: TransportDisposition) = byCategory.entries.sumOf { (category, count) ->
-        if (category.disposition == disposition) count else 0
+    private fun count(disposition: TransportDisposition) = byCategory.entries.fold(0L) { total, (category, count) ->
+        if (category.disposition == disposition) addTransportCounts(total, count) else total
     }
 
-    fun text(): String = text(includeSessionState = true)
-
-    internal fun text(includeSessionState: Boolean): String = buildString {
-        val state = if (!includeSessionState) "" else if (finished) " (завершён)" else " (текущий)"
-        appendLine("Сеанс $sessionId$state")
-        appendLine("Всего отказов операций $total. Ожидаемые $expected, неожиданные $unexpected, неизвестные $unknown.")
-        appendLine("Объединено повторов $merged. Пропущено событий $dropped.")
+    fun text(): String = buildString {
+        appendLine("Сеанс $sessionId (${if (finished) "завершён" else "текущий"})")
+        appendLine("Всего отказов операций ${total.formatTransportCount()}. Ожидаемые ${expected.formatTransportCount()}, " +
+            "неожиданные ${unexpected.formatTransportCount()}, неизвестные ${unknown.formatTransportCount()}.")
+        appendLine("Объединено повторов ${merged.formatTransportCount()}. Пропущено событий ${dropped.formatTransportCount()}.")
         if (dropsBySource.isNotEmpty()) {
-            appendLine("Пропуски по источникам: ${dropsBySource.entries.joinToString { "${it.key.label} ${it.value}" }}.")
+            val sources = dropsBySource.entries.joinToString { (source, count) -> "${source.label} ${count.formatTransportCount()}" }
+            appendLine("Пропуски по источникам: $sources.")
         }
         appendLine("Последний отказ ${lastFailure ?: "—"}")
-        for ((category, count) in byCategory) appendLine("${category.title} (${category.name}) $count")
+        for ((category, count) in byCategory) appendLine("${category.title} (${category.name}) ${count.formatTransportCount()}")
         flowText?.let {
             appendLine()
             appendLine(it)
@@ -78,7 +85,6 @@ data class TransportJournalView internal constructor(
     val indexComplete: Boolean = false,
     val ready: Boolean = false,
     val storageError: Boolean = false,
-    internal val restoredSummary: Boolean = false,
     val cleared: Boolean = false,
 ) {
     init {
@@ -87,12 +93,6 @@ data class TransportJournalView internal constructor(
         require(!bytesComplete || bytes != null)
         require(!indexComplete || storedRecords != null)
         require(!ready || storageError || bytesComplete && indexComplete)
-    }
-
-    internal fun reportSummary(): String? = session?.let {
-        val label = if (restoredSummary) "Сохранённая сводка транспорта. Полнота неизвестна."
-            else "Текущая сводка транспорта."
-        "$label\n${it.text(includeSessionState = !restoredSummary)}"
     }
 }
 

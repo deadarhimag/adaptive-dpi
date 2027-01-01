@@ -17,24 +17,34 @@ internal fun errnoOfCause(error: Throwable): Int? =
 
 internal fun TransportSessionDiagnostics.reporter() = TransportFailureReporter(
     errnoOf = ::errnoOfCause,
-    sink = { failure -> record(state, failure) },
+    sink = { failure ->
+        val phase = state
+        TransportTestHooks.failureRecorded(id, phase, failure)
+        record(phase, failure)
+    },
 )
 
 internal class NativeTransportObserver(private val diagnostics: TransportSessionDiagnostics) {
     fun accept(records: LongArray) = diagnostics.acceptNative {
         // Заголовок содержит поколение, время и агрегаты пропусков. Следом идут записи по восемь полей.
+        val header = categories.size + 2
+        if (records.size < header || (records.size - header) % 8 != 0) return@acceptNative
         val epoch = records[0]
+        if (epoch !in 0L..0xffff_ffffL) return@acceptNative
         val droppedAt = records[1]
         categories.forEachIndexed { index, category ->
             val count = records[index + 2]
             if (count > 0) diagnostics.recordDropped(category, droppedAt, count, epoch)
         }
-        for (offset in categories.size + 2 until records.size step 8) {
+        for (offset in header until records.size step 8) {
             val phase = records[offset].toInt()
             val result = records[offset + 1].toInt()
             val errno = records[offset + 2].toInt().takeUnless { it == 0 }
-            val category = categories[records[offset + 3].toInt()]
-            val state = VpnState.entries[records[offset + 4].toInt()]
+            val categoryIndex = records[offset + 3]
+            val stateIndex = records[offset + 4]
+            if (categoryIndex !in 0L until categories.size.toLong() || stateIndex !in 0L until VpnState.entries.size.toLong()) continue
+            val category = categories[categoryIndex.toInt()]
+            val state = VpnState.entries[stateIndex.toInt()]
             val repeats = records[offset + 5]
             val first = records[offset + 6]
             val last = records[offset + 7]

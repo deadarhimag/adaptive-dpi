@@ -28,13 +28,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -43,21 +43,25 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlin.math.ceil
 import kotlinx.coroutines.flow.collect
 import org.adaptivedpi.android.designsystem.Spacing
 
-// Верхние окна Activity и ошибки временно скрывают нижний диалог без его отмены.
-internal val LocalDialogBlocked = compositionLocalOf { false }
+private val paneBase = 320.dp
+private val paneGrowth = 64.dp
+private val regularPanel = 360.dp
+private val shortHeight = 480.dp
+private val railShortStart = 520.dp
+private val railStart = 640.dp
+private val railWidth = 96.dp
+private val touchTarget = 48.dp
 
 // Вычисляется из текущих ограничений. Не сохранять в Bundle.
 internal fun paneMinimum(fontScale: Float): Dp =
-    Spacing.paneBase + ceil((fontScale - 1f).coerceAtLeast(0f) * Spacing.paneGrowth.value).dp
+    paneBase + ceil((fontScale - 1f).coerceAtLeast(0f) * paneGrowth.value).dp
 
 internal fun useRail(width: Dp, height: Dp): Boolean =
-    width >= if (height < Spacing.shortHeight) Spacing.railShortStart else Spacing.railStart
+    width >= if (height < shortHeight) railShortStart else railStart
 
 internal fun fitsPair(remaining: Dp, fontScale: Float): Boolean =
     remaining >= paneMinimum(fontScale) * 2f + Spacing.lg
@@ -72,7 +76,7 @@ internal fun WindowFrame(
         val rail = useRail(maxWidth, maxHeight)
         Scaffold(
             bottomBar = {
-                if (!rail) NavigationBar {
+                if (!rail) NavigationBar(Modifier.testTag("adaptive-bottom-navigation")) {
                     for (item in navigationItems) {
                         NavigationBarItem(
                             selected = screen.tab() == item.screen,
@@ -87,7 +91,7 @@ internal fun WindowFrame(
             Row(Modifier.fillMaxSize().padding(insets)) {
                 if (rail) {
                     Surface(
-                        modifier = Modifier.width(Spacing.railWidth).fillMaxHeight(),
+                        modifier = Modifier.width(railWidth).fillMaxHeight().testTag("adaptive-rail-navigation"),
                         color = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         Column(
@@ -105,7 +109,7 @@ internal fun WindowFrame(
                                         else MaterialTheme.colorScheme.onSurface,
                                 ) {
                                     Column(
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = Spacing.touchTarget)
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = touchTarget)
                                             .selectable(active, role = Role.Tab, onClick = { navigate(item.screen) })
                                             .padding(horizontal = Spacing.xs, vertical = Spacing.sm),
                                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -152,7 +156,7 @@ internal fun ContentColumn(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     BoxWithConstraints(Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth()) {
-        val pad = if (maxWidth < Spacing.regularPanel) Spacing.md else Spacing.xxl
+        val pad = if (maxWidth < regularPanel) Spacing.md else Spacing.xxl
         Column(
             modifier = Modifier.fillMaxWidth().verticalScroll(scroll).padding(pad),
             verticalArrangement = Arrangement.spacedBy(Spacing.lg),
@@ -224,40 +228,6 @@ internal fun PreserveScrollEnd(scroll: ScrollState) {
         snapshotFlow { scroll.maxValue to scroll.value }.collect { (limit, offset) ->
             val target = anchor.update(limit, offset, scroll.isScrollInProgress)
             if (target != offset) scroll.scrollTo(target)
-        }
-    }
-}
-
-// Ограниченная высота. Внешняя прокрутка учитывает заголовок и действия.
-// Внутренний предпросмотр 240 dp и содержимое ошибки 420 dp остаются ограниченными.
-@Composable
-internal fun ScrollableWindow(
-    dismiss: () -> Unit,
-    title: String,
-    scroll: ScrollState,
-    body: @Composable ColumnScope.() -> Unit,
-    trackEnd: Boolean = true,
-    actions: @Composable ColumnScope.() -> Unit,
-) {
-    // Для подробностей владелец позиции остаётся в JournalPanes в обеих компоновках.
-    if (trackEnd) PreserveScrollEnd(scroll)
-    if (LocalDialogBlocked.current) return
-    Dialog(onDismissRequest = dismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.padding(Spacing.md), contentAlignment = Alignment.Center) {
-            Surface(
-                modifier = Modifier.widthIn(max = Spacing.dialogMax).fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
-                color = MaterialTheme.colorScheme.surfaceContainer,
-            ) {
-                Column(
-                    Modifier.fillMaxWidth().verticalScroll(scroll).padding(Spacing.xl),
-                    verticalArrangement = Arrangement.spacedBy(Spacing.lg),
-                ) {
-                    Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
-                    body()
-                    actions()
-                }
-            }
         }
     }
 }

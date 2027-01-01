@@ -31,6 +31,7 @@ internal class AppSettings(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val writes = Mutex()
     private var confirmedAppearance = readAppearance()
+    private var requestedAppearance = confirmedAppearance
     private val currentAppearance = MutableStateFlow(confirmedAppearance.toState())
     val appearance = currentAppearance.asStateFlow()
     // Совместимый поток режима для существующих наблюдателей.
@@ -39,13 +40,13 @@ internal class AppSettings(
     private var latestThemeRequest = 0L
 
     @MainThread
-    fun saveTheme(mode: ThemeMode): Job = changeAppearance { it.copy(mode = mode) }
+    fun saveTheme(mode: ThemeMode): Job = changeAppearance(THEME, mode.name)
 
     @MainThread
-    fun savePalette(palette: Palette): Job = changeAppearance { it.copy(palette = palette) }
+    fun savePalette(palette: Palette): Job = changeAppearance(PALETTE, palette.id)
 
     @MainThread
-    fun saveBlackInDark(blackInDark: Boolean): Job = changeAppearance { it.copy(blackInDark = blackInDark) }
+    fun saveBlackInDark(blackInDark: Boolean): Job = changeAppearance(BLACK_IN_DARK, blackInDark)
 
     @MainThread
     fun retryAppearanceRead(): Job = retryAppearanceRead(reportWriteFailure = false)
@@ -56,6 +57,7 @@ internal class AppSettings(
             val loaded = withContext(Dispatchers.IO) { readAppearance() }
             if (loaded != null) {
                 confirmedAppearance = loaded
+                requestedAppearance = loaded
                 showAppearance(loaded.toState())
             } else if (reportWriteFailure) {
                 onThemeWriteFailed()
@@ -63,21 +65,20 @@ internal class AppSettings(
         }
     }
 
-    private fun changeAppearance(change: (Appearance) -> Appearance): Job {
+    private fun changeAppearance(key: String, choice: Any): Job {
         if (currentAppearance.value.readFailed) return retryAppearanceRead(reportWriteFailure = true)
-        val next = change(currentAppearance.value.value)
+        val candidate = checkNotNull(requestedAppearance).withChoice(key, choice)
         val request = ++latestThemeRequest
-        showAppearance(AppearanceState(next, saving = true))
+        requestedAppearance = candidate
+        showAppearance(AppearanceState(candidate.value, saving = true))
         return scope.launch {
             writes.withLock {
                 val previous = checkNotNull(confirmedAppearance)
-                val candidate = AppearanceSnapshot(
-                    mapOf(THEME to next.mode.name, PALETTE to next.palette.id, BLACK_IN_DARK to next.blackInDark),
-                )
                 val saved = withContext(Dispatchers.IO) { persistAppearance(candidate, previous) }
                 val confirmed = if (saved) candidate else previous
                 if (saved) confirmedAppearance = candidate
                 if (request == latestThemeRequest) {
+                    requestedAppearance = confirmed
                     showAppearance(confirmed.toState(writeFailed = !saved))
                     if (!saved) onThemeWriteFailed()
                 }
@@ -117,6 +118,17 @@ internal class AppSettings(
                 val palette = Palette.entries.firstOrNull { it.id == stored[PALETTE] } ?: Palette.Classic
                 return Appearance(mode, palette, stored[BLACK_IN_DARK] as? Boolean ?: false)
             }
+
+        fun withChoice(key: String, choice: Any): AppearanceSnapshot {
+            val appearance = value
+            val defaults = mapOf(
+                THEME to appearance.mode.name,
+                PALETTE to appearance.palette.id,
+                BLACK_IN_DARK to appearance.blackInDark,
+            )
+            // Заполняем отсутствующие поля, сохраняя исходные значения полей без явного выбора.
+            return AppearanceSnapshot(defaults + stored + (key to choice))
+        }
 
         fun writeTo(editor: SharedPreferences.Editor): SharedPreferences.Editor {
             for (key in APPEARANCE_KEYS) {

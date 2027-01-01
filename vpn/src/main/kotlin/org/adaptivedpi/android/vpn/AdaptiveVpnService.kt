@@ -84,7 +84,9 @@ class AdaptiveVpnService : VpnService() {
     private var transport: ExperimentalTransport? = null
     private var transportDiagnostics: TransportSessionDiagnostics? = null
     private var closingTransport: ExperimentalTransport? = null
-    private val networkCallbacks = mutableListOf<ConnectivityManager.NetworkCallback>()
+    private val networkCallbacks = VpnCallbackRegistrations<ConnectivityManager.NetworkCallback> {
+        connectivity.unregisterNetworkCallback(it)
+    }
     private val connectivity by lazy { checkNotNull(getSystemService(ConnectivityManager::class.java)) }
     private var transportReadyAt = 0L
     private var transportConfirmed = false
@@ -218,6 +220,7 @@ class AdaptiveVpnService : VpnService() {
                 if (shutdown.started) return
                 val physical = available
                     ?: throw TransportSocketException(TransportCode.NO_PHYSICAL_NETWORK, TransportCategory.UNREACHABLE)
+                val networkContext = VpnController.selectNetwork(attachedId) ?: return
                 builder.setMtu(1280).setUnderlyingNetworks(arrayOf(physical))
                 if (target != null) {
                     builder.addRoute(target, 32)
@@ -255,7 +258,7 @@ class AdaptiveVpnService : VpnService() {
                         if (failed) mainExecutor.execute { failTransport(attachedId) }
                     }
                     if (target != null) TransportTestHooks.fixtureRouteStarted(this@AdaptiveVpnService, physical)
-                    watchPhysicalNetwork(attachedId, physical)
+                    watchPhysicalNetwork(networkContext, physical)
                 }
                 if (!shutdown.started) stopHandler.post(refreshTransport)
                 return
@@ -315,38 +318,42 @@ class AdaptiveVpnService : VpnService() {
     private fun isPhysical(network: Network): Boolean =
         connectivity.getNetworkCapabilities(network)?.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN) == true
 
-    private fun watchPhysicalNetwork(id: String, initial: Network) {
+    private fun watchPhysicalNetwork(context: SelectedNetworkContext, initial: Network) {
         val vanished = object : ConnectivityManager.NetworkCallback() {
             override fun onLost(network: Network) {
-                if (network == initial) stopForNetwork(id, VpnEventType.TransportNetworkLost)
+                if (network == initial) stopForNetwork(context, VpnEventType.TransportNetworkLost)
             }
         }
         val defaultChanged = object : ConnectivityManager.NetworkCallback() {
             override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
                 if (network != initial && capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)) {
-                    stopForNetwork(id, VpnEventType.TransportNetworkChanged)
+                    stopForNetwork(context, VpnEventType.TransportNetworkChanged)
                 }
             }
         }
-        connectivity.registerNetworkCallback(
-            NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
-            vanished, stopHandler,
-        )
-        networkCallbacks.add(vanished)
-        connectivity.registerDefaultNetworkCallback(defaultChanged, stopHandler)
-        networkCallbacks.add(defaultChanged)
-        if (!isPhysical(initial)) mainExecutor.execute { stopForNetwork(id, VpnEventType.TransportNetworkLost) }
+        networkCallbacks.register(vanished) { callback ->
+            connectivity.registerNetworkCallback(
+                NetworkRequest.Builder().addCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+                callback, stopHandler,
+            )
+        }
+        networkCallbacks.register(defaultChanged) { callback ->
+            connectivity.registerDefaultNetworkCallback(callback, stopHandler)
+        }
+        if (!isPhysical(initial)) mainExecutor.execute { stopForNetwork(context, VpnEventType.TransportNetworkLost) }
     }
 
-    private fun stopForNetwork(id: String, event: VpnEventType) {
-        if (id != sessionId || shutdown.started) return
-        val lost = event == VpnEventType.TransportNetworkLost
-        transportDiagnostics?.reporter()?.record(TransportFailure(LIFECYCLE_STOP,
-            if (lost) TransportCategory.UNREACHABLE else TransportCategory.CANCELLED,
-            if (lost) TransportCode.NETWORK_LOST else TransportCode.NETWORK_CHANGED))
-        recordTransportEvent(event)
-        VpnController.serviceStopping(id)
-        finishSession()
+    private fun stopForNetwork(context: SelectedNetworkContext, event: VpnEventType) {
+        if (context.operationId != sessionId || shutdown.started) return
+        VpnController.onSelectedNetworkEvent(context) {
+            val lost = event == VpnEventType.TransportNetworkLost
+            transportDiagnostics?.reporter()?.record(TransportFailure(LIFECYCLE_STOP,
+                if (lost) TransportCategory.UNREACHABLE else TransportCategory.CANCELLED,
+                if (lost) TransportCode.NETWORK_LOST else TransportCode.NETWORK_CHANGED))
+            recordTransportEvent(event)
+            VpnController.serviceStopping(context.operationId)
+            finishSession()
+        }
     }
 
     private suspend fun inspectTransport() {
@@ -510,6 +517,9 @@ class AdaptiveVpnService : VpnService() {
             slowSteps = slowSteps.toMap(),
         )
         val cleanupFailed = cleanup.incomplete
+        if (result.isSuccess && closingTransport != null) {
+            TransportTestHooks.recordS1TerminalCleanup(id, cleanup)
+        }
         val failedDuringStop = termination == VpnEvent.ServiceFailed && VpnController.state.value == VpnState.Stopping
         val event = when {
             cleanupFailed -> VpnEvent.CleanupFailed
@@ -550,6 +560,7 @@ class AdaptiveVpnService : VpnService() {
         error: Throwable? = null,
     ) {
         if (shutdown.started) return
+        sessionId?.let(VpnController::clearSelectedNetwork)
         termination = event
         terminationCode = code
         stopStartedAt = SystemClock.elapsedRealtime()
@@ -581,8 +592,7 @@ class AdaptiveVpnService : VpnService() {
         val runningTransport = transport
         transport = null
         closingTransport = runningTransport
-        val callbacks = networkCallbacks.toList()
-        networkCallbacks.clear()
+        val unregisterCallbacks = networkCallbacks.takeCleanup()
         val descriptor = tunnel
         tunnel = null
         val last = VpnController.transport.value?.takeIf { it.sessionId == transportDiagnostics?.id }
@@ -622,10 +632,7 @@ class AdaptiveVpnService : VpnService() {
                 step to { cleanupStage(step); operation() }
             }.toTypedArray())
             cleanupStage(CleanupStep.NetworkCallback)
-            callbacks.forEach { callback ->
-                runCatching { connectivity.unregisterNetworkCallback(callback) }
-                    .onFailure { recordCleanupFailure(CleanupStep.NetworkCallback, it) }
-            }
+            unregisterCallbacks { recordCleanupFailure(CleanupStep.NetworkCallback, it) }
         }
         if (runningTransport != null) {
             cleanupStage(CleanupStep.NativeExit)

@@ -15,7 +15,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.vpn.VpnState
-import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 
@@ -42,7 +41,7 @@ object VpnEventHistory {
             return
         }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        writer = VpnEventWriter(VpnEventStore(File(directory, "vpn-events/journal")), scope, current)
+        writer = VpnEventWriter(VpnEventStore.inAppDirectory(directory), scope, current)
     }
 
     internal fun record(

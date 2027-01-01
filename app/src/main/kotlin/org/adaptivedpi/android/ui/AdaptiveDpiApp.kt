@@ -1,24 +1,30 @@
 package org.adaptivedpi.android.ui
 
 import androidx.activity.compose.BackHandler
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -26,10 +32,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import java.util.UUID
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.annotation.DrawableRes
+import androidx.annotation.StringRes
+import org.adaptivedpi.android.DiagnosticExports
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptiveIcons
-import org.adaptivedpi.android.designsystem.AdaptiveDataPanel
 import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.designsystem.ListRowItem
 import org.adaptivedpi.android.designsystem.PowerButton
@@ -37,24 +46,21 @@ import org.adaptivedpi.android.designsystem.Spacing
 import org.adaptivedpi.android.designsystem.StatusBadge
 import org.adaptivedpi.android.designsystem.StatusLevel
 import org.adaptivedpi.android.designsystem.ThemeMode
-import org.adaptivedpi.android.vpn.ExperimentalApplication
-import org.adaptivedpi.android.vpn.ExperimentalTarget
-import org.adaptivedpi.android.vpn.TransportSnapshot
-import org.adaptivedpi.android.vpn.VpnAvailability
 import org.adaptivedpi.android.vpn.VpnState
-import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
+import org.adaptivedpi.android.vpn.VpnAvailability
+import org.adaptivedpi.android.vpn.TransportSnapshot
+import org.adaptivedpi.android.vpn.ExperimentalTarget
+import org.adaptivedpi.android.vpn.ExperimentalApplication
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticErrorReportSnapshot
 import org.adaptivedpi.android.vpn.diagnostics.TransportJournalView
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistoryState
+import java.util.Locale
+import java.util.UUID
 
-internal enum class Screen { Home, Diagnostics, Settings, Appearance, Notifications, Developer, About }
+internal enum class Screen { Home, Diagnostics, Settings, Developer, About }
 
-private sealed interface JournalExportPreview {
-    data class Combined(val text: String) : JournalExportPreview
-    data class Transport(val lines: List<String>) : JournalExportPreview
-}
-
-internal class NavigationItem(val screen: Screen, @param:DrawableRes val icon: Int, @param:StringRes val label: Int)
+internal class NavigationItem(val screen: Screen, @DrawableRes val icon: Int, @StringRes val label: Int)
 
 internal val navigationItems = listOf(
     NavigationItem(Screen.Home, AdaptiveIcons.Home, R.string.nav_home),
@@ -64,7 +70,7 @@ internal val navigationItems = listOf(
 
 /** Пункт нижней панели, к которому относится экран. */
 internal fun Screen.tab(): Screen = when (this) {
-    Screen.Appearance, Screen.Notifications, Screen.Developer, Screen.About -> Screen.Settings
+    Screen.Developer, Screen.About -> Screen.Settings
     else -> this
 }
 
@@ -75,15 +81,13 @@ internal fun AdaptiveDpiApp(
     cleanupDelay: String?,
     vpnAvailability: VpnAvailability,
     themeMode: ThemeMode,
-    diagnosticEvents: List<DiagnosticEvent>,
+    diagnosticHistory: DiagnosticErrorReportSnapshot,
     diagnosticRequest: UUID?,
     onDiagnosticRequestHandled: () -> Unit,
     onDiagnosticAcknowledge: (UUID) -> Unit,
-    onSaveDiagnostic: (DiagnosticEvent, String) -> Unit,
-    onShareDiagnostic: (DiagnosticEvent, String) -> Unit,
+    onSaveDiagnostic: (DiagnosticEvent) -> Unit,
+    onShareDiagnostic: (DiagnosticEvent) -> Unit,
     vpnEventHistory: VpnEventHistoryState,
-    clearingLogs: Boolean,
-    onClearLogs: () -> Unit,
     onClearVpnEventHistory: () -> Unit,
     onBuildCombinedReport: () -> String,
     onSaveCombinedReport: (String) -> Unit,
@@ -93,20 +97,30 @@ internal fun AdaptiveDpiApp(
     onStartApplicationTransport: (String) -> Unit,
     transport: TransportSnapshot?,
     transportJournal: TransportJournalView,
-    onBuildTransportJournal: suspend () -> List<String>?,
+    transportPreview: List<String>?,
+    transportPreparing: Boolean,
+    onPrepareTransportJournal: () -> Unit,
     onSaveTransportJournal: (List<String>) -> Unit,
     onShareTransportJournal: (List<String>) -> Unit,
+    onCancelTransportJournal: (List<String>) -> Unit,
     onStopVpn: () -> Unit,
     onVpnSettings: () -> Unit,
     onThemeChange: (ThemeMode) -> Unit,
     onNotificationSettings: () -> Unit,
-    activityDialogOpen: Boolean = false,
+    phoneLocale: Locale,
+    onFollowPhoneLanguage: () -> Unit,
+    clearingLogs: Boolean = false,
     logsEpoch: Long = 0,
+    onClearLogs: () -> Unit = {},
 ) {
+    val diagnosticEvents = diagnosticHistory.entries
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
-    var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
-    LaunchedEffect(logsEpoch) {
-        if (logsEpoch > 0) selectedEventId = null
+    var selectedEventId by key(logsEpoch) { rememberSaveable { mutableStateOf<String?>(null) } }
+    var exportRequest by key(logsEpoch) { rememberSaveable { mutableStateOf<DiagnosticExportRequest?>(null) } }
+    fun openExport(id: UUID, returnToReport: Boolean) {
+        if (clearingLogs || logsEpoch != DiagnosticExports.epoch) return
+        if (returnToReport) selectedEventId = id.toString()
+        exportRequest = DiagnosticExportRequest(id)
     }
     LaunchedEffect(diagnosticRequest) {
         if (diagnosticRequest != null) {
@@ -115,190 +129,149 @@ internal fun AdaptiveDpiApp(
             onDiagnosticRequestHandled()
         }
     }
-    val goBack: () -> Unit = {
-        screen = if (screen != Screen.Settings && screen.tab() == Screen.Settings) Screen.Settings else Screen.Home
+    BackHandler(enabled = screen != Screen.Home) {
+        screen = if (screen == Screen.About || screen == Screen.Developer) Screen.Settings else Screen.Home
     }
-    BackHandler(enabled = screen != Screen.Home, onBack = goBack)
 
-    val event = (diagnosticEvents.firstOrNull { it.id.toString() == selectedEventId }
-        ?: diagnosticEvents.firstOrNull { !it.acknowledged && it.code != DiagnosticCode.VpnCleanupDelayed && !it.isCrashNotice }
-        ).takeUnless { clearingLogs }
-    val blocked = event != null || activityDialogOpen
-    CompositionLocalProvider(LocalDialogBlocked provides blocked) {
-        WindowFrame(screen, navigate = { screen = it }) { pair ->
-            val links: @Composable () -> Unit = {
-                SettingsScreen(
-                    themeMode = themeMode,
-                    onAppearance = { screen = Screen.Appearance },
-                    onNotifications = { screen = Screen.Notifications },
-                    onDeveloper = { screen = Screen.Developer },
-                    onAbout = { screen = Screen.About },
-                )
-            }
-            when (screen) {
-                Screen.Home -> {
-                    val notice = if (clearingLogs) null else crashBannerEvent(diagnosticEvents)
-                    HomePanes(pair, notice != null, stringResource(R.string.app_name), notice = {
+    WindowFrame(screen, navigate = { screen = it }) { pair ->
+        val links: @Composable () -> Unit = {
+            SettingsLinks(
+                onDeveloper = { screen = Screen.Developer },
+                onAbout = { screen = Screen.About },
+            )
+        }
+        when (screen) {
+            Screen.Home -> {
+                val notice = crashBannerNotice(diagnosticEvents, vpnEventHistory, vpnState.canStart).takeUnless { clearingLogs }
+                HomePanes(
+                    canPair = pair,
+                    hasNotice = notice != null,
+                    title = stringResource(R.string.app_name),
+                    notice = {
                         if (notice != null) {
                             CrashBanner(
-                                event = notice,
+                                notice = notice,
                                 canStartVpn = vpnState.canStart && !resourcesBlocked,
                                 onStartVpn = onStartVpn,
-                                onSave = onSaveDiagnostic,
-                                onShare = onShareDiagnostic,
-                                onClose = {
-                                    diagnosticEvents.filter { it.isCrashNotice && !it.acknowledged }
-                                        .forEach { onDiagnosticAcknowledge(it.id) }
-                                },
+                                onExport = { openExport(it, returnToReport = false) },
+                                onClose = { onDiagnosticAcknowledge(notice.event.id) },
                             )
                         }
-                    }) {
-                        HomeScreen(
-                            vpnState = vpnState,
-                            resourcesBlocked = resourcesBlocked,
-                            cleanupDelay = cleanupDelay,
-                            vpnAvailability = vpnAvailability,
-                            onStartVpn = onStartVpn,
-                            transport = transport,
-                            onStopVpn = onStopVpn,
-                            onVpnSettings = onVpnSettings,
-                        )
-                    }
-                }
-
-                Screen.Settings -> InlineOrSide(
-                    pair = pair,
-                    pageScroll = rememberScrollState(),
-                    sideScroll = rememberScrollState(),
-                    before = { SectionHeading(R.string.settings, goBack) },
-                    movable = { links() },
-                    after = { ClearLogsPanel(clearingLogs, onClearLogs) },
-                )
-
-                Screen.Appearance -> SettingsChild(pair, links) {
-                    SectionHeading(R.string.settings_appearance, goBack, R.string.back_to_settings)
-                    AppearanceScreen(themeMode, onThemeChange)
-                }
-
-                Screen.Notifications -> SettingsChild(pair, links) {
-                    SectionHeading(R.string.settings_notifications, goBack, R.string.back_to_settings)
-                    NotificationSettingsScreen(onNotificationSettings)
-                }
-
-                Screen.Developer -> SettingsChild(pair, links) {
-                    SectionHeading(R.string.developer_title, goBack, R.string.back_to_settings)
-                    DeveloperScreen(
-                        canRun = vpnState.canStart && !resourcesBlocked,
-                        onStartTransport = onStartTransport,
-                        onStartApplicationTransport = onStartApplicationTransport,
+                    },
+                ) {
+                    HomeScreen(
+                        vpnState = vpnState,
+                        resourcesBlocked = resourcesBlocked,
+                        cleanupDelay = cleanupDelay,
+                        vpnAvailability = vpnAvailability,
+                        onStartVpn = onStartVpn,
+                        transport = transport,
+                        onStopVpn = onStopVpn,
+                        onVpnSettings = onVpnSettings,
                     )
                 }
+            }
 
-                Screen.About -> SettingsChild(pair, links) {
-                    SectionHeading(R.string.about_title, goBack, R.string.back_to_settings)
-                    AboutScreen()
+            Screen.Settings -> BoxWithConstraints(
+                modifier = Modifier.widthIn(max = Spacing.contentMaxWidth).fillMaxWidth(),
+            ) {
+                val horizontalPadding = if (maxWidth < 360.dp) Spacing.md else Spacing.lg
+                ScreenContent(R.string.settings, horizontalPadding = horizontalPadding) {
+                    SettingsScreen(
+                        themeMode,
+                        onThemeChange,
+                        onNotificationSettings,
+                        phoneLocale = phoneLocale,
+                        onFollowPhoneLanguage = onFollowPhoneLanguage,
+                        onDeveloper = { screen = Screen.Developer },
+                        onAbout = { screen = Screen.About },
+                    )
+                    ClearLogsPanel(clearingLogs, onClearLogs)
                 }
+            }
 
-                Screen.Diagnostics -> {
-                    var preview by remember(logsEpoch) { mutableStateOf<JournalExportPreview?>(null) }
-                    var transportRequest by remember(logsEpoch) { mutableStateOf<Any?>(null) }
-                    val request = transportRequest
-                    LaunchedEffect(request) {
-                        if (request != null) {
-                            try {
-                                val lines = onBuildTransportJournal()
-                                if (transportRequest === request && lines != null) {
-                                    preview = JournalExportPreview.Transport(lines)
-                                }
-                            } finally {
-                                if (transportRequest === request) transportRequest = null
-                            }
-                        }
-                    }
-                    val pageScroll = rememberScrollState()
-                    PreserveScrollEnd(pageScroll)
-                    JournalPanes(
-                        pair = pair,
-                        history = vpnEventHistory,
-                        onClear = onClearVpnEventHistory,
-                        modalAbove = blocked || preview != null || clearingLogs,
-                    ) { journal ->
-                        ContentColumn(pageScroll) {
-                            SectionHeading(R.string.diagnostics)
-                            OutlinedButton(
-                                onClick = {
-                                    if (preview == null) {
-                                        // Открытие общего отчёта отменяет неподтверждённую подготовку журнала.
-                                        transportRequest = null
-                                        preview = JournalExportPreview.Combined(onBuildCombinedReport())
-                                    }
-                                },
-                                enabled = vpnEventHistory.loaded && !clearingLogs,
-                                modifier = Modifier.fillMaxWidth(),
-                            ) {
-                                Text(stringResource(R.string.diagnostic_export_all))
-                            }
-                            journal()
-                            val journalTransport = if (transportJournal.cleared && transport != null) {
-                                transport.copy(errors = transportJournal.session?.takeIf { it.sessionId == transport.sessionId }?.total ?: 0)
-                            } else transport
-                            DiagnosticsScreen(vpnState, journalTransport, resourcesBlocked)
-                            if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
-                            cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
-                            VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
-                            TransportJournalPanel(
-                                journal = transportJournal,
-                                preparing = request != null,
-                                exportEnabled = !clearingLogs,
-                                onExport = {
-                                    if (preview == null && transportRequest == null) transportRequest = Any()
-                                },
-                            )
-                            VpnStopHelp(onVpnSettings)
-                            DiagnosticHistory(diagnosticEvents) { selectedEventId = it.id.toString() }
-                        }
-                    }
-                    when (val snapshot = preview) {
-                        is JournalExportPreview.Combined -> DiagnosticExportDialog(
-                            R.string.diagnostic_preview,
-                            onSave = { onSaveCombinedReport(snapshot.text) },
-                            onShare = { onShareCombinedReport(snapshot.text) },
-                            onCancel = { preview = null },
-                            preview = listOf(snapshot.text),
-                        )
-                        is JournalExportPreview.Transport -> DiagnosticExportDialog(
-                            R.string.transport_export,
-                            onSave = { onSaveTransportJournal(snapshot.lines) },
-                            onShare = { onShareTransportJournal(snapshot.lines) },
-                            onCancel = { preview = null },
-                            preview = snapshot.lines,
-                        )
-                        null -> Unit
-                    }
+            Screen.Developer -> SettingsChild(pair, links) {
+                ScreenHeading(R.string.developer_title, { screen = Screen.Settings }, R.string.back_to_settings)
+                DeveloperScreen(
+                    canRun = vpnState.canStart && !resourcesBlocked,
+                    onStartTransport = onStartTransport,
+                    onStartApplicationTransport = onStartApplicationTransport,
+                )
+            }
+
+            Screen.Diagnostics -> ScreenContent(R.string.diagnostics) {
+                if (!clearingLogs) key(logsEpoch) {
+                    DiagnosticExport(
+                        vpnEventHistory.loaded,
+                        onBuildCombinedReport,
+                        { if (logsEpoch == DiagnosticExports.epoch) onSaveCombinedReport(it) },
+                        { if (logsEpoch == DiagnosticExports.epoch) onShareCombinedReport(it) },
+                    )
+                    VpnEventJournal(vpnEventHistory, onClearVpnEventHistory)
                 }
+                DiagnosticsScreen(vpnState, transport, resourcesBlocked)
+                if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
+                cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
+                VpnAvailabilityNotice(vpnAvailability, vpnState, onVpnSettings)
+                TransportJournalPanel(
+                    journal = transportJournal,
+                    preview = transportPreview,
+                    preparing = transportPreparing || clearingLogs,
+                    onPrepare = onPrepareTransportJournal,
+                    onSave = onSaveTransportJournal,
+                    onShare = onShareTransportJournal,
+                    onCancel = onCancelTransportJournal,
+                )
+                VpnStopHelp(onVpnSettings)
+                if (!clearingLogs) DiagnosticHistory(diagnosticHistory) { selectedEventId = it.id.toString() }
+            }
+
+            Screen.About -> SettingsChild(pair, links) {
+                ScreenHeading(R.string.about_title, { screen = Screen.Settings }, R.string.back_to_settings)
+                AboutScreen()
             }
         }
     }
+    val event = selectedDiagnosticEvent(diagnosticEvents, selectedEventId).takeUnless { clearingLogs }
     if (event != null) {
-        // Верхнее окно скрывает только представление. Владелец деталей остаётся у события.
-        key(event.id) {
-            CompositionLocalProvider(LocalDialogBlocked provides activityDialogOpen) {
-                DiagnosticErrorDialog(
-                    event = event,
-                    canStartVpn = vpnState.canStart && !resourcesBlocked,
-                    canStopVpn = vpnState.canStop,
-                    onClose = {
-                        onDiagnosticAcknowledge(event.id)
+        DiagnosticErrorDialog(
+            event = event,
+            canStartVpn = vpnState.canStart && !resourcesBlocked,
+            canStopVpn = vpnState.canStop,
+            onClose = {
+                onDiagnosticAcknowledge(event.id)
+                selectedEventId = null
+            },
+            exportOpen = exportRequest != null,
+            onExport = { openExport(it, returnToReport = true) },
+            onStartVpn = onStartVpn,
+            onStopVpn = onStopVpn,
+            onVpnSettings = onVpnSettings,
+        )
+    }
+    val request = exportRequest.takeUnless { clearingLogs }
+    if (request != null) {
+        DiagnosticEventExport(
+            request = request,
+            events = diagnosticEvents,
+            finish = {
+                val current = logsEpoch == DiagnosticExports.epoch && exportRequest == request
+                if (current) {
+                    exportRequest = null
+                    if (selectedEventId == request.eventId.toString() && request.resolve(diagnosticEvents) == null) {
                         selectedEventId = null
-                    },
-                    onSave = onSaveDiagnostic,
-                    onShare = onShareDiagnostic,
-                    onStartVpn = onStartVpn,
-                    onStopVpn = onStopVpn,
-                    onVpnSettings = onVpnSettings,
-                )
-            }
-        }
+                    }
+                }
+                current
+            },
+            markUnavailable = {
+                if (exportRequest == request) exportRequest = request.copy(unavailable = true)
+            },
+            onSave = onSaveDiagnostic,
+            onShare = onShareDiagnostic,
+        )
+    } else if (!clearingLogs && event == null && selectedEventId != null) {
+        DiagnosticUnavailableDialog { selectedEventId = null }
     }
 }
 
@@ -310,30 +283,47 @@ private fun ClearLogsPanel(clearing: Boolean, onClear: () -> Unit) {
             Text(stringResource(if (clearing) R.string.logs_clearing else R.string.logs_clear))
         }
     }
-    if (confirm) {
-        val cancel = { confirm = false }
-        ScrollableWindow(
-            dismiss = cancel,
-            title = stringResource(R.string.logs_clear_title),
-            scroll = rememberScrollState(),
-            body = { Text(stringResource(R.string.logs_clear_message)) },
-            actions = {
-                TextButton(onClick = cancel) { Text(stringResource(R.string.cancel)) }
+    if (confirm && !clearing) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.logs_clear_title)) },
+            text = { Text(stringResource(R.string.logs_clear_message)) },
+            confirmButton = {
                 TextButton(onClick = {
                     confirm = false
                     onClear()
                 }) { Text(stringResource(R.string.logs_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) }
             },
         )
     }
 }
 
 @Composable
-private fun SectionHeading(
+private fun ScreenContent(
     title: Int,
     onBack: (() -> Unit)? = null,
     backLabel: Int = R.string.back_to_home,
+    horizontalPadding: Dp = Spacing.xxl,
+    content: @Composable ColumnScope.() -> Unit,
 ) {
+    Column(
+        modifier = Modifier
+            .widthIn(max = Spacing.contentMaxWidth)
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = horizontalPadding, vertical = Spacing.xxl),
+        verticalArrangement = Arrangement.spacedBy(Spacing.lg),
+    ) {
+        ScreenHeading(title, onBack, backLabel)
+        content()
+    }
+}
+
+@Composable
+private fun ScreenHeading(title: Int, onBack: (() -> Unit)?, backLabel: Int) {
     if (onBack != null) {
         TextButton(onClick = onBack) { Text(stringResource(backLabel)) }
     }
@@ -370,7 +360,7 @@ private fun HomeScreen(
         StatusBadge(stringResource(vpnTitle(vpnState)), vpnState.statusLevel())
     }
 
-    AdaptiveDataPanel {
+    AdaptivePanel {
         Text(
             text = stringResource(
                 when {
@@ -393,7 +383,7 @@ private fun HomeScreen(
         VpnStopHelp(onVpnSettings)
     }
 
-    AdaptiveDataPanel {
+    AdaptivePanel {
         Text(stringResource(R.string.smart_bypass), style = MaterialTheme.typography.titleMedium)
         EngineStatus(vpnState, transport, resourcesBlocked)
     }
@@ -451,44 +441,19 @@ private fun VpnState.statusLevel(): StatusLevel = when (this) {
 @Composable
 private fun SettingsScreen(
     themeMode: ThemeMode,
-    onAppearance: () -> Unit,
+    onThemeChange: (ThemeMode) -> Unit,
     onNotifications: () -> Unit,
+    phoneLocale: Locale,
+    onFollowPhoneLanguage: () -> Unit,
     onDeveloper: () -> Unit,
     onAbout: () -> Unit,
 ) {
     AdaptivePanel {
-        ListRowItem(
-            title = stringResource(R.string.settings_appearance),
-            subtitle = stringResource(R.string.settings_current_theme, appearanceSummary(themeMode)),
-            onClick = onAppearance,
-        )
-        ListRowItem(
-            title = stringResource(R.string.settings_notifications),
-            subtitle = stringResource(R.string.settings_notifications_summary),
-            onClick = onNotifications,
-        )
-        ListRowItem(
-            title = stringResource(R.string.developer_title),
-            subtitle = stringResource(R.string.developer_description),
-            onClick = onDeveloper,
-        )
-        ListRowItem(
-            title = stringResource(R.string.about_title),
-            subtitle = stringResource(R.string.settings_about_summary),
-            onClick = onAbout,
-        )
-    }
-}
-
-@Composable
-private fun AppearanceScreen(themeMode: ThemeMode, onThemeChange: (ThemeMode) -> Unit) {
-    AdaptivePanel {
         AppearanceControls(themeMode, onThemeChange)
     }
-}
-
-@Composable
-private fun NotificationSettingsScreen(onNotifications: () -> Unit) {
+    AdaptivePanel {
+        LanguageSetting(phoneLocale, onFollowPhoneLanguage)
+    }
     AdaptivePanel {
         Text(stringResource(R.string.notifications), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.notifications_description), style = MaterialTheme.typography.bodyMedium)
@@ -499,6 +464,19 @@ private fun NotificationSettingsScreen(onNotifications: () -> Unit) {
         OutlinedButton(onClick = onNotifications) {
             Text(stringResource(R.string.open_notification_settings))
         }
+    }
+    SettingsLinks(onDeveloper, onAbout)
+}
+
+@Composable
+private fun SettingsLinks(onDeveloper: () -> Unit, onAbout: () -> Unit) {
+    AdaptivePanel {
+        ListRowItem(
+            title = stringResource(R.string.developer_title),
+            subtitle = stringResource(R.string.developer_description),
+            onClick = onDeveloper,
+        )
+        ListRowItem(title = stringResource(R.string.about_title), onClick = onAbout)
     }
 }
 
@@ -516,7 +494,7 @@ private fun DiagnosticsScreen(vpnState: VpnState, transport: TransportSnapshot?,
     AdaptivePanel {
         VpnStatus(vpnState)
     }
-    AdaptiveDataPanel {
+    AdaptivePanel {
         Text(stringResource(R.string.engine_status), style = MaterialTheme.typography.titleMedium)
         EngineStatus(vpnState, transport, resourcesBlocked)
         if (transport != null) {
@@ -528,7 +506,8 @@ private fun DiagnosticsScreen(vpnState: VpnState, transport: TransportSnapshot?,
             Text(
                 stringResource(
                     R.string.vpn_transport_counters, transport.tunSentPackets, transport.tunReceivedPackets,
-                    transport.sentBytes, transport.receivedBytes, transport.connections, transport.errors,
+                    transport.sentBytes, transport.receivedBytes, transport.connections,
+                    transport.errorsCountPrefix, transport.errors,
                 ),
             )
         }

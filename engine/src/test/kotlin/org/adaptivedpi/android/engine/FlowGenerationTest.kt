@@ -1,6 +1,5 @@
 package org.adaptivedpi.android.engine
 
-import org.adaptivedpi.android.engine.flow.EpochUdpObserver
 import org.adaptivedpi.android.engine.flow.FlowKey
 import org.adaptivedpi.android.engine.flow.FlowObservationGeneration
 import org.adaptivedpi.android.engine.flow.FlowObserver
@@ -114,7 +113,7 @@ class FlowGenerationTest {
         val tcp = mutableListOf<Pair<Long, Long>>()
         val udp = mutableListOf<Pair<Long, Long>>()
         val flowGeneration = FlowObservationGeneration()
-        val observer = object : EpochUdpObserver {
+        val observer = object : FlowObserver {
             override val generation = flowGeneration
             override fun onOutcome(outcome: FlowRecord) = error("Нет поколения TCP")
             override fun onOutcome(outcome: FlowRecord, epoch: Long) {

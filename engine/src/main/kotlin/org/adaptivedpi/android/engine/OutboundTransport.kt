@@ -43,6 +43,9 @@ class OutboundTransport(
     private val connectTimeoutMillis: Int = 5_000,
     private val readTimeoutMillis: Int = 15_000,
     private val failures: TransportFailureReporter = TransportFailureReporter(),
+    private val observeTcpPrepare: ((InetSocketAddress) -> ((Socket) -> Unit)?)? = null,
+    private val closeOutboundSocket: (Closeable) -> Unit = Closeable::close,
+    private val observeTcpWrite: ((InetSocketAddress, Socket) -> ((ByteArray, Int, Int) -> Unit)?)? = null,
 ) : Closeable {
     private val lock = Any()
     private val tcpConnectGate = Any()
@@ -74,14 +77,30 @@ class OutboundTransport(
         network = policy
     }
 
-    fun connectTcp(address: InetAddress, port: Int): TcpConnection {
+    fun connectTcp(address: InetAddress, port: Int): TcpConnection = connectTcp(address, port, null)
+
+    internal fun connectTcp(address: InetAddress, port: Int, admission: ((TcpAdmission) -> Unit)?): TcpConnection {
         val endpoint = endpoint(address, port)
         val site = TransportSite(if (port == 53) TransportSubsystem.DNS else TransportSubsystem.TCP, TransportOperation.CONNECT,
             TransportProtocol.TCP, TransportDirection.OUTBOUND)
-        val socket = open(site, { Socket(Proxy.NO_PROXY) }, OutboundSocketPolicy::prepare) { candidate ->
+        val observeSocket = observeTcpPrepare?.let { observer ->
+            runCatching { observer(endpoint) }.getOrNull()
+        }
+        val prepare: (OutboundSocketPolicy, Socket) -> Unit = if (observeSocket == null) {
+            OutboundSocketPolicy::prepare
+        } else {
+            { policy, candidate ->
+                runCatching { observeSocket(candidate) }
+                policy.prepare(candidate)
+            }
+        }
+        val lease = openWithAdmission(site, { Socket(Proxy.NO_PROXY) }, prepare, admission) { candidate ->
             candidate.connect(endpoint, connectTimeoutMillis)
         }
-        return TcpConnection(socket, site)
+        val writeObserver = observeTcpWrite?.let { observer ->
+            runCatching { observer(endpoint, lease.socket) }.getOrNull()
+        }
+        return TcpConnection(lease, site, writeObserver)
     }
 
     fun connectUdp(address: InetAddress, port: Int): UdpConnection {
@@ -137,7 +156,11 @@ class OutboundTransport(
         closeAll(TransportCancellation.SESSION)
     }
 
-    inner class TcpConnection internal constructor(private val lease: SocketLease<Socket>, site: TransportSite) : Closeable {
+    inner class TcpConnection internal constructor(
+        private val lease: SocketLease<Socket>,
+        site: TransportSite,
+        private val writeObserver: ((ByteArray, Int, Int) -> Unit)?,
+    ) : Closeable {
         private val socket = lease.socket
         private val readSite = site.copy(operation = TransportOperation.READ, direction = TransportDirection.INBOUND)
         private val writeSite = site.copy(operation = TransportOperation.WRITE)
@@ -164,6 +187,7 @@ class OutboundTransport(
         ) {
             socket.getOutputStream().write(buffer, offset, length)
             sentBytes.addAndGet(length.toLong())
+            writeObserver?.let { observer -> runCatching { observer(buffer, offset, length) } }
             Unit
         }
 
@@ -224,16 +248,35 @@ class OutboundTransport(
         create: () -> S,
         prepare: (OutboundSocketPolicy, S) -> Unit,
         connect: (S) -> Unit,
+    ): SocketLease<S> = openWithAdmission(site, create, prepare, null, connect)
+
+    private inline fun <S : Closeable> openWithAdmission(
+        site: TransportSite,
+        create: () -> S,
+        prepare: (OutboundSocketPolicy, S) -> Unit,
+        noinline admission: ((TcpAdmission) -> Unit)?,
+        connect: (S) -> Unit,
     ): SocketLease<S> {
         val setup = site.copy(subsystem = TransportSubsystem.SOCKET, operation = TransportOperation.INIT, direction = TransportDirection.CONTROL)
-        val (policy, lease) = countFailures(setup, fallback = TransportCategory.SOCKET_SETUP) {
-            synchronized(lock) {
-                if (!accepting) throw TransportSocketException(TransportCode.SESSION_CANCELLED, TransportCategory.CANCELLED)
-                val currentNetwork = network ?: throw TransportSocketException(TransportCode.NO_PHYSICAL_NETWORK, TransportCategory.UNREACHABLE)
-                if (sockets.size >= maxSockets) throw TransportSocketException(TransportCode.SOCKET_LIMIT, TransportCategory.LIMIT)
-                currentNetwork to SocketLease(create()).also { sockets[it.socket] = it }
+        var socketLimit = false
+        val (policy, lease) = try {
+            countFailures(setup, fallback = TransportCategory.SOCKET_SETUP) {
+                synchronized(lock) {
+                    if (!accepting) throw TransportSocketException(TransportCode.SESSION_CANCELLED, TransportCategory.CANCELLED)
+                    val currentNetwork = network ?: throw TransportSocketException(TransportCode.NO_PHYSICAL_NETWORK, TransportCategory.UNREACHABLE)
+                    // Lease уже ушёл из реестра I/O, но сокет занимает место, пока close не подтверждён.
+                    if (sockets.size + closures.unconfirmedCount() >= maxSockets) {
+                        socketLimit = true
+                        throw TransportSocketException(TransportCode.SOCKET_LIMIT, TransportCategory.LIMIT)
+                    }
+                    currentNetwork to SocketLease(create()).also { sockets[it.socket] = it }
+                }
             }
+        } catch (error: IOException) {
+            if (socketLimit && admission != null) runCatching { admission(TcpAdmission.SOCKET_LIMIT) }
+            throw error
         }
+        if (admission != null) runCatching { admission(TcpAdmission.SOCKET_CREATED) }
         val socket = lease.socket
         var connected = false
         try {
@@ -306,7 +349,7 @@ class OutboundTransport(
         lease.cancellation = reason
         val socket = lease.socket
         val protocol = if (socket is Socket) TransportProtocol.TCP else TransportProtocol.UDP
-        closures.close(socket) { error ->
+        closures.close(socket, closeOutboundSocket) { error ->
             failedOperations.incrementAndGet()
             failures.recordError(TransportSite(TransportSubsystem.SOCKET, TransportOperation.CLOSE, protocol), error,
                 fallback = TransportCategory.CLEANUP)

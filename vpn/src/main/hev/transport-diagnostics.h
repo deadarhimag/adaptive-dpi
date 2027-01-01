@@ -14,4 +14,9 @@ enum adaptive_transport_phase {
 
 void adaptive_transport_fault(int phase, int result, int native_errno);
 
+#ifdef ADAPTIVE_TEST_HOOKS
+#include <stddef.h>
+void adaptive_tun_scope_packet(const unsigned char *data, size_t length, size_t prefix);
+#endif
+
 #endif

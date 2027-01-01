@@ -16,6 +16,7 @@ import java.io.EOFException
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
+import java.net.InetSocketAddress
 import java.net.ProtocolException
 import java.net.ServerSocket
 import java.net.Socket
@@ -63,6 +64,10 @@ class HevLoopbackRelay internal constructor(
     private val udpIdleTimeoutMillis: Long = 60_000,
     private val closeRelaySocket: (Closeable) -> Unit = Closeable::close,
     private val onPreAuthRegistered: ((SocketAddress) -> Unit)? = null,
+    private val observeTcpRequest: ((InetSocketAddress) -> Unit)? = null,
+    private val repeatedObserver: RepeatedRelayObserver? = null,
+    private val onTcpFirstRead: ((Int, Int) -> Unit)? = null,
+    private val observeTcpAdmission: ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null,
     private val onListenerFailure: () -> Unit,
 ) : Closeable {
     constructor(
@@ -74,6 +79,41 @@ class HevLoopbackRelay internal constructor(
         onListenerFailure: () -> Unit,
     ) : this(
         transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
+        onListenerFailure = onListenerFailure,
+    )
+
+    constructor(
+        transport: OutboundTransport,
+        destination: InetAddress?,
+        maxSessions: Int,
+        failures: TransportFailureReporter,
+        flows: FlowObserver,
+        observeTcpRequest: ((InetSocketAddress) -> Unit)?,
+        repeatedObserver: RepeatedRelayObserver? = null,
+        onListenerFailure: () -> Unit,
+    ) : this(
+        transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
+        observeTcpRequest = observeTcpRequest,
+        repeatedObserver = repeatedObserver, onListenerFailure = onListenerFailure,
+    )
+
+    constructor(
+        transport: OutboundTransport,
+        destination: InetAddress?,
+        maxSessions: Int,
+        failures: TransportFailureReporter,
+        flows: FlowObserver,
+        observeTcpRequest: ((InetSocketAddress) -> Unit)?,
+        repeatedObserver: RepeatedRelayObserver?,
+        onTcpFirstRead: ((Int, Int) -> Unit)?,
+        observeTcpAdmission: ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null,
+        onListenerFailure: () -> Unit,
+    ) : this(
+        transport, destination, maxSessions, failures, { _, thread -> thread.start() }, flows = flows,
+        observeTcpRequest = observeTcpRequest,
+        repeatedObserver = repeatedObserver,
+        onTcpFirstRead = onTcpFirstRead,
+        observeTcpAdmission = observeTcpAdmission,
         onListenerFailure = onListenerFailure,
     )
 
@@ -147,7 +187,7 @@ class HevLoopbackRelay internal constructor(
         try {
             while (!closing) {
                 // Приём не зависит от слотов: слот нужен только после аутентификации.
-                val peer = Peer(listener.accept())
+                val peer = Peer(listener.accept(), observeTcpAdmission != null)
                 openClients.incrementAndGet()
                 var scheduled = false
                 var evicted: Peer? = null
@@ -244,13 +284,29 @@ class HevLoopbackRelay internal constructor(
         requireProtocol(accepted)
     }
 
+    private fun repeatedPayload(
+        peer: Peer, connection: Any, endpoint: Endpoint, udp: Boolean, received: Boolean,
+        bytes: ByteArray, size: Int,
+    ) {
+        if (size > 0) repeatedObserver?.let { observer ->
+            runCatching { observer.payload(peer.socket, connection, InetSocketAddress(endpoint.address, endpoint.port),
+                udp, received, bytes, 0, size) }
+        }
+    }
+
     private fun tcp(peer: Peer, input: DataInputStream, output: DataOutputStream, endpoint: Endpoint) {
+        observeTcpRequest?.let { observer ->
+            runCatching { observer(InetSocketAddress(endpoint.address, endpoint.port)) }
+        }
         observe(TCP_READ, peer) { checkDestination(endpoint) }
         val key = FlowKey(endpoint.address, endpoint.port)
         val epoch = pipeline.observationEpoch()
         val connectStarted = System.nanoTime()
         val connection = try {
-            transport.connectTcp(endpoint.address, endpoint.port)
+            val admission = observeTcpAdmission?.let { observe ->
+                peer.tcpAdmission?.register { observe(peer.socket, InetSocketAddress(endpoint.address, endpoint.port)) }
+            }
+            transport.connectTcp(endpoint.address, endpoint.port, admission)
         } catch (error: IOException) {
             // Исход подключения учитывается отдельно: сам отказ уже записан транспортом.
             pipeline.connectFailed(key, System.nanoTime() - connectStarted, flowFailure(failures.classify(CONNECT, error)), epoch)
@@ -283,6 +339,7 @@ class HevLoopbackRelay internal constructor(
                         val buffer = ByteArray(TCP_BUFFER)
                         while (true) {
                             val size = connection.read(buffer)
+                            repeatedPayload(peer, connection, endpoint, false, true, buffer, size)
                             if (size < 0) break
                             flow.receivedFromServer(size)
                             observe(TCP_WRITE, peer) { output.write(buffer, 0, size) }
@@ -306,6 +363,7 @@ class HevLoopbackRelay internal constructor(
                     }
                     if (first) {
                         first = false
+                        onTcpFirstRead?.invoke(endpoint.port, size)
                         val captured = observe(TCP_READ, peer) {
                             val source = PrefixSource { target, offset, length, timeoutMillis ->
                                 peer.socket.soTimeout = timeoutMillis
@@ -317,6 +375,7 @@ class HevLoopbackRelay internal constructor(
                         }
                         val writeStartedAt = pipeline.clock()
                         connection.write(captured.bytes, 0, captured.size)
+                        repeatedPayload(peer, connection, endpoint, false, false, captured.bytes, captured.size)
                         flow.sentToServer(captured.size, writeStartedAt)
                         flow.firstPortionSent()
                         idle.forwarded()
@@ -327,6 +386,7 @@ class HevLoopbackRelay internal constructor(
                     } else {
                         val writeStartedAt = pipeline.clock()
                         connection.write(buffer, 0, size)
+                        repeatedPayload(peer, connection, endpoint, false, false, buffer, size)
                         flow.sentToServer(size, writeStartedAt)
                         idle.forwarded()
                     }
@@ -437,6 +497,7 @@ class HevLoopbackRelay internal constructor(
                                     if (error.code == TransportCode.DATAGRAM_LIMIT) continue
                                     throw error
                                 }
+                                repeatedPayload(peer, connection, first.endpoint, true, true, buffer, size)
                                 observe(UDP_WRITE, peer) {
                                     output.writeShort(size)
                                     output.writeByte(10)
@@ -457,11 +518,13 @@ class HevLoopbackRelay internal constructor(
                         }
                     }
                     connection.send(payload, length = first.length)
+                    repeatedPayload(peer, connection, first.endpoint, true, false, payload, first.length)
                     sent++
                     idle.forwarded()
                     while (peer.cancellation.get() == null) {
                         val next = observe(UDP_READ, peer) { readDatagram(peer, input, payload, first.endpoint) } ?: break
                         connection.send(payload, length = next.length)
+                        repeatedPayload(peer, connection, next.endpoint, true, false, payload, next.length)
                         sent++
                         idle.forwarded()
                     }
@@ -577,7 +640,7 @@ class HevLoopbackRelay internal constructor(
 
     private fun closePeer(peer: Peer) {
         val reason = if (closing) TransportCancellation.SESSION else TransportCancellation.FLOW
-        if (peer.cancellation.compareAndSet(null, reason)) {
+        if (peer.cancel(reason)) {
             // Эта проверка остаётся у SocketClosures и после ухода Peer из рабочих очередей.
             fun confirmed(): Boolean {
                 if (!peer.socket.isClosed) return false
@@ -734,10 +797,15 @@ class HevLoopbackRelay internal constructor(
         }
     }
 
-    private class Peer(val socket: Socket) {
+    private class Peer(val socket: Socket, observesTcpAdmission: Boolean) {
         val closureCounted = AtomicBoolean()
         val acceptedAt = System.nanoTime()
         val cancellation = AtomicReference<TransportCancellation?>()
+        val tcpAdmission = if (observesTcpAdmission) PeerTcpAdmission(cancellation) else null
+
+        fun cancel(reason: TransportCancellation): Boolean =
+            tcpAdmission?.cancel(reason) ?: cancellation.compareAndSet(null, reason)
+
         @Volatile var eof = false
         @Volatile var holdsPermit = false
         @Volatile var flow: FlowTracker? = null

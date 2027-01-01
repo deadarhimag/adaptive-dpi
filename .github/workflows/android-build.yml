@@ -33,7 +33,34 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
-          cache: gradle
+
+      - name: Выделить Gradle User Home для сборки
+        run: |
+          home="$RUNNER_TEMP/adaptive-gradle"
+          mkdir -m 700 -- "$home"
+          printf 'GRADLE_USER_HOME=%s\n' "$home" >> "$GITHUB_ENV"
+
+      - name: Восстановить кэш зависимостей Gradle
+        id: gradle_cache
+        uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: ${{ runner.os }}-${{ runner.arch }}-android-gradle-v1-${{ hashFiles('**/*.gradle*', '**/gradle.properties', '**/gradle-wrapper.properties', '**/gradle-wrapper.jar', '**/*.versions.toml', '**/versions.properties', '**/gradle.lockfile', 'gradle/dependency-locks/**', 'gradle/verification-metadata.xml', 'buildSrc/**') }}
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/wrapper/dists
+
+      - name: Выбрать режим Gradle по точному восстановлению кэша
+        env:
+          CACHE_HIT: ${{ steps.gradle_cache.outputs.cache-hit }}
+          MATCHED_KEY: ${{ steps.gradle_cache.outputs.cache-matched-key }}
+        run: |
+          if [[ "$CACHE_HIT" == true ]]; then
+            python3 -B .github/scripts/verify-gradle-cache-layout.py
+            echo 'ADAPTIVE_CI_GRADLE_OFFLINE=true' >> "$GITHUB_ENV"
+          elif [[ -n "$MATCHED_KEY" ]]; then
+            echo '::error::Восстановлен кэш Gradle с несовместимым ключом.'
+            exit 1
+          fi
 
       - name: Проверить параметры постоянной подписи debug APK
         env:
@@ -68,12 +95,23 @@ jobs:
         run: python3 .github/scripts/test-vpn-process-recovery-host.py
 
       - name: Запустить модульные тесты, lint и сборку APK
+        id: build_and_unit_tests
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
         run: |
-          ./gradlew --no-daemon --no-configuration-cache testDebugUnitTest :engine:test
-          ./gradlew --no-daemon --no-configuration-cache :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease
+          args=()
+          if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" testDebugUnitTest :engine:test || {
+            status=$?
+            printf '%s\n' 'Gradle CI failure phase=unit-tests' >&2 || true
+            exit "$status"
+          }
+          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease || {
+            status=$?
+            printf '%s\n' 'Gradle CI failure phase=lint-apk' >&2 || true
+            exit "$status"
+          }
 
       - name: Проверить влияние операций над своим сокетом на сегменты (Linux-хост, loopback)
         run: sudo python3 scripts/kernel-ops-pcap.py
@@ -85,19 +123,103 @@ jobs:
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk \
             app/build/outputs/apk/release/app-release-unsigned.apk
 
+      - name: Закрепить пару APK для D01
+        id: d01_pair
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          handoff=$(mktemp -d "$RUNNER_TEMP/d01-handoff.XXXXXXXX")
+          printf '%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$handoff/checkout"
+          sha256sum app/build/outputs/apk/debug/app-debug.apk \
+            app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$handoff/apks.sha256"
+          mapfile -t pair < "$handoff/apks.sha256"
+          printf 'directory=%s\ntree=%s\napp_sha256=%s\ntest_sha256=%s\n' \
+            "$handoff" "$(sed -n '2p' "$handoff/checkout")" "${pair[0]%% *}" "${pair[1]%% *}" >> "$GITHUB_OUTPUT"
+
       - name: Проверить системное согласие, жизненный цикл, Compose и транспорт через Android TUN
         id: device_tests
         timeout-minutes: 20
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
-        run: bash .github/scripts/test-diagnostics-on-emulator.sh
+          ADAPTIVE_CI_VERIFY_BASIC_RELEASE: 'true'
+        run: |
+          test ! -e app/build/outputs/androidTest-results/connected || {
+            status=$?
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
+                checkout=$(git rev-parse HEAD 2>/dev/null) && [[ "$checkout" == "$GITHUB_SHA" ]]; then
+              printf '%s\n' 'Android CI failure phase=setup' 'Basic failure stage=unknown' >&2 || true
+              if [[ -n "${GITHUB_OUTPUT:-}" ]]; then
+                { printf '%s\n' 'basic_failure_phase=setup' >> "$GITHUB_OUTPUT"; } 2>/dev/null || true
+              fi
+            fi
+            exit "$status"
+          }
+          bash .github/scripts/test-diagnostics-on-emulator.sh
+
+      - name: Проверить готовность кэша после завершения базовых Android-тестов
+        id: gradle_cache_ready
+        if: >-
+          ${{ always() && !cancelled() && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+              && steps.gradle_cache.outputs.cache-hit != 'true' && steps.gradle_cache.outputs.cache-primary-key != ''
+              && steps.build_and_unit_tests.outcome == 'success'
+              && (steps.device_tests.outcome == 'success' || steps.device_tests.outcome == 'failure') }}
+        env:
+          ANDROID_OUTCOME: ${{ steps.device_tests.outcome }}
+        run: |
+          if python3 -B .github/scripts/verify-android-test-results.py --cache-ready \
+             app/build/outputs/androidTest-results/connected "$RUNNER_TEMP/tun-ci/release.txt" "$ANDROID_OUTCOME" &&
+             python3 -B .github/scripts/verify-gradle-cache-layout.py; then
+            find "$GRADLE_USER_HOME/caches/modules-2" -type f \( -name '*.lock' -o -name gc.properties \) -delete
+            echo 'ready=true' >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Сохранить подтверждённый кэш Gradle
+        if: always() && !cancelled() && steps.gradle_cache_ready.outputs.ready == 'true'
+        uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          key: ${{ steps.gradle_cache.outputs.cache-primary-key }}
+          path: |
+            ${{ env.GRADLE_USER_HOME }}/caches/modules-2
+            ${{ env.GRADLE_USER_HOME }}/wrapper/dists
 
       - name: Сохранить диагностику сбоя Android-тестов
         if: always() && (steps.device_tests.outcome == 'failure' || steps.device_tests.outcome == 'cancelled')
         uses: actions/upload-artifact@v7
         with:
-          name: tun-test-diagnostics-${{ github.run_number }}.${{ github.run_attempt }}
+          name: >-
+            tun-test-diagnostics-${{ github.run_number }}.${{ github.run_attempt }}${{
+              steps.device_tests.outcome == 'failure' && (
+                steps.device_tests.outputs.basic_failure_phase == 'setup' && '-phase-setup' ||
+                steps.device_tests.outputs.basic_failure_phase == 'saf-preflight' && '-phase-saf-preflight' ||
+                steps.device_tests.outputs.basic_failure_phase == 'vpn-consent' && '-phase-vpn-consent' ||
+                steps.device_tests.outputs.basic_failure_phase == 'fixture-setup' && '-phase-fixture-setup' ||
+                steps.device_tests.outputs.basic_failure_phase == 'instrumentation' && format('-phase-instrumentation{0}',
+                  steps.device_tests.outputs.basic_failure_operation == 'filter' && '-operation-filter' ||
+                  steps.device_tests.outputs.basic_failure_operation == 'gradle' && '-operation-gradle' ||
+                  steps.device_tests.outputs.basic_failure_operation == 'tee' && '-operation-tee' || ''
+                ) ||
+                steps.device_tests.outputs.basic_failure_phase == 'verification' && '-phase-verification' ||
+                steps.device_tests.outputs.basic_failure_phase == 'post-verification' && '-phase-post-verification' ||
+                steps.device_tests.outputs.basic_failure_phase == 'resource-release' && '-phase-resource-release' || ''
+                ) || ''
+              }}${{
+                steps.device_tests.outcome == 'failure' &&
+                steps.device_tests.outputs.basic_failure_phase == 'instrumentation' &&
+                steps.device_tests.outputs.basic_failure_operation == 'gradle' && (
+                  steps.device_tests.outputs.basic_gradle_result == 'no-junit' && '-no-junit' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed' && '-junit-test-failed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-failure' && '-junit-test-failed-export-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-error' && '-junit-test-failed-export-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-mixed' && '-junit-test-failed-export-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-failure' && '-junit-test-failed-other-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-error' && '-junit-test-failed-other-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-mixed' && '-junit-test-failed-other-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-failure' && '-junit-test-failed-both-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-error' && '-junit-test-failed-both-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-mixed' && '-junit-test-failed-both-mixed' || ''
+                ) || ''
+              }}
           path: |
             ${{ runner.temp }}/tun-ci/
             app/build/outputs/androidTest-results/connected/**/*.xml
@@ -116,8 +238,35 @@ jobs:
             app/build/outputs/androidTest-results/connected/**/TEST-*.xml
           if-no-files-found: error
 
+      - name: Проверить изоляцию приложений Android
+        id: application_scope_tests
+        timeout-minutes: 12
+        run: |
+          set -euo pipefail
+          scope_dir=$(mktemp -d "$RUNNER_TEMP/application-scope-private.XXXXXXXX")
+          if ! ADAPTIVE_SCOPE_RESULTS_DIR="$scope_dir" \
+              bash .github/scripts/test-diagnostics-on-emulator.sh --scope > "$scope_dir/runner.log" 2>&1; then
+            scope_receipt="$scope_dir/scope-failure-stage"
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
+                  -f "$scope_receipt" && ! -L "$scope_receipt" ]] &&
+                scope_checkout=$(git rev-parse HEAD 2>/dev/null) &&
+                [[ "$scope_checkout" == "$GITHUB_SHA" ]]; then
+              for stage in instrumentation-pipeline fixture-trace uid-capture; do
+                if cmp -s "$scope_receipt" <(printf '%s\n' "$stage"); then
+                  printf '::error title=Application scope::stage=%s\n' "$stage"
+                  exit 1
+                fi
+              done
+            fi
+            echo '::error title=Application scope::Проверка изоляции приложений не подтверждена.'
+            exit 1
+          fi
+          echo 'Проверка изоляции приложений пройдена.'
+
       - name: Проверить длительные TCP-соединения, конкуренцию Stop и ресурсы TUN
         id: extended_transport_tests
+        env:
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
         timeout-minutes: 16
         run: bash .github/scripts/test-diagnostics-on-emulator.sh --extended
 
@@ -125,9 +274,123 @@ jobs:
         if: always() && (steps.extended_transport_tests.outcome == 'success' || steps.extended_transport_tests.outcome == 'failure' || steps.extended_transport_tests.outcome == 'cancelled')
         uses: actions/upload-artifact@v7
         with:
-          name: extended-transport-results-${{ github.run_number }}.${{ github.run_attempt }}
+          name: >-
+            extended-transport-results-${{ github.run_number }}.${{ github.run_attempt }}${{
+              steps.extended_transport_tests.outcome == 'success' &&
+              steps.extended_transport_tests.outputs.extended_long_dial == 'socketCreated' &&
+              '-same-dial-socketCreated' || ''
+            }}${{
+              steps.extended_transport_tests.outcome == 'failure' && (
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'setup' && '-phase-setup' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'saf-preflight' && '-phase-saf-preflight' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'vpn-consent' && '-phase-vpn-consent' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'fixture-setup' && '-phase-fixture-setup' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'instrumentation' && '-phase-instrumentation' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && '-phase-verification' ||
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'post-verification' && '-phase-post-verification' || ''
+              ) || ''
+            }}${{
+              steps.extended_transport_tests.outcome == 'failure' &&
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && (
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'io' && '-verifier-io' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'protocol' && '-verifier-protocol' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'junit-xml' && '-verifier-junit-xml' || ''
+              ) || ''
+            }}${{
+              steps.extended_transport_tests.outcome == 'failure' &&
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' &&
+              steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && (
+                steps.extended_transport_tests.outputs.extended_target_result == 'pass' && '-target-pass' ||
+                steps.extended_transport_tests.outputs.extended_target_result == 'non-pass' && '-target-non-pass' || ''
+              ) || ''
+            }}
           path: ${{ runner.temp }}/tun-ci-extended/
           if-no-files-found: warn
+
+      - name: Проверить освобождение исходящего сокета перед повторным запуском VPN
+        id: d01_stop_start
+        if: >-
+          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && (steps.extended_transport_tests.outcome == 'success' || steps.extended_transport_tests.outcome == 'failure') }}
+        timeout-minutes: 16
+        env:
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+        run: |
+          set -euo pipefail
+          d01_handoff_failure() {
+            local status=$1 stage=$2
+            printf '::error title=D01::gate=handoff stage=%s\n' "$stage" || true
+            exit "$status"
+          }
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          current_tree=$(git rev-parse HEAD^{tree}) || d01_handoff_failure 1 unavailable
+          [[ "$current_tree" =~ ^[0-9a-f]{40}$ ]] || d01_handoff_failure 1 unavailable
+          cmp -s "$D01_HANDOFF/checkout" <(printf '%s\n' "$GITHUB_SHA" "$current_tree" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT") || {
+            status=$?
+            if (( status == 1 )); then d01_handoff_failure "$status" receipt-mismatch; fi
+            d01_handoff_failure "$status" unavailable
+          }
+          check_pair() {
+            sha256sum app/build/outputs/apk/debug/app-debug.apk               app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$D01_HANDOFF/apks.current" &&
+              cmp -s "$D01_HANDOFF/apks.sha256" "$D01_HANDOFF/apks.current"
+          }
+          check_pair || d01_handoff_failure "$?" unavailable
+          if ! (
+            mapfile -t tear < "$D01_HANDOFF/extended-teardown"
+            [[ "${#tear[@]}" == 5 && "${tear[0]}" == serial=emulator-5556 &&
+               "${tear[1]}" =~ ^emulatorPid=(none|[1-9][0-9]*)$ &&
+               "${tear[2]}" =~ ^fixturePid=(none|[1-9][0-9]*)$ &&
+                 "${tear[4]}" =~ ^adb=adb-(absent|disappeared)$ ]] || exit 1
+            cmp -s "$D01_HANDOFF/extended-teardown" <(printf '%s\n' "${tear[@]}") || exit 1
+            if [[ "$EXTENDED_OUTCOME" == success ]]; then
+              [[ "${tear[3]}" == extendedExit=0 ]]
+            else
+              [[ "${tear[3]}" =~ ^extendedExit=[1-9][0-9]{0,2}$ ]]
+            fi
+          ) 2>/dev/null; then
+            stage=unavailable
+            if [[ ! -e "$D01_HANDOFF/extended-teardown" && -r "$D01_HANDOFF/extended-teardown-stage" ]]; then
+              if IFS= read -r candidate 2>/dev/null < "$D01_HANDOFF/extended-teardown-stage" &&
+                 cmp -s "$D01_HANDOFF/extended-teardown-stage" <(printf '%s\n' "$candidate"); then
+                case "$candidate" in
+                  producer-scope|owned-processes|adb-query|adb-invalid|adb-serial-device|adb-serial-offline|adb-serial-other|syn-rule|listeners|receipt-write) stage="$candidate" ;;
+                esac
+              fi
+            elif [[ -e "$D01_HANDOFF/extended-teardown" ]]; then
+              stage=receipt-mismatch
+            fi
+            d01_handoff_failure 1 "$stage"
+          fi
+          if ! idle_stage=$(bash .github/scripts/check-d01-runner-idle.sh); then
+            case "$idle_stage" in adb-query|adb-invalid|adb-serial-device|adb-serial-offline|adb-serial-other|syn-rule|listeners) ;; *) idle_stage=unavailable ;; esac
+            printf '::error title=D01::gate=idle stage=%s\n' "$idle_stage"
+            exit 1
+          fi
+          if ! bash .github/scripts/test-diagnostics-on-emulator.sh --d01 > "$D01_HANDOFF/step.log" 2>&1 ||
+             [[ $(grep -Fxc '{"d01StopStart":"pass"}' "$D01_HANDOFF/step.log") != 1 ]]; then
+            echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
+            exit 1
+          fi
+          check_pair
+          printf 'D01 PASS checkout=%s tree=%s run=%s attempt=%s\n' \
+            "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          cat "$D01_HANDOFF/apks.sha256"
+
+      - name: Удалить закрытые данные проверки D01
+        id: d01_handoff_cleanup
+        if: ${{ always() && steps.d01_pair.outcome == 'success' }}
+        env:
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+        run: |
+          case "$D01_HANDOFF" in
+            "$RUNNER_TEMP"/d01-handoff.????????)
+              [[ ! -L "$D01_HANDOFF" ]] && rm -rf -- "$D01_HANDOFF" &&
+                [[ ! -e "$D01_HANDOFF" && ! -L "$D01_HANDOFF" ]]
+              ;;
+            *) exit 1 ;;
+          esac
 
       - name: Проверить содержимое APK и создать сведения о сборке
         id: apk
@@ -170,7 +433,123 @@ jobs:
           if-no-files-found: error
 
       - name: Удалить временный CI debug keystore
+        id: debug_keystore_cleanup
         if: always() && env.ANDROID_CI_DEBUG_KEYSTORE_PATH != ''
         run: |
           rm -f -- "$ANDROID_CI_DEBUG_KEYSTORE_PATH"
           rmdir -- "$(dirname "$ANDROID_CI_DEBUG_KEYSTORE_PATH")"
+
+      - name: Сохранить измерения при отказе проверки времени ClientHello
+        if: failure() && steps.build_and_unit_tests.outcome == 'failure'
+        run: |
+          python3 - <<'PY'
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          class_name = "org.adaptivedpi.android.engine.ClientHelloInspectorTest"
+          test_name = "parsingTimeGrowsLinearlyWithTheInputSize"
+          report = Path(f"engine/build/test-results/test/TEST-{class_name}.xml")
+          try:
+              suite = ET.parse(report).getroot()
+          except (OSError, ET.ParseError):
+              raise SystemExit(0)
+
+          failures = [
+              failure
+              for case in suite.findall("testcase")
+              if case.get("classname") == class_name and case.get("name") in (test_name, test_name + "()")
+              for failure in case.findall("failure")
+          ]
+          if len(failures) == 1 and failures[0].get("type") == "java.lang.AssertionError":
+              timing = re.fullmatch(
+                  r"(?:java\.lang\.AssertionError: )?удвоение размера: ([0-9]{1,18}) -> ([0-9]{1,18}) нс",
+                  failures[0].get("message", ""),
+              )
+              if timing:
+                  small, large = map(int, timing.groups())
+                  threshold = 3 * small + 2_000_000
+                  if large > threshold:
+                      print(f"ENGINE_CLIENT_HELLO_TIMING small_ns={small} large_ns={large} threshold_ns={threshold}")
+          PY
+
+      - name: Подготовить Node.js 24 для адресных системных проверок
+        id: android_qualification_node
+        if: >-
+          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || steps.device_tests.outcome == 'failure'
+                  || (steps.device_tests.outcome == 'success' && steps.extended_transport_tests.outcome == 'failure'
+                      && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+                      && steps.apk.outcome == 'skipped')) }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Проверить адресный BlockingAdmission на подписанной паре
+        id: blocking_admission
+        if: >-
+          ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
+              && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+              && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || (steps.apk.outcome == 'skipped' && steps.extended_transport_tests.outcome == 'failure')) }}
+        timeout-minutes: 12
+        env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-android.sh --blocking-admission
+
+      - name: Проверить первое окно приложения, системные панели и RTL
+        id: startup_appearance
+        if: >-
+          ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
+              && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+              && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || (steps.apk.outcome == 'skipped' && steps.extended_transport_tests.outcome == 'failure'))
+              && steps.blocking_admission.outputs.qualification_cleanup == 'pass' }}
+        timeout-minutes: 12
+        env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-android.sh --appearance-qualification
+
+      - name: Проверить Compose, chooser и системное сохранение отчёта
+        id: hosted_export
+        if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        timeout-minutes: 12
+        env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-export.sh
