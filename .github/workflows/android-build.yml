@@ -246,6 +246,18 @@ jobs:
           scope_dir=$(mktemp -d "$RUNNER_TEMP/application-scope-private.XXXXXXXX")
           if ! ADAPTIVE_SCOPE_RESULTS_DIR="$scope_dir" \
               bash .github/scripts/test-diagnostics-on-emulator.sh --scope > "$scope_dir/runner.log" 2>&1; then
+            scope_receipt="$scope_dir/scope-failure-stage"
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
+                  -f "$scope_receipt" && ! -L "$scope_receipt" ]] &&
+                scope_checkout=$(git rev-parse HEAD 2>/dev/null) &&
+                [[ "$scope_checkout" == "$GITHUB_SHA" ]]; then
+              for stage in instrumentation-pipeline fixture-trace uid-capture; do
+                if cmp -s "$scope_receipt" <(printf '%s\n' "$stage"); then
+                  printf '::error title=Application scope::stage=%s\n' "$stage"
+                  exit 1
+                fi
+              done
+            fi
             echo '::error title=Application scope::Проверка изоляции приложений не подтверждена.'
             exit 1
           fi
