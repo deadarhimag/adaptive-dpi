@@ -3,18 +3,23 @@ import argparse
 import importlib.util
 from pathlib import Path
 
+from hosted_export_stage import addressed_failure_stage
+
 SUITE = "org.adaptivedpi.android.HostedExportInstrumentedTest"
 METHOD = "restoresReportAtLargeFontAndExportsThroughSystemApps"
 KEY = "INSTRUMENTATION_STATUS: hostedExportEvidence="
+FAILURE = "INSTRUMENTATION_STATUS: hostedExportFailure="
 STATUS = "INSTRUMENTATION_STATUS_CODE: "
 RESULT = "COMPOSE_LARGE_TEXT_CHOOSER_READ_DOWNLOADS_SAVE_CANCEL"
 LIMIT = 65536
 
 
 def verify(capture):
-    if len(capture) > LIMIT:
-        raise ValueError("Instrumentation capture exceeds its limit")
+    if len(capture) > LIMIT or not capture.endswith(b"\n") or b"\0" in capture:
+        raise ValueError("Invalid instrumentation capture")
     lines = capture.decode("utf-8").splitlines()
+    if any(line.startswith(FAILURE) for line in lines):
+        raise ValueError("An addressed failure cannot qualify export")
     markers = [index for index, line in enumerate(lines) if line.startswith(KEY)]
     codes = [(index, line.removeprefix(STATUS)) for index, line in enumerate(lines) if line.startswith(STATUS)]
     if len(markers) != 1 or [code for _, code in codes] != ["1", "2", "0"]:
@@ -34,13 +39,21 @@ def verify(capture):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--failure-stage", action="store_true")
     parser.add_argument("capture", type=Path)
     args = parser.parse_args()
     try:
         with args.capture.open("rb") as source:
-            result = verify(source.read(LIMIT + 1))
+            capture = source.read(LIMIT + 1)
+        if args.failure_stage:
+            result = addressed_failure_stage(capture, SUITE, METHOD, KEY, FAILURE,
+                                             {"compose", "chooser", "save", "cancel", "cleanup"})
+        else:
+            result = verify(capture)
     except (OSError, ValueError):
-        parser.exit(1, "The addressed export result was not verified.\n")
+        if not args.failure_stage:
+            parser.exit(1, "The addressed export result was not verified.\n")
+        result = "unknown"
     print(result)
 
 

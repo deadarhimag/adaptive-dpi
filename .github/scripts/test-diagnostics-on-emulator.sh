@@ -76,6 +76,7 @@ d01_instrument_pid=
 d01_avd_dir=
 scope_avd_dir=
 qualification_avd_dir=
+qualification_dispatched=false
 basic_avd_dir=
 basic_release=false
 case "$mode" in
@@ -478,6 +479,7 @@ cleanup() {
     fi
   fi
   if [[ "$mode" == --export-qualification ]]; then
+    local released=true
     if [[ -n "$emulator_pid" ]]; then
       kill "$emulator_pid" 2>/dev/null || true
       for ((tick=0; tick<50; tick++)); do
@@ -486,14 +488,23 @@ cleanup() {
       done
       if jobs -p | grep -Fxq "$emulator_pid"; then kill -KILL "$emulator_pid" 2>/dev/null || true; fi
       wait "$emulator_pid" 2>/dev/null || true
-      bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || status=1
+      bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 || released=false
     fi
     if [[ -n "$qualification_avd_dir" ]]; then
       if [[ "$qualification_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$qualification_avd_dir" ]] ||
           ! timeout -k 2s 20s rm -rf -- "$qualification_avd_dir" ||
           [[ -e "$qualification_avd_dir" || -L "$qualification_avd_dir" ]]; then
-        status=1
+        released=false
       fi
+    fi
+    if $released; then
+      if (( status != 0 )) && ! $qualification_dispatched; then
+        printf '%s\n' guest >"$log_dir/qualification-failure-stage" || true
+      fi
+      printf '%s\n' 'qualification_cleanup pass' >"$log_dir/qualification-cleanup" || true
+    else
+      printf '%s\n' 'qualification_cleanup fail' >"$log_dir/qualification-cleanup" || true
+      if (( status == 0 )); then status=1; fi
     fi
     exit "$status"
   fi
@@ -588,7 +599,7 @@ trap cleanup EXIT
 if [[ "$mode" == --export-qualification ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
-  bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
+  bash .github/scripts/check-d01-runner-idle.sh --qualification-idle >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
 else
   "$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
 fi
@@ -643,6 +654,7 @@ timeout 10s "$adb" -s "$serial" logcat -b main -G 2M || echo '::warning::Не у
 # Эмулятор после загрузки перегружен: системный диалог ANR лаунчера перекрывал окно согласия VPN.
 "$adb" -s "$serial" shell settings put global hide_error_dialogs 1 || fail "ADB не смог скрыть диалоги ошибок на $serial."
 if [[ "$mode" == --export-qualification ]]; then
+  qualification_dispatched=true
   bash .github/scripts/run-hosted-export-on-emulator.sh "$adb" "$serial" "$log_dir"
   exit
 fi

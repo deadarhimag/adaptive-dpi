@@ -41,7 +41,6 @@ class HostedExportInstrumentedTest {
         val ui = HostedSystemUi(instrumentation.uiAutomation)
         ui.enableViewIds()
         val documents = HostedDocumentsUi(ui, instrumentation.uiAutomation, context.packageName)
-        assertLargeFont()
         check(Locale.getDefault().language == "en") { "Requires the English CI guest profile" }
 
         val savedName = HostedDocumentsUi.uniqueName()
@@ -55,7 +54,10 @@ class HostedExportInstrumentedTest {
         context.registerReceiver(receiver, IntentFilter(HostedDiagnosticShareActivity.RECEIPT),
             HostedDiagnosticShareActivity.PERMISSION, null, Context.RECEIVER_EXPORTED)
         val events = mutableListOf<DiagnosticEvent>()
+        var checkpoint = "compose"
+        var failedCheckpoint: String? = null
         try {
+            assertLargeFont()
             val report = record(DiagnosticCode.SaveFailed).also(events::add)
             val payload = report.report().toByteArray(Charsets.UTF_8)
             val suggestedName = DiagnosticExports.fileName(report)
@@ -73,6 +75,7 @@ class HostedExportInstrumentedTest {
             assertReport(report)
             compose.onNode(hasText(newer.id.toString(), substring = true) and hasAnyAncestor(isDialog()))
                 .assertDoesNotExist()
+            checkpoint = "chooser"
             openExport()
             exportAction(R.string.diagnostic_share)
             val chooser = setOf("android", "com.android.intentresolver", "com.google.android.intentresolver")
@@ -89,6 +92,7 @@ class HostedExportInstrumentedTest {
             assertTrue("The chooser delivered the report more than once", receipts.isEmpty())
             assertReport(report)
 
+            checkpoint = "save"
             openExport()
             exportAction(R.string.diagnostic_save)
             documents.prepare(suggestedName, savedName)
@@ -99,6 +103,7 @@ class HostedExportInstrumentedTest {
             }
             assertReport(report)
 
+            checkpoint = "cancel"
             openExport()
             exportAction(R.string.diagnostic_save)
             documents.prepare(suggestedName, canceledName)
@@ -107,6 +112,9 @@ class HostedExportInstrumentedTest {
             assertReport(report)
             assertTrue("Cancel created a second file", documents.readDownload(canceledName) == null)
             assertTrue("Cancel changed the saved file", documents.readDownload(savedName)?.contentEquals(payload) == true)
+        } catch (failure: Throwable) {
+            if (failure is AssertionError || failure is Exception) failedCheckpoint = checkpoint
+            throw failure
         } finally {
             context.unregisterReceiver(receiver)
             try {
@@ -117,6 +125,11 @@ class HostedExportInstrumentedTest {
                 } finally {
                     events.forEach { VpnDiagnostics.acknowledge(it.id) }
                 }
+            }
+            failedCheckpoint?.let {
+                instrumentation.sendStatus(2, Bundle().apply {
+                    putString("hostedExportFailure", it)
+                })
             }
         }
         instrumentation.sendStatus(2, Bundle().apply {
