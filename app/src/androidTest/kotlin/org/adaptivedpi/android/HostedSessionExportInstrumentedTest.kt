@@ -4,8 +4,11 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityService
 import android.app.UiAutomation
 import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
 import android.net.InetAddresses
+import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import androidx.compose.ui.test.hasAnyAncestor
@@ -66,11 +69,7 @@ class HostedSessionExportInstrumentedTest {
             compose.onNode(hasSetTextAction() and hasText("com.android.chrome", substring = true))
                 .performTextReplacement(testApp)
             click(R.string.vpn_app_transport_start)
-            val consent = setOf("com.android.vpndialogs")
-            ui.click(ui.node(consent, "System VPN confirmation did not appear") {
-                it.viewIdResourceName == "android:id/button1" && it.isEnabled
-            }, consent)
-            ui.awaitPackage(setOf(app))
+            acceptHostedVpnConsentAndReturn(application, automation, ui)
             compose.waitUntil(20_000) { VpnController.state.value == VpnState.EngineRunning }
             val session = compose.runOnIdle { checkNotNull(VpnController.currentSessionId) }
             click(R.string.diagnostics)
@@ -251,5 +250,33 @@ class HostedSessionExportInstrumentedTest {
 
     private companion object {
         const val SUGGESTED = "adaptive-dpi-vpn-session.txt"
+    }
+}
+
+private fun acceptHostedVpnConsentAndReturn(application: Context, automation: UiAutomation, ui: HostedSystemUi) {
+    check(Build.VERSION.SDK_INT == Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+    val permission = Manifest.permission.POST_NOTIFICATIONS
+    val permissionBefore = application.checkSelfPermission(permission)
+    val consent = setOf("com.android.vpndialogs")
+    ui.click(ui.node(consent, "System VPN confirmation did not appear") {
+        it.viewIdResourceName == "android:id/button1" && it.isEnabled
+    }, consent)
+
+    if (permissionBefore != PackageManager.PERMISSION_GRANTED) {
+        // The fresh Android 14 guest may open a second dialog after VPN consent.
+        // Dismiss only this app's notification request without choosing a permission.
+        val controller = "com.android.permissioncontroller"
+        val appName = application.getString(R.string.app_name)
+        ui.node(setOf(controller), "The notification permission dialog did not appear") {
+            it.viewIdResourceName == "$controller:id/permission_message" &&
+                it.text?.toString() == "Allow $appName to send you notifications?"
+        }
+        check(automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) {
+            "The notification permission dialog did not close"
+        }
+    }
+    ui.awaitPackage(setOf(application.packageName))
+    check(application.checkSelfPermission(permission) == permissionBefore) {
+        "The notification permission changed during VPN setup"
     }
 }
