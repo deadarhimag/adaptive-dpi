@@ -134,7 +134,11 @@ class AndroidRunnerHostTest(unittest.TestCase):
         fixtures = (
             'git() {\n'
             '  case "$2" in\n'
-            '    HEAD) printf "%s\\n" "$GITHUB_SHA";;\n'
+            '    HEAD)\n'
+            '      if [[ "$MOCK_CASE" == missing-head ]]; then return 42; fi\n'
+            '      if [[ "$MOCK_CASE" == wrong-head ]]; then printf "%s\\n" "$MOCK_TREE";\n'
+            '      else printf "%s\\n" "$GITHUB_SHA"; fi\n'
+            '      ;;\n'
             '    HEAD^{tree})\n'
             '      if [[ "$MOCK_CASE" == missing-tree ]]; then return 42; fi\n'
             '      printf "%s\\n" "$MOCK_TREE"\n'
@@ -144,6 +148,7 @@ class AndroidRunnerHostTest(unittest.TestCase):
             '  esac\n'
             '}\n'
             'sha256sum() {\n'
+            '  if [[ "$MOCK_CASE" == late-pair-unreadable && -f ran_d01 ]]; then return 37; fi\n'
             '  if [[ "$MOCK_CASE" == late-pair && -f ran_d01 ]]; then printf "other-pair\\n"; '
             'else printf "same-pair\\n"; fi\n'
             '}\n'
@@ -160,6 +165,8 @@ class AndroidRunnerHostTest(unittest.TestCase):
         )
         for mode, status, marker, ran in (
             ("success", 0, None, True),
+            ("missing-head", 1, "gate=handoff stage=head-check", False),
+            ("wrong-head", 1, "gate=handoff stage=head-check", False),
             ("checkout-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
             ("tree-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
             ("missing-tree", 1, "gate=handoff stage=unavailable", False),
@@ -170,7 +177,8 @@ class AndroidRunnerHostTest(unittest.TestCase):
             ("teardown", 1, "gate=handoff stage=receipt-mismatch", False),
             ("idle", 1, "gate=idle stage=listeners", False),
             ("d01", 1, "Точный Android Stop → Start не подтверждён.", True),
-            ("late-pair", 1, None, True),
+            ("late-pair", 1, "gate=handoff stage=late-apk-pair", True),
+            ("late-pair-unreadable", 37, "gate=handoff stage=late-apk-pair", True),
         ):
             with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)

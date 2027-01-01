@@ -275,7 +275,7 @@ jobs:
             printf '::error title=D01::gate=handoff stage=%s\n' "$stage" || true
             exit "$status"
           }
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || d01_handoff_failure "$?" head-check
           current_tree=$(git rev-parse HEAD^{tree}) || d01_handoff_failure 1 unavailable
           [[ "$current_tree" =~ ^[0-9a-f]{40}$ ]] || d01_handoff_failure 1 unavailable
           cmp -s "$D01_HANDOFF/checkout" <(printf '%s\n' "$GITHUB_SHA" "$current_tree" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT") || {
@@ -324,7 +324,7 @@ jobs:
             echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
             exit 1
           fi
-          check_pair
+          check_pair || d01_handoff_failure "$?" late-apk-pair
           printf 'D01 PASS checkout=%s tree=%s run=%s attempt=%s\n' \
             "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
           cat "$D01_HANDOFF/apks.sha256"
