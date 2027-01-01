@@ -55,7 +55,7 @@ class HostedExportInstrumentedTest {
             HostedDiagnosticShareActivity.PERMISSION, null, Context.RECEIVER_EXPORTED)
         val events = mutableListOf<DiagnosticEvent>()
         var checkpoint = "compose"
-        var failedCheckpoint: String? = null
+        var primary: Throwable? = null
         try {
             assertLargeFont()
             val report = record(DiagnosticCode.SaveFailed).also(events::add)
@@ -113,23 +113,43 @@ class HostedExportInstrumentedTest {
             assertTrue("Cancel created a second file", documents.readDownload(canceledName) == null)
             assertTrue("Cancel changed the saved file", documents.readDownload(savedName)?.contentEquals(payload) == true)
         } catch (failure: Throwable) {
-            if (failure is AssertionError || failure is Exception) failedCheckpoint = checkpoint
+            primary = failure
             throw failure
         } finally {
-            context.unregisterReceiver(receiver)
-            try {
-                documents.deleteDownload(savedName)
-            } finally {
+            var failure = primary
+            var cleanupFailed = false
+            fun clean(action: () -> Unit) {
                 try {
-                    documents.deleteDownload(canceledName)
-                } finally {
-                    events.forEach { VpnDiagnostics.acknowledge(it.id) }
+                    action()
+                } catch (cleanup: Throwable) {
+                    cleanupFailed = true
+                    val previous = failure
+                    if (previous == null) failure = cleanup
+                    else if (previous !== cleanup) previous.addSuppressed(cleanup)
                 }
             }
-            failedCheckpoint?.let {
-                instrumentation.sendStatus(2, Bundle().apply {
-                    putString("hostedExportFailure", it)
-                })
+            clean { context.unregisterReceiver(receiver) }
+            clean { documents.deleteDownload(savedName) }
+            clean { documents.deleteDownload(canceledName) }
+            events.forEach { event -> clean { VpnDiagnostics.acknowledge(event.id) } }
+
+            val terminal = failure
+            if (terminal != null) {
+                val stage = when {
+                    cleanupFailed -> "cleanup"
+                    terminal is AssertionError || terminal is Exception -> checkpoint
+                    else -> null
+                }
+                if (stage != null) {
+                    try {
+                        instrumentation.sendStatus(2, Bundle().apply {
+                            putString("hostedExportFailure", stage)
+                        })
+                    } catch (reportingFailure: Throwable) {
+                        if (reportingFailure !== terminal) terminal.addSuppressed(reportingFailure)
+                    }
+                }
+                if (primary == null) throw terminal
             }
         }
         instrumentation.sendStatus(2, Bundle().apply {

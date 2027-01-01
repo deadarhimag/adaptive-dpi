@@ -5,7 +5,8 @@ report_hosted_export_failure() {
   local title=$1 stage=$2
   case "$title:$stage" in
     HostedSessionExport:echo|HostedSessionExport:after-echo|HostedSessionExport:stop|\
-    HostedExport:compose|HostedExport:chooser|\
+    HostedExport:compose|HostedExport:chooser|HostedExport:font-preflight|\
+    HostedSessionExport:instrument-command|HostedExport:instrument-command|\
     HostedSessionExport:input|HostedSessionExport:guest|HostedSessionExport:save|HostedSessionExport:cancel|\
     HostedSessionExport:verification|HostedSessionExport:cleanup|\
     HostedExport:input|HostedExport:guest|HostedExport:save|HostedExport:cancel|\
@@ -33,7 +34,7 @@ hosted_export_failure_stage() {
   fi
   if hosted_export_cleanup_passed "$dir" &&
       [[ -f "$dir/qualification-failure-stage" && ! -L "$dir/qualification-failure-stage" ]]; then
-    for stage in guest verification cleanup echo after-echo stop compose chooser save cancel; do
+    for stage in guest instrument-command verification cleanup echo after-echo stop compose chooser font-preflight save cancel; do
       if cmp -s "$dir/qualification-failure-stage" <(printf '%s\n' "$stage"); then
         printf '%s\n' "$stage"
         return

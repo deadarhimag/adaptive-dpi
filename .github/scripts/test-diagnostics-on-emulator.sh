@@ -83,6 +83,15 @@ case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
   --scope) avd_name=application-scope-ci; port=5560; log_dir="${ADAPTIVE_SCOPE_RESULTS_DIR:?}" ;;
+  --blocking-admission|--appearance-qualification)
+    avd_name=addressed-qualification-ci
+    port=5558
+    if [[ "$mode" == --blocking-admission ]]; then
+      log_dir="${ADAPTIVE_BLOCKING_RESULTS_DIR:?}"
+    else
+      log_dir="${ADAPTIVE_APPEARANCE_DIR:?}"
+    fi
+    ;;
   --export-qualification)
     avd_name=addressed-qualification-ci
     port=5558
@@ -458,7 +467,7 @@ cleanup() {
     python3 .github/scripts/project-extended-tcp-read.py \
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
-  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --export-qualification ]]; then
+  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --blocking-admission && "$mode" != --appearance-qualification && "$mode" != --export-qualification ]]; then
     { printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"; } 2>/dev/null || true
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
@@ -478,7 +487,7 @@ cleanup() {
       tail -n 100 "$log_dir/android.log" >&2 || true
     fi
   fi
-  if [[ "$mode" == --export-qualification ]]; then
+  if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then
     local released=true
     if [[ -n "$emulator_pid" ]]; then
       kill "$emulator_pid" 2>/dev/null || true
@@ -488,7 +497,9 @@ cleanup() {
       done
       if jobs -p | grep -Fxq "$emulator_pid"; then kill -KILL "$emulator_pid" 2>/dev/null || true; fi
       wait "$emulator_pid" 2>/dev/null || true
-      bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 || released=false
+      if [[ "$mode" == --export-qualification ]]; then
+        bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 || released=false
+      fi
     fi
     if [[ -n "$qualification_avd_dir" ]]; then
       if [[ "$qualification_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$qualification_avd_dir" ]] ||
@@ -497,16 +508,23 @@ cleanup() {
         released=false
       fi
     fi
-    if $released; then
-      if (( status != 0 )) && ! $qualification_dispatched; then
-        printf '%s\n' guest >"$log_dir/qualification-failure-stage" || true
+    if [[ "$mode" == --export-qualification ]]; then
+      if $released; then
+        if (( status != 0 )) && ! $qualification_dispatched; then
+          printf '%s\n' guest >"$log_dir/qualification-failure-stage" || true
+        fi
+        printf '%s\n' 'qualification_cleanup pass' >"$log_dir/qualification-cleanup" || true
+      else
+        printf '%s\n' 'qualification_cleanup fail' >"$log_dir/qualification-cleanup" || true
+        if (( status == 0 )); then status=1; fi
       fi
-      printf '%s\n' 'qualification_cleanup pass' >"$log_dir/qualification-cleanup" || true
-    else
-      printf '%s\n' 'qualification_cleanup fail' >"$log_dir/qualification-cleanup" || true
-      if (( status == 0 )); then status=1; fi
+      exit "$status"
     fi
-    exit "$status"
+    if $released && bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 &&
+        printf '%s\n' 'qualification_cleanup pass' > "$log_dir/qualification-cleanup"; then
+      exit "$status"
+    fi
+    exit 1
   fi
   if [[ -n "$emulator_pid" ]]; then
     kill "$emulator_pid" 2>/dev/null || true
@@ -596,9 +614,12 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$mode" == --export-qualification ]]; then
+if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  if [[ "$mode" == --appearance-qualification ]]; then
+    printf '%s\n' guest >"$log_dir/appearance-failure-stage"
+  fi
   bash .github/scripts/check-d01-runner-idle.sh --qualification-idle >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
 else
   "$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
@@ -609,7 +630,7 @@ sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить �
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
 if [[ "$mode" == --scope ]]; then scope_avd_dir=$ANDROID_AVD_HOME; fi
-if [[ "$mode" == --export-qualification ]]; then qualification_avd_dir=$ANDROID_AVD_HOME; fi
+if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then qualification_avd_dir=$ANDROID_AVD_HOME; fi
 if $basic_release; then basic_avd_dir=$ANDROID_AVD_HOME; fi
 export ANDROID_AVD_HOME
 if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
@@ -653,7 +674,13 @@ timeout 10s "$adb" -s "$serial" logcat -b main -G 2M || echo '::warning::Не у
 "$adb" -s "$serial" shell input keyevent 82 || fail "ADB не смог разблокировать экран $serial."
 # Эмулятор после загрузки перегружен: системный диалог ANR лаунчера перекрывал окно согласия VPN.
 "$adb" -s "$serial" shell settings put global hide_error_dialogs 1 || fail "ADB не смог скрыть диалоги ошибок на $serial."
-if [[ "$mode" == --export-qualification ]]; then
+if [[ "$mode" == --blocking-admission ]]; then
+  bash .github/scripts/run-blocking-admission-on-emulator.sh "$adb" "$serial" "$log_dir"
+  exit
+elif [[ "$mode" == --appearance-qualification ]]; then
+  bash .github/scripts/run-startup-appearance-on-emulator.sh "$adb" "$serial" "$log_dir"
+  exit
+elif [[ "$mode" == --export-qualification ]]; then
   qualification_dispatched=true
   bash .github/scripts/run-hosted-export-on-emulator.sh "$adb" "$serial" "$log_dir"
   exit

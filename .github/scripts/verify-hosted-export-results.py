@@ -40,6 +40,8 @@ def verify(capture):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--failure-stage", action="store_true")
+    parser.add_argument("--command-status", type=int, default=0)
+    parser.add_argument("--capture-to-eof", action="store_true")
     parser.add_argument("capture", type=Path)
     args = parser.parse_args()
     try:
@@ -47,7 +49,8 @@ def main():
             capture = source.read(LIMIT + 1)
         if args.failure_stage:
             result = addressed_failure_stage(capture, SUITE, METHOD, KEY, FAILURE,
-                                             {"compose", "chooser", "save", "cancel", "cleanup"})
+                                             {"compose", "chooser", "save", "cancel", "cleanup"},
+                                             command_status=args.command_status, capture_to_eof=args.capture_to_eof)
         else:
             result = verify(capture)
     except (OSError, ValueError):
