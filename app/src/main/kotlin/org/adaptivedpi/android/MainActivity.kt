@@ -39,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.withResumed
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
@@ -60,6 +61,7 @@ import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import org.adaptivedpi.android.vpn.diagnostics.combinedDiagnosticReport
+import java.io.File
 import java.util.Locale
 import java.util.UUID
 
@@ -133,16 +135,20 @@ class MainActivity : AppCompatActivity() {
             pendingVpnSwitch.value = VpnSelection(it.getString(SWITCH_TARGET), it.getString(SWITCH_APPLICATION))
         }
         // Старое состояние могло сохранить пустой префикс до выделения имени файла.
-        val restoredPicker = savedInstanceState?.getString(PENDING_REPORT_ID)
+        val savedExport = savedInstanceState?.takeUnless {
+            it.getString(PREVIOUS_PROCESS) == VpnController.processIdentity &&
+                it.getLong(EXPORT_EPOCH, DiagnosticExports.epoch) != DiagnosticExports.epoch
+        }
+        val restoredPicker = savedExport?.getString(PENDING_REPORT_ID)
             ?.takeUnless { it == COMBINED_REPORT_PREFIX || it == SNAPSHOT_PREFIX }
-            ?.let { DiagnosticSnapshotPreparation.Picker(it, savedInstanceState.getString(PICKER_REPORT_KEY)) }
-        if (snapshotPreparation.restore(restoredPicker, savedInstanceState?.getString(WRITING_REPORT_ID),
-                savedInstanceState?.getString(RETRY_REPORT_ID))) {
+            ?.let { DiagnosticSnapshotPreparation.Picker(it, savedExport.getString(PICKER_REPORT_KEY)) }
+        if (snapshotPreparation.restore(restoredPicker, savedExport?.getString(WRITING_REPORT_ID),
+                savedExport?.getString(RETRY_REPORT_ID))) {
             listOfNotNull(snapshotPreparation.picker?.id, snapshotPreparation.retryOnSave)
                 .mapNotNull(::snapshotName).forEach(DiagnosticExports::retainPending)
         }
         snapshotPreparation.picker?.key?.let(documentPicker::register)
-        preparingReportId = savedInstanceState?.getString(PREPARING_REPORT_ID)?.takeIf { snapshotName(it) != null }
+        preparingReportId = savedExport?.getString(PREPARING_REPORT_ID)?.takeIf { snapshotName(it) != null }
         preparingReportId?.let { id ->
             val name = checkNotNull(snapshotName(id))
             if (snapshotPreparation.taskFor(name) == null) DiagnosticExports.retainPending(name)
@@ -152,7 +158,7 @@ class MainActivity : AppCompatActivity() {
         diagnosticRequest.value = if (savedInstanceState == null) {
             VpnDiagnostics.eventId(intent)
         } else {
-            savedInstanceState.getString(PENDING_DIAGNOSTIC_REQUEST)?.let(UUID::fromString)
+            savedExport?.getString(PENDING_DIAGNOSTIC_REQUEST)?.let(UUID::fromString)
         }
 
         val initialAppearance = appearanceSettings.appearance.value.value
@@ -172,9 +178,11 @@ class MainActivity : AppCompatActivity() {
                 val resourcesBlocked = VpnController.resourcesBlocked.collectAsStateWithLifecycle().value
                 val cleanupDelay = VpnController.cleanupDelay.collectAsStateWithLifecycle().value
                 LaunchedEffect(vpnState, resourcesBlocked) { refreshVpnAvailability() }
-                val sessionDialog = remember { mutableStateOf(false) }
+                val logsEpoch = DiagnosticExports.visibleEpoch.longValue
+                val sessionDialog = remember(logsEpoch) { mutableStateOf(false) }
                 val switchOpen = pendingVpnSwitch.value != null && vpnState.canStart && !resourcesBlocked
-                val exportControlsAvailable = !switchOpen && snapshotPreparation.retry.value == null
+                val exportControlsAvailable = !switchOpen && snapshotPreparation.retry.value == null &&
+                    !snapshotPreparation.clearingLogs.value
                 CompositionLocalProvider(LocalAppearance provides AppearanceUi(appearance, appearanceSettings)) {
                     AdaptiveDpiApp(
                         vpnState = vpnState,
@@ -190,6 +198,9 @@ class MainActivity : AppCompatActivity() {
                         onShareDiagnostic = ::shareDiagnostic,
                         vpnEventHistory = VpnEventHistory.state.collectAsStateWithLifecycle().value,
                         onClearVpnEventHistory = ::clearVpnEventHistory,
+                        clearingLogs = snapshotPreparation.clearingLogs.value,
+                        logsEpoch = logsEpoch,
+                        onClearLogs = ::clearLogs,
                         onBuildCombinedReport = ::buildCombinedReport,
                         onSaveCombinedReport = ::saveCombinedReport,
                         onShareCombinedReport = { shareReport(DiagnosticExports.COMBINED_FILE_NAME, it) },
@@ -211,7 +222,7 @@ class MainActivity : AppCompatActivity() {
                         phoneLocale = app.phoneLanguage.locale.collectAsStateWithLifecycle().value,
                         onFollowPhoneLanguage = ::followPhoneLanguage,
                         onSessionExport = {
-                            if (exportControlsAvailable) {
+                            if (exportControlsAvailable && logsEpoch == DiagnosticExports.epoch) {
                                 sessionExport.selectCurrentSession()
                                 sessionDialog.value = true
                             }
@@ -223,15 +234,19 @@ class MainActivity : AppCompatActivity() {
                                 VpnSessionExportDialog(
                                     report = report,
                                     pending = pending,
-                                    onCapture = sessionExport::capture,
+                                    onCapture = { point ->
+                                        if (logsEpoch == DiagnosticExports.epoch) sessionExport.capture(point)
+                                    },
                                     onReset = {
-                                        sessionExport.clear()
-                                        sessionExport.selectCurrentSession()
+                                        if (logsEpoch == DiagnosticExports.epoch) {
+                                            sessionExport.clear()
+                                            sessionExport.selectCurrentSession()
+                                        }
                                     },
                                     onDismiss = { sessionDialog.value = false },
                                     onSave = { selected ->
                                         sessionDialog.value = false
-                                        saveVpnSessionReport(selected)
+                                        saveVpnSessionReport(selected, logsEpoch)
                                     },
                                 )
                             }
@@ -245,7 +260,16 @@ class MainActivity : AppCompatActivity() {
                         snapshotPreparation.feedback.value = null
                     }
                 }
-                snapshotPreparation.retry.value?.let { id ->
+                val clearFeedback = snapshotPreparation.clearFeedback.value
+                LaunchedEffect(clearFeedback) {
+                    if (clearFeedback != null) {
+                        val message = if (clearFeedback.isEmpty()) getString(R.string.logs_clear_done)
+                        else getString(R.string.logs_clear_partial, clearFeedback.joinToString { getString(it) })
+                        Toast.makeText(this@MainActivity, message, Toast.LENGTH_LONG).show()
+                        snapshotPreparation.clearFeedback.value = null
+                    }
+                }
+                snapshotPreparation.retry.value?.takeUnless { snapshotPreparation.clearingLogs.value }?.let { id ->
                     AlertDialog(
                         onDismissRequest = { discardRetry(id) },
                         text = { Text(stringResource(R.string.diagnostic_retry_message)) },
@@ -283,6 +307,7 @@ class MainActivity : AppCompatActivity() {
                 putString(SWITCH_APPLICATION, selection.application)
             })
         }
+        outState.putLong(EXPORT_EPOCH, DiagnosticExports.epoch)
         outState.putString(PENDING_REPORT_ID, snapshotPreparation.picker?.id)
         outState.putString(PICKER_REPORT_KEY, snapshotPreparation.picker?.key)
         outState.putString(WRITING_REPORT_ID, snapshotPreparation.writing)
@@ -410,10 +435,15 @@ class MainActivity : AppCompatActivity() {
 
     private fun saveCombinedReport(report: String) = saveSnapshot(report, DiagnosticExports.COMBINED_FILE_NAME)
 
-    private fun saveVpnSessionReport(report: VpnSessionExportReport) {
+    private fun saveVpnSessionReport(report: VpnSessionExportReport, epoch: Long) {
+        if (epoch != DiagnosticExports.epoch || snapshotPreparation.clearingLogs.value) return
         lifecycleScope.launch {
             val text = withContext(Dispatchers.Default) { report.text() }
-            lifecycle.withResumed { saveSnapshot(text, "adaptive-dpi-vpn-session.txt") }
+            lifecycle.withResumed {
+                if (epoch == DiagnosticExports.epoch && !snapshotPreparation.clearingLogs.value) {
+                    saveSnapshot(text, "adaptive-dpi-vpn-session.txt")
+                }
+            }
         }
     }
 
@@ -427,6 +457,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun openPreparedReport(id: String, name: String) {
+        val epoch = DiagnosticExports.epoch
         lifecycleScope.launch {
             val task = snapshotPreparation.taskFor(name)
             val creating = task?.creating == true
@@ -444,6 +475,7 @@ class MainActivity : AppCompatActivity() {
             lifecycle.withResumed {
                 if (preparingReportId != id) return@withResumed
                 preparingReportId = null
+                if (epoch != DiagnosticExports.epoch || snapshotPreparation.clearingLogs.value) return@withResumed
                 snapshotPreparation.take(name)
                 when (prepared) {
                     null -> {
@@ -497,7 +529,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun requestShareTransportJournal(preview: List<String>) {
         val report = snapshotPreparation.takeTransportPreview(preview) ?: return
-        shareReport { DiagnosticExports.shareTransportJournal(applicationContext, report) }
+        shareReport { epoch -> DiagnosticExports.prepareTransportShare(applicationContext, report, epoch) }
     }
 
     private fun requestSave(id: String, fileName: String, transport: List<String>? = null): Boolean {
@@ -516,7 +548,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun shareDiagnostic(event: DiagnosticEvent) {
         if (!diagnosticAvailable(event)) return
-        shareReport(requireRecipientSelection = true) { DiagnosticExports.shareIntent(applicationContext, event) }
+        shareReport(DiagnosticExports.fileName(event), event.report(), requireRecipientSelection = true)
     }
 
     private fun diagnosticAvailable(event: DiagnosticEvent): Boolean {
@@ -525,22 +557,44 @@ class MainActivity : AppCompatActivity() {
         return false
     }
 
-    private fun shareReport(fileName: String, report: String) =
-        shareReport { DiagnosticExports.shareIntent(applicationContext, fileName, report) }
+    private fun shareReport(fileName: String, report: String, requireRecipientSelection: Boolean = false) =
+        shareReport(requireRecipientSelection) { epoch -> DiagnosticExports.prepareShare(applicationContext, fileName, report, epoch) }
 
-    private fun shareReport(requireRecipientSelection: Boolean = false, buildSendIntent: suspend () -> Intent) {
+    private fun shareReport(requireRecipientSelection: Boolean = false, prepare: (Long) -> DiagnosticExports.ShareDraft) {
+        if (snapshotPreparation.clearingLogs.value) return
+        val epoch = DiagnosticExports.epoch
         lifecycleScope.launch {
+            var draft: DiagnosticExports.ShareDraft? = null
+            var attachment: File? = null
+            var launched = false
             try {
-                val send = withContext(Dispatchers.IO) { buildSendIntent() }
+                withContext(Dispatchers.IO) { draft = prepare(epoch) }
+                if (epoch != DiagnosticExports.epoch) return@launch
+                val send = DiagnosticExports.shareIntent(applicationContext, checkNotNull(draft)) { attachment = it }
                 val chooser = DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share))
                 if (requireRecipientSelection) chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false)
                 startActivity(chooser)
+                launched = true
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
-                reportExportError(DiagnosticCode.ShareFailed, error)
+                if (epoch == DiagnosticExports.epoch) reportExportError(DiagnosticCode.ShareFailed, error)
+            } finally {
+                if (!launched) withContext(NonCancellable + Dispatchers.IO) {
+                    draft?.file?.delete()
+                    attachment?.delete()
+                }
             }
         }
+    }
+
+    private fun clearLogs() {
+        if (snapshotPreparation.clearingLogs.value) return
+        preparingReportId = null
+        documentPicker.close()
+        diagnosticRequest.value = null
+        snapshotPreparation.clearLogs(applicationContext)
+        sessionExport.clear()
     }
 
     private fun reportExportError(code: DiagnosticCode, error: Exception) {
@@ -624,6 +678,7 @@ class MainActivity : AppCompatActivity() {
         private const val SWITCH_APPLICATION = "application"
         private const val NOTIFICATION_REQUESTED = "notification_requested"
         private const val PENDING_REPORT_ID = "pending_report"
+        private const val EXPORT_EPOCH = "diagnostic_export_epoch"
         private const val PICKER_REPORT_KEY = "picker_report_key"
         private const val WRITING_REPORT_ID = "writing_report"
         private const val PREPARING_REPORT_ID = "preparing_report"

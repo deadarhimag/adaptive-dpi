@@ -50,14 +50,27 @@ check_installed() {
   [[ "$observed" == "$2  $path" ]]
 }
 
+qualification_pair_progress() {
+  if [[ -n "${qualification_progress_area:-}" ]]; then
+    ci_progress "$qualification_progress_area" done "$progress_stage"
+    progress_stage=$1
+    ci_progress "$qualification_progress_area" start "$progress_stage" "${2:-}"
+  fi
+}
+
 check_file "$app_apk" "$QUALIFIED_APP_SHA256"
 check_file "$test_apk" "$QUALIFIED_TEST_SHA256"
+qualification_pair_progress guest-profile
 api=$(timeout 10s "$adb" -s "$serial" shell getprop ro.build.version.sdk | tr -d '\r')
 abi=$(timeout 10s "$adb" -s "$serial" shell getprop ro.product.cpu.abi | tr -d '\r')
 user=$(timeout 10s "$adb" -s "$serial" shell am get-current-user | tr -d '\r')
 [[ "$api" == 34 && "$abi" == x86_64 && "$user" =~ ^[0-9]+$ ]]
 
+qualification_pair_progress install-app 90
 timeout -k 3s 90s "$adb" -s "$serial" install -r --user "$user" "$app_apk"
+qualification_pair_progress install-tests 90
 timeout -k 3s 90s "$adb" -s "$serial" install -r --user "$user" "$test_apk"
+qualification_pair_progress installed-app
 check_installed "$app" "$QUALIFIED_APP_SHA256"
+qualification_pair_progress installed-tests
 check_installed "$test_app" "$QUALIFIED_TEST_SHA256"

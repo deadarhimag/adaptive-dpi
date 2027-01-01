@@ -5,6 +5,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,49 @@ import transfer
 
 
 class Check(unittest.TestCase):
+    def test_portable_host_commands_each_keep_the_common_runner_exit(self):
+        with tempfile.TemporaryDirectory() as work:
+            root = Path(work)
+            script = root / "scripts/test_runner.py"
+            script.parent.mkdir()
+            script.touch()
+            catalog = script.with_name("test-checks.json")
+            check = {"id": "CHECK-1B-HOST", "kind": "unittest", "portableQuickClass": "ResultValidatorTest"}
+            catalog.write_text(json.dumps({"schemaVersion": 1, "checks": [check]}), encoding="utf-8")
+            for mode in ("quick", "host"):
+                for code in (0, 23):
+                    with self.subTest(mode=mode, code=code), patch.object(
+                            portable.subprocess, "run", return_value=SimpleNamespace(returncode=code)) as child:
+                        self.assertEqual(portable.quick(root, full=mode == "host"), code)
+                    child.assert_called_once()
+                    self.assertEqual(child.call_args.args[0][-3:], [str(script.resolve()), "--portable-host", mode])
+                    self.assertEqual(child.call_args.kwargs, {"cwd": root, "check": False})
+
+    def test_portable_host_refuses_incompatible_registry_before_execution(self):
+        with tempfile.TemporaryDirectory() as work, patch.object(portable.subprocess, "run") as child:
+            root = Path(work)
+            script = root / "scripts/test_runner.py"
+            script.parent.mkdir()
+            catalog = script.with_name("test-checks.json")
+            legacy = root / ".github/scripts/test-vpn-process-recovery-host.py"
+            legacy.parent.mkdir(parents=True)
+            legacy.touch()
+            for mode in (False, True):
+                with self.assertRaisesRegex(ValueError, "test_runner.py"):
+                    portable.quick(root, full=mode)
+            script.touch()
+            with self.assertRaisesRegex(ValueError, "test-checks.json"):
+                portable.quick(root)
+            check = {"id": "CHECK-1B-HOST", "kind": "unittest"}
+            cases = (({"schemaVersion": 2, "checks": [check]}, "формат"),
+                     ({"schemaVersion": 1, "checks": [check]}, "CHECK-1B-HOST"),
+                     ({"schemaVersion": 1, "checks": [check, check]}, "CHECK-1B-HOST"))
+            for document, message in cases:
+                catalog.write_text(json.dumps(document), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, message):
+                    portable.quick(root)
+            child.assert_not_called()
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(prefix="перенос CI ")
         self.addCleanup(tmp.cleanup)

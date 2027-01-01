@@ -145,4 +145,14 @@
     <string name="session_export_no_terminal">Завершение сеанса ещё не наблюдалось.</string>
     <string name="session_export_terminal">Завершение сеанса зафиксировано.</string>
     <string name="session_export_reset">Заново выбрать текущий сеанс</string>
+    <string name="logs_clear">Очистить все журналы</string>
+    <string name="logs_clear_title">Очистить все журналы?</string>
+    <string name="logs_clear_message">Записи журналов приложения и подготовленные внутри приложения отчёты будут удалены без возможности восстановления. Уже переданные файлы и начатый системный вывод подчиняются правилам приложения-получателя.</string>
+    <string name="logs_clearing">Очистка журналов…</string>
+    <string name="logs_clear_done">Журналы очищены</string>
+    <string name="logs_clear_partial">Очистка не подтверждена для следующих данных: %1$s.</string>
+    <string name="logs_clear_errors">журнал ошибок</string>
+    <string name="logs_clear_reports">подготовленные отчёты</string>
+    <string name="logs_clear_reports_restart">подготовленные отчёты могут снова стать доступны после перезапуска</string>
+    <string name="logs_clear_document_unknown">ранее допущенное сохранение внешнего документа (результат неизвестен)</string>
 </resources>

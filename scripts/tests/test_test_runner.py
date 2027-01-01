@@ -61,6 +61,246 @@ def file_aliases():
 
 
 class RunnerTest(unittest.TestCase):
+    def test_android_ci_plan_requires_known_unique_registration(self):
+        checks = [{"id": "CHECK-1B-HOST", "kind": "unittest"}, {"id": "CHECK-1B-CI", "kind": "deferred"}]
+        plan_call = "          ci_progress_run_host_stage plan python3 -B scripts/test_runner.py --validate-plan\n"
+        host_call = "          ci_progress_run_host_stage registered-tests python3 -B scripts/test_runner.py --portable-host ci\n"
+        host = ("      - name: Host\n        id: host_runner_tests\n"
+                "        # test-plan: CHECK-1B-HOST\n        run: |\n"
+                "          source .github/scripts/ci-progress.sh\n"
+                "          ci_progress_enable_checks\n"
+                "          ci_progress host start run\n"
+                + plan_call + host_call + "          ci_progress host finish-pass run\n")
+        guest = ("      - name: Guest\n        id: device_tests\n"
+                 "        # test-plan: CHECK-1B-CI\n        run: bash .github/scripts/test-diagnostics-on-emulator.sh\n")
+        untracked = "      - name: Preparation\n        id: preparation\n        run: printf setup\n"
+        plan = runner.android_ci_plan(checks, host + untracked + guest)
+        self.assertEqual(["host_runner_tests", "device_tests"], [step["id"] for step in plan["steps"]])
+        self.assertEqual([["CHECK-1B-HOST"], []], [step["local"] for step in plan["steps"]])
+        self.assertTrue(all(step["executionStatus"] == "not_started" for step in plan["steps"]))
+        for invalid in (
+            host.replace("        # test-plan: CHECK-1B-HOST\n", ""),
+            host.replace("CHECK-1B-HOST", "CHECK-UNKNOWN"),
+            host.replace("CHECK-1B-HOST", "CHECK-1B-HOST CHECK-1B-HOST"),
+            host.replace("CHECK-1B-HOST", "CHECK-1B-CI"),
+            host.replace("--portable-host ci", "--portable-host quick"),
+            host.replace(plan_call + host_call, host_call + plan_call),
+            host.replace(plan_call, ""),
+            host.replace(host_call, host_call + host_call),
+            host.replace("host_stage plan ", "host_stage registered-tests "),
+            host.replace("ci_progress_run_host_stage registered-tests ", ""),
+            host.replace("source .github/scripts/ci-progress.sh", "source other.sh"),
+            host.replace("          ci_progress host finish-pass run\n", ""),
+            host.replace("        run: |\n", "        if: false\n        run: |\n"),
+            host.replace("        run: |\n", "        shell: bash {0}\n        run: |\n"),
+            host.replace("        run: |\n", "        continue-on-error: true\n        run: |\n"),
+            host + host,
+            guest,
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                runner.android_ci_plan(checks, invalid)
+
+    def test_selected_plan_and_doctor_use_the_execution_selection(self):
+        commands = ("--plan", "--doctor")
+        tool = {"present": True, "ready": True}
+        environment = {"os": "Windows", "tools": {"git": tool, "python": tool}}
+        plans = []
+        for command in commands:
+            with patch.object(sys, "argv", ["test_runner.py", command, "--only", "CHECK-PRIVACY"]), \
+                    patch.object(runner, "invocation_environment", return_value=(BASELINE, environment, None)) as probe, \
+                    patch.object(runner, "run") as execute, redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(runner.main(), 0)
+                execute.assert_not_called()
+                self.assertEqual(probe.call_count, int(command == "--doctor"))
+                plans.append(json.loads(output.getvalue()))
+        self.assertEqual(plans[0]["plan"], plans[1]["plan"])
+        self.assertEqual(plans[0]["plan"]["selected"], ["CHECK-PRIVACY", "CHECK-PRIVACY-WORKTREE"])
+        self.assertEqual(plans[0]["executionStatus"], "not_started")
+        self.assertTrue(plans[1]["scenarioReady"])
+
+    def test_selected_plan_rejects_duplicate_requests_before_probing(self):
+        args = ["test_runner.py", "--plan", "--only", CHECK["id"], CHECK["id"]]
+        with patch.object(sys, "argv", args), patch.object(runner, "invocation_environment") as probe, \
+                patch("sys.stderr", new_callable=io.StringIO) as error:
+            self.assertEqual(runner.main(), 1)
+            self.assertIn("duplicate selected check ID", error.getvalue())
+            probe.assert_not_called()
+
+    def test_reconciliation_requires_one_pass_for_every_planned_check(self):
+        passed = {"id": "A", "status": "passed"}
+        check = {"id": "B", "status": "passed"}
+        for rows, field, keys in (
+                ([passed, check], "notPassed", []),
+                ([passed], "missing", ["B"]),
+                ([passed, passed, check], "duplicate", ["A"]),
+                ([passed, check, {**check, "id": "C"}], "unexpected", ["C"]),
+                ([passed, {**check, "status": "not_started"}], "notPassed", ["B"]),
+                ([passed, {**check, "status": "collection_error"}], "notPassed", ["B"])):
+            with self.subTest(rows=rows):
+                result = runner.reconcile_checks(["A", "B"], rows)
+                self.assertEqual(result[field], keys)
+                self.assertEqual(result["success"], not keys)
+        with self.assertRaisesRegex(ValueError, "duplicate expected"):
+            runner.reconcile_checks(["A", "A"], [passed])
+
+    def test_run_proves_plan_and_retained_executor_result(self):
+        def scenario(check, directory, environment, revision, run_id):
+            partial = runner.read(directory.parent / "summary.json")
+            self.assertEqual(partial["activeCheck"], check["id"])
+            self.assertFalse(partial["success"])
+            return {"status": "passed", "exitCode": 0, "execution": {"status": "passed", "exitCode": 0},
+                    "collection": {"status": "complete"}, "evidence": {"success": True},
+                    "origin": runner.origin_for(revision, run_id)}
+
+        destination = Path(tempfile.mkdtemp()) / "result"
+        self.addCleanup(shutil.rmtree, destination.parent)
+        with patch.object(runner, "invocation_environment", return_value=(BASELINE, ENVIRONMENT, None)), \
+                patch.object(runner, "source_revision", return_value=BASELINE), \
+                patch.object(runner, "scenario_outcome", side_effect=scenario), redirect_stdout(io.StringIO()):
+            self.assertEqual(runner.run_checks([CHECK], {CHECK["id"]}, destination, {}), 0)
+        path = destination / "summary.json"
+        saved = runner.read(path)
+        self.assertTrue(runner.verify_run(path, saved, [CHECK], [CHECK], None)["success"])
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            runner.verify_run(path, {**saved, "checks": []}, [CHECK], [CHECK], None)
+        with self.assertRaisesRegex(ValueError, "does not match"):
+            runner.verify_run(path, {**saved, "checks": saved["checks"] * 2}, [CHECK], [CHECK], None)
+        (destination / CHECK["id"] / "result.json").unlink()
+        with self.assertRaises(FileNotFoundError):
+            runner.verify_run(path, saved, [CHECK], [CHECK], None)
+
+    def test_interruption_keeps_the_started_check_open_and_never_passes(self):
+        with tempfile.TemporaryDirectory() as work:
+            destination = Path(work) / "result"
+            path = destination / "summary.json"
+
+            def interrupt_preparation(*args):
+                saved = runner.read(path)
+                self.assertEqual(saved["phase"], "preparation")
+                report = runner.verify_run(path, saved, [CHECK], [CHECK], None)
+                self.assertFalse(report["finished"] or report["success"])
+                self.assertEqual(report["reconciliation"]["notPassed"], [CHECK["id"]])
+                raise KeyboardInterrupt
+
+            with patch.object(runner, "invocation_environment", side_effect=interrupt_preparation), \
+                    patch.object(runner, "scenario_outcome") as scenario:
+                with self.assertRaises(KeyboardInterrupt):
+                    runner.run_checks([CHECK], {CHECK["id"]}, destination, {})
+                scenario.assert_not_called()
+            self.assertEqual(runner.read(path)["runnerError"], "KeyboardInterrupt")
+
+        with tempfile.TemporaryDirectory() as work, \
+                patch.object(runner, "invocation_environment", return_value=(BASELINE, ENVIRONMENT, None)), \
+                patch.object(runner, "source_revision", return_value=BASELINE), \
+                patch.object(runner, "scenario_outcome", side_effect=KeyboardInterrupt):
+            destination = Path(work) / "result"
+            with self.assertRaises(KeyboardInterrupt):
+                runner.run_checks([CHECK], {CHECK["id"]}, destination, {})
+            path = destination / "summary.json"
+            saved = runner.read(path)
+            self.assertEqual(saved["activeCheck"], CHECK["id"])
+            self.assertEqual(saved["runnerError"], "KeyboardInterrupt")
+            self.assertFalse(runner.verify_run(path, saved, [CHECK], [CHECK], None)["success"])
+
+    def test_portable_validator_uses_named_catalog_and_primary_exit(self):
+        document = runner.read(runner.CATALOG)
+        check, = runner.selected_checks(document, ["CHECK-1B-HOST"])
+        group = check["portableQuickClass"]
+        expected = [case for case in runner.python_cases(check) if case.startswith(group + ".")]
+        for mode in ("complete", "missing", "duplicate", "nonzero", "timeout"):
+            def execute(command, log, environment, *, timeout):
+                self.assertEqual(timeout, 60)
+                self.assertEqual(command[-2:], ["--test-class", group])
+                cases = {"missing": expected[:-1], "duplicate": expected + expected[:1]}.get(mode, expected)
+                data = {outcome: [] for outcome in runner.UNITTEST_OUTCOMES}
+                data.update(passed=cases, ran=len(cases))
+                runner.save(log.parent / "unittest.json", data)
+                return int(mode == "nonzero"), False, "executor timed out" if mode == "timeout" else None
+
+            with self.subTest(mode=mode), patch.object(runner, "execute", side_effect=execute), \
+                    patch.object(runner, "emit_ci_host_failure") as emit, \
+                    redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(runner.portable_host(document, "quick", {}), int(mode != "complete"))
+                self.assertIn("PASS" if mode == "complete" else "FAIL", output.getvalue())
+                emit.assert_not_called()
+
+        _, cases = runner.registered_host_suite(document)
+        first, second = cases[:2]
+        self.assertEqual([("H01", first), ("H02", second)], list(runner.host_case_codes(cases).items())[:2])
+        hundred_cases = [f"HostCase.test_{position}" for position in range(1, 101)]
+        with tempfile.TemporaryDirectory() as work:
+            path = Path(work) / "unittest.json"
+            hundredth = {field: [] for field in runner.UNITTEST_OUTCOMES}
+            hundredth.update(ran=100, passed=hundred_cases[:-1], failures=hundred_cases[-1:])
+            runner.save(path, hundredth)
+            self.assertEqual(runner.host_case_codes(hundred_cases)["H100"], hundred_cases[-1])
+            self.assertEqual(runner.unittest_evidence(path, 100, hundred_cases, include_host_case=True)["hostCase"],
+                             "H100")
+
+        def result(*, failures=(), errors=(), missing=(), skipped=()):
+            excluded = set(failures + errors + missing + skipped)
+            data = {field: [] for field in runner.UNITTEST_OUTCOMES}
+            data.update(passed=[case for case in cases if case not in excluded], failures=list(failures),
+                        errors=list(errors), skipped=list(skipped), ran=len(cases) - len(missing))
+            return data
+
+        cleanup = "process group remains after leader exit"
+        states = (
+            ("success", result(), (0, False, None), None, None, False),
+            ("first failure", result(failures=(first,)), (1, False, None), "test-failure", "H01", False),
+            ("second failure", result(failures=(second,)), (1, False, None), "test-failure", "H02", False),
+            ("first error", result(errors=(first,)), (1, False, None), "test-error", "H01", False),
+            ("second error", result(errors=(second,)), (1, False, None), "test-error", "H02", False),
+            ("multiple", result(failures=(first, second)), (1, False, None), "test-failure", None, False),
+            ("mixed", result(failures=(first,), errors=(second,)), (1, False, None), "test-error", None, False),
+            ("partial failure", result(failures=(first,), missing=(second,)), (1, False, None), "tests-incomplete", None, False),
+            ("skipped", result(skipped=(first,)), (0, False, None), "tests-incomplete", None, False),
+            ("no evidence", None, (1, False, None), "result-missing", None, False),
+            ("abnormal exit", result(errors=(first,)), (42, False, None), "worker", None, False),
+            ("wrong status", result(failures=(first,)), (0, False, None), "verification", None, False),
+            ("cleanup", result(), (0, False, cleanup), "worker-cleanup", None, False),
+            ("failure with residue", result(failures=(first,)), (1, False, cleanup), "test-failure", "H01", True),
+            ("cancelled without residue", None, (None, True, None), "interrupted", None, False),
+            ("cancelled with residue", None, (None, True, cleanup), "interrupted", None, True),
+        )
+        for label, payload, outcome, detail, case_code, secondary in states:
+            def execute_ci(command, log, environment, *, timeout):
+                self.assertIsNone(timeout)
+                self.assertNotIn("--test-class", command)
+                if payload is not None:
+                    runner.save(log.parent / "unittest.json", payload)
+                return outcome
+
+            with self.subTest(state=label), patch.object(runner.platform, "system", return_value="Linux"), \
+                    patch.object(runner.shutil, "which", return_value="bash"), \
+                    patch.object(runner, "execute", side_effect=execute_ci), \
+                    patch.object(runner, "emit_ci_host_failure") as emit, redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(runner.portable_host(document, "ci", {}), int(detail is not None))
+                self.assertIn("PASS" if detail is None else "FAIL", output.getvalue())
+                if detail is None:
+                    emit.assert_not_called()
+                else:
+                    emit.assert_called_once_with(detail, {}, case_code=case_code, secondary_cleanup=secondary)
+
+        def corrupt_result(command, log, environment, *, timeout):
+            (log.parent / "unittest.json").write_text("{", encoding="utf-8")
+            return 0, False, None
+
+        with patch.object(runner.platform, "system", return_value="Linux"), \
+                patch.object(runner.shutil, "which", return_value="bash"), \
+                patch.object(runner, "execute", side_effect=corrupt_result), \
+                patch.object(runner, "emit_ci_host_failure") as emit:
+            with self.assertRaises(ValueError):
+                runner.portable_host(document, "ci", {})
+            emit.assert_called_once_with("verification", {})
+
+        with patch.object(runner.subprocess, "run", side_effect=subprocess.TimeoutExpired("bash", 5)) as emit:
+            runner.emit_ci_host_failure("test-error", {}, case_code="H02", secondary_cleanup=True)
+            self.assertEqual(emit.call_args.args[0][-2:], ["test-error", "H02"])
+            self.assertIn("ci_progress host secondary worker-cleanup", emit.call_args.args[0][2])
+            self.assertEqual(emit.call_args.kwargs["timeout"], 5)
+            emit.assert_called_once()
+
     def start_checkpoint_parent(self, directory, boundary):
         fixture = r"""
 import subprocess
@@ -101,7 +341,8 @@ def scenario(check, target, *args):
             "collection": {"status": "complete"}}
 
 def snapshot(summary, target):
-    if mode == "start" and boundary == "between" and runner.read(target / "checkpoint.json")["completed"]:
+    checkpoint = target / "checkpoint.json"
+    if mode == "start" and boundary == "between" and checkpoint.is_file() and runner.read(checkpoint)["completed"]:
         stop_here()
     original(summary, target)
 
@@ -1167,14 +1408,14 @@ with patch.object(runner, "invocation_environment", return_value=(baseline, tool
 
     def test_summary_write_failure_preserves_primary_row_without_reporting_success(self):
         original_save = runner.save
-        attempted = 0
+        injected = False
 
         def save(path, content):
-            nonlocal attempted
-            if path.name == "summary.json":
-                attempted += 1
-                if attempted == 2:
-                    raise OSError("injected snapshot failure")
+            nonlocal injected
+            if (path.name == "summary.json" and not injected and not content.get("finishedAt")
+                    and content["checks"][0]["status"] == "passed"):
+                injected = True
+                raise OSError("injected snapshot failure")
             original_save(path, content)
 
         with tempfile.TemporaryDirectory() as tmp, patch.object(runner, "revision", return_value=BASELINE), patch.object(

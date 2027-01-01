@@ -212,15 +212,19 @@ class ExtendedTunTransportInstrumentedTest {
         val onUnavailable: ((String) -> Unit)? = qualification?.let { { outcome -> qualificationOutcome = outcome } }
         val session = withSession(fullyIdleTcp = true, cleanupFailurePolicy = CleanupFailurePolicy.KEEP_PRIMARY) { session ->
             val before = snapshot()
-            connect(
-                LONG_TCP, readTimeout = 80_000, longDialSession = session,
-                onLongDialConnected = onConnected,
-                onLongDialUnavailable = onUnavailable,
-                onConnectFailure = { error -> recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp") },
-            ).use { socket ->
+            observeFullyIdleTcpOperation(FullyIdleTcpOperation.DIAL) {
+                connect(
+                    LONG_TCP, readTimeout = 80_000, longDialSession = session,
+                    onLongDialConnected = onConnected,
+                    onLongDialUnavailable = onUnavailable,
+                    onConnectFailure = { error -> recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp") },
+                )
+            }.use { socket ->
                 try {
-                    socket.getOutputStream().write('I'.code)
-                    assertEquals('I'.code, socket.getInputStream().read())
+                    observeFullyIdleTcpOperation(FullyIdleTcpOperation.ECHO) {
+                        socket.getOutputStream().write('I'.code)
+                        assertEquals('I'.code, socket.getInputStream().read())
+                    }
                 } finally {
                     val snapshot = finish
                     finish = null
@@ -234,13 +238,17 @@ class ExtendedTunTransportInstrumentedTest {
                 }
                 observeSessionTimeout(null, "idleCounters", fullyIdleTcp = true) { verifyCounters(before, 1, 1) }
                 val started = SystemClock.elapsedRealtime()
-                try {
-                    assertEquals(-1, socket.getInputStream().read())
-                } catch (_: SocketException) {
-                    // Android может вернуть RST. Отдельно подтверждаем закрытие исходящего сокета.
+                observeFullyIdleTcpOperation(FullyIdleTcpOperation.IDLE_READ) {
+                    try {
+                        assertEquals(-1, socket.getInputStream().read())
+                    } catch (_: SocketException) {
+                        // Android может вернуть RST. Отдельно подтверждаем закрытие исходящего сокета.
+                    }
                 }
                 val elapsed = SystemClock.elapsedRealtime() - started
-                assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
+                observeFullyIdleTcpOperation(FullyIdleTcpOperation.IDLE_WINDOW) {
+                    assertTrue("Простой закрыл TCP через $elapsed мс", elapsed in 55_000..80_000)
+                }
                 observeSessionTimeout(null, "idleReleased", fullyIdleTcp = true) {
                     awaitSnapshot { it.sessionId == session && it.openedTcp > before.openedTcp && it.connections == 0 }
                 }
@@ -884,7 +892,11 @@ class ExtendedTunTransportInstrumentedTest {
         block: (UUID) -> T,
     ): T = withActivity(fullyIdleTcp = fullyIdleTcp, cleanupFailurePolicy = cleanupFailurePolicy) { activity ->
         val session = start(activity, fullyIdleTcp = fullyIdleTcp)
-        withTransportCleanup(cleanupFailurePolicy, cleanup = { stop(fullyIdleTcp = fullyIdleTcp) }) { block(session) }
+        withTransportCleanup(
+            cleanupFailurePolicy,
+            cleanup = { stop(fullyIdleTcp = fullyIdleTcp) },
+            cleanupOperation = FullyIdleTcpOperation.CLEANUP.takeIf { fullyIdleTcp },
+        ) { block(session) }
     }
 
     private fun <T> withActivity(
@@ -896,17 +908,25 @@ class ExtendedTunTransportInstrumentedTest {
         assertNull("CI должен пройти системное согласие в этом AVD", VpnService.prepare(instrumentation.targetContext))
         val activity = ActivityScenario.launch(TransportTestActivity::class.java)
         val runActivity: (ActivityScenario<TransportTestActivity>) -> T = {
-            withTransportCleanup(cleanupFailurePolicy, cleanup = {
-                if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
-                    requestStop()
-                    observeSessionTimeout(timeoutIteration, "activityCleanupIdle", fullyIdleTcp) {
-                        awaitState(VpnState.Idle)
+            withTransportCleanup(
+                cleanupFailurePolicy,
+                cleanup = {
+                    if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
+                        requestStop()
+                        observeSessionTimeout(timeoutIteration, "activityCleanupIdle", fullyIdleTcp) {
+                            awaitState(VpnState.Idle)
+                        }
                     }
-                }
-            }) { block(it) }
+                },
+                cleanupOperation = FullyIdleTcpOperation.CLEANUP.takeIf { fullyIdleTcp },
+            ) { block(it) }
         }
         if (cleanupFailurePolicy != CleanupFailurePolicy.KEEP_PRIMARY) return activity.use(runActivity)
-        return withTransportCleanup(cleanupFailurePolicy, cleanup = { activity.close() }) {
+        return withTransportCleanup(
+            cleanupFailurePolicy,
+            cleanup = { activity.close() },
+            cleanupOperation = FullyIdleTcpOperation.CLEANUP.takeIf { fullyIdleTcp },
+        ) {
             runActivity(activity)
         }
     }
@@ -1243,9 +1263,24 @@ private enum class CleanupFailurePolicy {
     KEEP_PRIMARY,
 }
 
+private enum class FullyIdleTcpOperation { DIAL, ECHO, IDLE_READ, IDLE_WINDOW, CLEANUP }
+
+private class FullyIdleTcpOperationEvidence(message: String) : Exception(message, null, false, false)
+
+private inline fun <T> observeFullyIdleTcpOperation(operation: FullyIdleTcpOperation?, block: () -> T): T {
+    if (operation == null) return block()
+    try {
+        return block()
+    } catch (failure: Throwable) {
+        runCatching { failure.addSuppressed(FullyIdleTcpOperationEvidence("operation=${operation.name}")) }
+        throw failure
+    }
+}
+
 private inline fun <T> withTransportCleanup(
     failurePolicy: CleanupFailurePolicy,
     cleanup: () -> Unit,
+    cleanupOperation: FullyIdleTcpOperation? = null,
     block: () -> T,
 ): T {
     var primary: Throwable? = null
@@ -1256,7 +1291,7 @@ private inline fun <T> withTransportCleanup(
         throw failure
     } finally {
         if (primary == null) {
-            cleanup()
+            observeFullyIdleTcpOperation(cleanupOperation, cleanup)
         } else {
             val cleanupFailure = runCatching(cleanup).exceptionOrNull()
             if (failurePolicy == CleanupFailurePolicy.SUPPRESS_CLEANUP &&

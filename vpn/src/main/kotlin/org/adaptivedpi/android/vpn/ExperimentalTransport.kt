@@ -6,7 +6,6 @@ import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import kotlinx.coroutines.CompletableDeferred
 import org.adaptivedpi.android.engine.HevLoopbackRelay
-import org.adaptivedpi.android.engine.flow.FlowOutcomeRecorder
 import org.adaptivedpi.android.engine.OutboundTransport
 import org.adaptivedpi.android.engine.OutboundStatistics
 import org.adaptivedpi.android.engine.TransportCancellation
@@ -75,6 +74,7 @@ internal object HevBridge {
     external fun stop(token: Long, state: Int)
     external fun setFaultState(token: Long, state: Int)
     external fun takeFaults(token: Long): LongArray?
+    external fun clearFaults(): Long
     external fun release(token: Long): Boolean
     external fun isReady(token: Long): Boolean
     external fun counters(token: Long): LongArray
@@ -100,7 +100,6 @@ internal class ExperimentalTransport(
         closeOutboundSocket = TransportTestHooks.outboundSocketClose(),
         observeTcpWrite = target?.let { TransportTestHooks.outboundTcpWriteObserver(diagnostics.id) },
     )
-    private val flowRecorder = FlowOutcomeRecorder()
     private val relay: HevLoopbackRelay
     private var worker: Thread? = null
     val finished = CompletableDeferred<Unit>()
@@ -122,7 +121,7 @@ internal class ExperimentalTransport(
             outbound.updateNetwork(VpnOutboundSocketPolicy(service, network))
             relay = HevLoopbackRelay(
                 outbound, target, sessionLimit, failures,
-                TransportTestHooks.observeTcpOutcomes(target, diagnostics.id, flowRecorder),
+                TransportTestHooks.observeTcpOutcomes(target, diagnostics.id, diagnostics.flowObserver),
                 observeTcpRequest = target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) },
                 repeatedObserver = TransportTestHooks.repeatedRelayObserver(diagnostics.id),
                 onTcpFirstRead = TransportTestHooks.tcpFirstRead(target, diagnostics.id),
@@ -197,7 +196,7 @@ internal class ExperimentalTransport(
         relay.awaitDrained()
         // Агрегаты полны только после завершения всех соединений релея.
         if (!relay.isTerminated) return
-        runCatching { diagnostics.recordFlowSummary(flowRecorder.snapshot().text(sessionLimit)) }
+        runCatching { diagnostics.finishFlowSummary(sessionLimit) }
             .onFailure { failures.recordError(NATIVE_RUN, it, fallback = TransportCategory.INTERNAL) }
     }
 

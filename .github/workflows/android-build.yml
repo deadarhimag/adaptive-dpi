@@ -92,28 +92,27 @@ jobs:
         run: chmod +x ./gradlew
 
       - name: Проверить управляющий сценарий восстановления и валидаторы Android
-        run: python3 .github/scripts/test-vpn-process-recovery-host.py
+        id: host_runner_tests
+        # test-plan: CHECK-1B-HOST
+        run: |
+          source .github/scripts/ci-progress.sh
+          ci_progress_enable_checks
+          ci_progress host start run
+          ci_progress_run_host_stage plan python3 -B scripts/test_runner.py --validate-plan
+          ci_progress_run_host_stage registered-tests python3 -B scripts/test_runner.py --portable-host ci
+          ci_progress host finish-pass run
 
       - name: Запустить модульные тесты, lint и сборку APK
         id: build_and_unit_tests
+        # test-plan: CHECK-1B-ANDROID-BUILD CHECK-1B-CI
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
-        run: |
-          args=()
-          if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then args+=(--offline); fi
-          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" testDebugUnitTest :engine:test || {
-            status=$?
-            printf '%s\n' 'Gradle CI failure phase=unit-tests' >&2 || true
-            exit "$status"
-          }
-          ./gradlew --no-daemon --no-configuration-cache "${args[@]}" :app:assembleDebug :app:lintDebug :app:lintRelease :app:assembleDebugAndroidTest :app:assembleRelease || {
-            status=$?
-            printf '%s\n' 'Gradle CI failure phase=lint-apk' >&2 || true
-            exit "$status"
-          }
+        run: bash .github/scripts/run-gradle-ci.sh
 
       - name: Проверить влияние операций над своим сокетом на сегменты (Linux-хост, loopback)
+        id: kernel_ops_pcap
+        # test-plan: CHECK-1B-CI
         run: sudo python3 scripts/kernel-ops-pcap.py
 
       - name: Проверить DEX самостоятельных компонентов AndroidTest APK
@@ -138,12 +137,16 @@ jobs:
 
       - name: Проверить системное согласие, жизненный цикл, Compose и транспорт через Android TUN
         id: device_tests
+        # test-plan: CHECK-1B-AVD CHECK-1B-CI
         timeout-minutes: 20
         env:
           ANDROID_CI_DEBUG_STORE_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_STORE_PASSWORD }}
           ANDROID_CI_DEBUG_KEY_PASSWORD: ${{ secrets.ANDROID_CI_DEBUG_KEY_PASSWORD }}
           ADAPTIVE_CI_VERIFY_BASIC_RELEASE: 'true'
         run: |
+          source .github/scripts/ci-progress.sh
+          ci_progress_enable_checks
+          ci_progress basic start dispatch
           test ! -e app/build/outputs/androidTest-results/connected || {
             status=$?
             if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ ]] &&
@@ -153,8 +156,11 @@ jobs:
                 { printf '%s\n' 'basic_failure_phase=setup' >> "$GITHUB_OUTPUT"; } 2>/dev/null || true
               fi
             fi
+            ci_progress basic failure dispatch
+            ci_progress basic finish-fail run
             exit "$status"
           }
+          ci_progress basic done dispatch
           bash .github/scripts/test-diagnostics-on-emulator.sh
 
       - name: Проверить готовность кэша после завершения базовых Android-тестов
@@ -244,12 +250,22 @@ jobs:
 
       - name: Проверить изоляцию приложений Android
         id: application_scope_tests
+        # test-plan: CHECK-1B-CI
         timeout-minutes: 12
         run: |
           set -euo pipefail
-          scope_dir=$(mktemp -d "$RUNNER_TEMP/application-scope-private.XXXXXXXX")
-          if ! ADAPTIVE_SCOPE_RESULTS_DIR="$scope_dir" \
-              bash .github/scripts/test-diagnostics-on-emulator.sh --scope > "$scope_dir/runner.log" 2>&1; then
+          source .github/scripts/ci-progress.sh
+          ci_progress_enable_checks
+          ci_progress scope start dispatch
+          scope_dir=$(mktemp -d "$RUNNER_TEMP/application-scope-private.XXXXXXXX") || {
+            status=$?
+            ci_progress scope failure dispatch
+            ci_progress scope finish-fail run
+            exit "$status"
+          }
+          ci_progress scope done dispatch
+          if ! ADAPTIVE_SCOPE_RESULTS_DIR="$scope_dir" ADPI_CI_PROGRESS_FD=9 \
+              bash .github/scripts/test-diagnostics-on-emulator.sh --scope 9>&2 > "$scope_dir/runner.log" 2>&1; then
             scope_receipt="$scope_dir/scope-failure-stage"
             if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
                   -f "$scope_receipt" && ! -L "$scope_receipt" ]] &&
@@ -269,6 +285,7 @@ jobs:
 
       - name: Проверить длительные TCP-соединения, конкуренцию Stop и ресурсы TUN
         id: extended_transport_tests
+        # test-plan: CHECK-1B-AVD CHECK-1B-CI
         env:
           D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
         timeout-minutes: 16
@@ -298,6 +315,7 @@ jobs:
               steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' && (
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'io' && '-verifier-io' ||
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'protocol' && '-verifier-protocol' ||
+                steps.extended_transport_tests.outputs.extended_verifier_failure == 'interrupted' && '-runner-interrupted' ||
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' ||
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'junit-xml' && '-verifier-junit-xml' || ''
               ) || ''
@@ -314,6 +332,7 @@ jobs:
 
       - name: Проверить освобождение исходящего сокета перед повторным запуском VPN
         id: d01_stop_start
+        # test-plan: CHECK-1B-CI
         if: >-
           ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
               && (steps.extended_transport_tests.outcome == 'success' || steps.extended_transport_tests.outcome == 'failure') }}
@@ -323,6 +342,28 @@ jobs:
           EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
         run: |
           set -euo pipefail
+          source .github/scripts/ci-progress.sh
+          ci_progress_enable_checks
+          ci_progress d01 start run
+          d01_stage=handoff
+          ci_progress d01 start "$d01_stage"
+          finish_d01_progress() {
+            local status=$?
+            if (( status == 0 )); then
+              ci_progress d01 done "$d01_stage"
+              ci_progress d01 finish-pass run
+            else
+              ci_progress d01 failure "$d01_stage"
+              ci_progress d01 finish-fail run
+            fi
+            return "$status"
+          }
+          advance_d01_progress() {
+            ci_progress d01 done "$d01_stage"
+            d01_stage=$1
+            ci_progress d01 start "$d01_stage"
+          }
+          trap finish_d01_progress EXIT
           d01_handoff_failure() {
             local status=$1 stage=$2
             printf '::error title=D01::gate=handoff stage=%s\n' "$stage" || true
@@ -367,16 +408,24 @@ jobs:
             fi
             d01_handoff_failure 1 "$stage"
           fi
+          advance_d01_progress idle
           if ! idle_stage=$(bash .github/scripts/check-d01-runner-idle.sh); then
             case "$idle_stage" in adb-query|adb-invalid|adb-serial-device|adb-serial-offline|adb-serial-other|syn-rule|listeners) ;; *) idle_stage=unavailable ;; esac
             printf '::error title=D01::gate=idle stage=%s\n' "$idle_stage"
             exit 1
           fi
-          if ! bash .github/scripts/test-diagnostics-on-emulator.sh --d01 > "$D01_HANDOFF/step.log" 2>&1 ||
-             [[ $(grep -Fxc '{"d01StopStart":"pass"}' "$D01_HANDOFF/step.log") != 1 ]]; then
+          advance_d01_progress stop-start
+          if ! ADPI_CI_PROGRESS_FD=9 bash .github/scripts/test-diagnostics-on-emulator.sh --d01 \
+               9>&2 > "$D01_HANDOFF/step.log" 2>&1; then
             echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
             exit 1
           fi
+          advance_d01_progress result
+          if [[ $(grep -Fxc '{"d01StopStart":"pass"}' "$D01_HANDOFF/step.log") != 1 ]]; then
+            echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
+            exit 1
+          fi
+          advance_d01_progress late-pair
           check_pair || d01_handoff_failure "$?" late-apk-pair
           printf 'D01 PASS checkout=%s tree=%s run=%s attempt=%s\n' \
             "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
@@ -492,6 +541,7 @@ jobs:
 
       - name: Проверить адресный BlockingAdmission на подписанной паре
         id: blocking_admission
+        # test-plan: CHECK-1B-CI
         if: >-
           ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
               && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
@@ -516,6 +566,7 @@ jobs:
 
       - name: Проверить первое окно приложения, системные панели и RTL
         id: startup_appearance
+        # test-plan: CHECK-1B-CI
         if: >-
           ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
               && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
@@ -541,6 +592,7 @@ jobs:
 
       - name: Проверить Compose, chooser и системное сохранение отчёта
         id: hosted_export
+        # test-plan: CHECK-1B-CI
         if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
         timeout-minutes: 12
         env:
@@ -561,6 +613,7 @@ jobs:
 
       - name: Проверить Echo, завершение VPN и системный экспорт TXT
         id: hosted_session_export
+        # test-plan: CHECK-1B-CI
         if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
         timeout-minutes: 12
         env:

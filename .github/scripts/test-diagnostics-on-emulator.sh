@@ -2,6 +2,51 @@
 set -euo pipefail
 
 mode="${1:-baseline}"
+ci_runner_area=
+ci_runner_stage=setup
+ci_runner_reported=false
+ci_runner_progress() {
+  if [[ -n "$ci_runner_area" ]] && declare -F ci_progress >/dev/null; then
+    ci_progress "$ci_runner_area" "$@"
+  fi
+}
+ci_runner_transition() {
+  ci_runner_progress done "$ci_runner_stage"
+  ci_runner_stage=$1
+  ci_runner_progress start "$ci_runner_stage" "${2:-}"
+}
+ci_runner_fail() {
+  ci_runner_reported=true
+  ci_runner_progress failure "$1"
+}
+ci_runner_cleanup_failure() {
+  if (( $1 == 0 )); then
+    ci_runner_progress failure cleanup
+  else
+    ci_runner_progress secondary cleanup
+  fi
+}
+ci_runner_finish() {
+  if (( $1 == 0 )); then
+    ci_runner_progress finish-pass run
+  else
+    ci_runner_progress finish-fail run
+  fi
+}
+case "$mode" in
+  baseline) ci_runner_area=basic ;;
+  --scope) ci_runner_area=scope ;;
+  --extended) ci_runner_area=extended ;;
+  --d01) ci_runner_area=d01-runner ;;
+esac
+if [[ -f .github/scripts/ci-progress.sh ]]; then
+  source .github/scripts/ci-progress.sh
+  if [[ -n "$ci_runner_area" ]]; then
+    ci_progress_enable_checks
+    ci_runner_progress start run
+    ci_runner_progress start setup
+  fi
+fi
 android_failure_phase=setup
 basic_failure_operation=
 basic_phase_output=
@@ -69,8 +114,8 @@ report_basic_failure_stage() {
   fi
 }
 
-if [[ "$mode" == baseline || "$mode" == --extended ]]; then
-  trap 'status=$?; report_android_failure_phase "$status" "$android_failure_phase"; report_basic_failure_stage "$status"; exit "$status"' EXIT
+if [[ "$mode" == baseline || "$mode" == --extended || "$mode" == --scope || "$mode" == --d01 ]]; then
+  trap 'status=$?; if (( status != 0 )); then ci_runner_fail "$ci_runner_stage"; fi; ci_runner_finish "$status"; report_android_failure_phase "$status" "$android_failure_phase"; report_basic_failure_stage "$status"; exit "$status"' EXIT
 fi
 
 sdk="${ANDROID_HOME:?}/cmdline-tools/latest/bin"
@@ -80,10 +125,21 @@ image='system-images;android-34;default;x86_64'
 readonly fixture_transport_host='10.0.2.2'
 d01_dir=
 d01_instrument_pid=
+extended_observer_pid=
 d01_avd_dir=
 scope_avd_dir=
 qualification_avd_dir=
 qualification_dispatched=false
+qualification_progress_area=
+case "$mode:${ADAPTIVE_HOSTED_EXPORT_SCENARIO:-}" in
+  --export-qualification:session) qualification_progress_area=hosted-session ;;
+  --export-qualification:diagnostics) qualification_progress_area=hosted-export ;;
+esac
+qualification_progress() {
+  if [[ -n "$qualification_progress_area" ]] && declare -F ci_progress >/dev/null; then
+    ci_progress "$qualification_progress_area" "$@"
+  fi
+}
 basic_avd_dir=
 basic_release=false
 case "$mode" in
@@ -352,7 +408,17 @@ write_basic_release() {
 
 cleanup() {
   local status=$? log_status=0 filter_status=0 log_stop=already_exited annotation=
-  local connect_category_line=
+  local connect_category_line= tls_status=0 d01_cleanup_status=0
+  if (( status == 0 )); then
+    ci_runner_progress done "$ci_runner_stage"
+  elif ! $ci_runner_reported; then
+    ci_runner_fail "$ci_runner_stage"
+  fi
+  ci_runner_progress start cleanup
+  if [[ -n "$extended_observer_pid" ]]; then
+    kill "$extended_observer_pid" 2>/dev/null || true
+    wait "$extended_observer_pid" 2>/dev/null || true
+  fi
   report_android_failure_phase "$status" "$android_failure_phase"
   report_basic_failure_stage "$status"
   if [[ -n "$extended_log_pid" ]]; then
@@ -496,6 +562,14 @@ cleanup() {
   fi
   if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then
     local released=true
+    if [[ "$mode" == --export-qualification ]]; then
+      if (( status == 0 )); then
+        qualification_progress done guest
+      elif ! $qualification_dispatched; then
+        qualification_progress failure guest
+      fi
+      qualification_progress start resource-release
+    fi
     if [[ -n "$emulator_pid" ]]; then
       kill "$emulator_pid" 2>/dev/null || true
       for ((tick=0; tick<50; tick++)); do
@@ -520,10 +594,17 @@ cleanup() {
         if (( status != 0 )) && ! $qualification_dispatched; then
           printf '%s\n' guest >"$log_dir/qualification-failure-stage" || true
         fi
-        printf '%s\n' 'qualification_cleanup pass' >"$log_dir/qualification-cleanup" || true
+        if printf '%s\n' 'qualification_cleanup pass' >"$log_dir/qualification-cleanup"; then
+          qualification_progress done resource-release
+        fi
       else
         printf '%s\n' 'qualification_cleanup fail' >"$log_dir/qualification-cleanup" || true
-        if (( status == 0 )); then status=1; fi
+        if (( status == 0 )); then
+          qualification_progress failure resource-release
+          status=1
+        else
+          qualification_progress secondary resource-release
+        fi
       fi
       exit "$status"
     fi
@@ -558,23 +639,50 @@ cleanup() {
       if jobs -p | grep -Fxq "$pid"; then kill -KILL "$pid" 2>/dev/null || true; fi
       wait "$pid" 2>/dev/null || true
     done
-    if [[ -n "$d01_avd_dir" ]]; then rm -rf -- "$d01_avd_dir"; fi
-    rm -rf -- "$d01_dir"
+    if [[ -n "$d01_avd_dir" ]]; then rm -rf -- "$d01_avd_dir" || d01_cleanup_status=$?; fi
+    rm -rf -- "$d01_dir" || {
+      local remove_status=$?
+      if (( d01_cleanup_status == 0 )); then d01_cleanup_status=$remove_status; fi
+    }
+    if (( d01_cleanup_status != 0 )); then
+      ci_runner_cleanup_failure "$status"
+      if (( status == 0 )); then status=$d01_cleanup_status; fi
+    fi
   fi
   if $basic_release; then
     local release_status=0
+    ci_runner_progress start resource-release
     write_basic_release "$status" || release_status=$?
+    if (( release_status == 0 )); then
+      ci_runner_progress done resource-release
+      ci_runner_progress done cleanup
+    elif (( status == 0 )); then
+      ci_runner_progress failure resource-release
+    else
+      ci_runner_progress secondary resource-release
+    fi
     if (( status == 0 )); then
       status=$release_status
       report_android_failure_phase "$status" resource-release
     fi
+    ci_runner_finish "$status"
+    exit "$status"
   fi
   if ! $basic_release && [[ -n "$tls_dir" ]]; then
-    rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port" "$tls_dir/counter-port"
-    rmdir -- "$tls_dir"
+    if [[ -n "$ci_runner_area" ]]; then
+      { rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port" "$tls_dir/counter-port" &&
+        rmdir -- "$tls_dir"; } || tls_status=$?
+      if (( tls_status != 0 )); then
+        ci_runner_cleanup_failure "$status"
+        if (( status == 0 )); then status=$tls_status; fi
+      fi
+    else
+      rm -f -- "$tls_dir/key.pem" "$tls_dir/cert.pem" "$tls_dir/held-tcp-port" "$tls_dir/counter-port"
+      rmdir -- "$tls_dir"
+    fi
   fi
   if [[ "$mode" == --scope ]]; then
-    local scope_pid scope_tick scope_owned_closed=true
+    local scope_pid scope_tick scope_owned_closed=true scope_avd_removed=true
     for scope_pid in "$emulator_pid" "$fixture_pid"; do
       [[ -n "$scope_pid" ]] || continue
       for ((scope_tick=0; scope_tick<50; scope_tick++)); do
@@ -594,30 +702,65 @@ cleanup() {
           timeout -k 2s 20s rm -rf -- "$scope_avd_dir" &&
           [[ ! -e "$scope_avd_dir" ]]; then
         :
-      elif (( status == 0 )); then
-        status=1
+      else
+        scope_avd_removed=false
       fi
     fi
-    if (( status == 0 )) &&
-        { ! $scope_owned_closed ||
-          [[ $(grep -Fxc 'FIXTURE_RELEASE closed' "$log_dir/fixture.log") != 1 ]]; }; then
-      status=1
+    if $scope_owned_closed && $scope_avd_removed &&
+        [[ $(grep -Fxc 'FIXTURE_RELEASE closed' "$log_dir/fixture.log" 2>/dev/null) == 1 ]]; then
+      if (( tls_status == 0 )); then ci_runner_progress done cleanup; fi
+    else
+      if (( tls_status == 0 )); then
+        ci_runner_cleanup_failure "$status"
+      else
+        ci_runner_progress secondary resource-release
+      fi
+      if (( status == 0 )); then status=1; fi
     fi
+    ci_runner_finish "$status"
     exit "$status"
   fi
   if [[ "$mode" == --extended && -n "${D01_HANDOFF:-}" ]]; then
     # Observe and wait for children from their owning shell.
     local d01_teardown_stage=unavailable
+    if (( tls_status != 0 )); then
+      # The previous cleanup failure prevented the handoff receipt.
+      ci_runner_finish "$status"
+      exit "$status"
+    fi
     if ! confirm_d01_teardown "$status" 2>/dev/null; then
       case "$d01_teardown_stage" in
         producer-scope|owned-processes|adb-query|adb-invalid|adb-serial-device|adb-serial-offline|adb-serial-other|syn-rule|listeners|receipt-write)
           { printf '%s\n' "$d01_teardown_stage" > "$D01_HANDOFF/extended-teardown-stage"; } 2>/dev/null || true
           ;;
       esac
+      ci_runner_progress secondary cleanup
+      if (( status == 0 )); then
+        ci_runner_progress finish-incomplete run
+      else
+        ci_runner_finish "$status"
+      fi
+      exit "$status"
     fi
+    ci_runner_progress done cleanup
+    ci_runner_finish "$status"
     exit "$status"
   fi
-  if $basic_release; then exit "$status"; fi
+  if [[ "$mode" == --extended ]]; then
+    if (( tls_status == 0 )); then ci_runner_progress done cleanup; fi
+    ci_runner_finish "$status"
+    exit "$status"
+  fi
+  if [[ "$mode" == --d01 ]]; then
+    if (( d01_cleanup_status == 0 && tls_status == 0 )); then ci_runner_progress done cleanup; fi
+    ci_runner_finish "$status"
+    exit "$status"
+  fi
+  if [[ "$mode" == baseline ]]; then
+    if (( tls_status == 0 )); then ci_runner_progress done cleanup; fi
+    ci_runner_finish "$status"
+    exit "$status"
+  fi
 }
 trap cleanup EXIT
 
@@ -663,6 +806,7 @@ fi
   -no-boot-anim -no-snapshot -gpu swiftshader > "$emulator_log" 2>&1 &
 emulator_pid=$!
 echo "Ожидание Android на $serial"
+ci_runner_transition guest-boot 300
 deadline=$((SECONDS + 300))
 boot_completed=
 until [[ "$boot_completed" == 1 ]]; do
@@ -696,7 +840,9 @@ elif [[ "$mode" == --export-qualification ]]; then
   esac
   exit
 fi
+ci_runner_transition install-app
 "$adb" -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
+ci_runner_transition install-tests
 "$adb" -s "$serial" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 run_saf_preflight() {
   local directory="$log_dir/saf-fixture" process status=0
@@ -731,12 +877,14 @@ run_saf_preflight() {
 }
 if [[ "$mode" != --d01 && "$mode" != --scope ]]; then
   android_failure_phase=saf-preflight
+  if [[ -n "$ci_runner_area" ]]; then ci_runner_transition saf-preflight; fi
   run_saf_preflight
   android_failure_phase=setup
 fi
 "$adb" -s "$serial" shell pm grant org.adaptivedpi.android android.permission.POST_NOTIFICATIONS
 consent_in_progress=true
 android_failure_phase=vpn-consent
+if [[ -n "$ci_runner_area" ]]; then ci_runner_transition vpn-consent; fi
 run_fresh_consent() {
 timeout 60s "$adb" -s "$serial" shell am instrument -w -r \
   -e class org.adaptivedpi.android.VpnConsentInstrumentedTest#grantsVpnThroughAndroidConfirmationDialog \
@@ -776,6 +924,7 @@ check_app_anr() {
   fi
 }
 android_failure_phase=fixture-setup
+if [[ -n "$ci_runner_area" ]]; then ci_runner_transition fixture-setup; fi
 fixture_log="$log_dir/fixture.log"
 if [[ "$mode" == --extended ]] &&
     pair_dir=$(mktemp -d "$log_dir/tcp-read-pair.XXXXXXXX") &&
@@ -822,6 +971,7 @@ if [[ "$mode" == --d01 ]]; then
   timeout 10s "$adb" -s "$serial" shell am force-stop org.adaptivedpi.android
   timeout 10s "$adb" -s "$serial" logcat -b main -c
   timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary begin
+  ci_runner_transition instrumentation 75
   ( timeout 75s "$adb" -s "$serial" shell am instrument -w -r \
     -e class 'org.adaptivedpi.android.D01OutboundCloseInstrumentedTest#outboundRetryKeepsStartBlockedUntilSocketRelease' \
     -e d01OwnedEcho true -e transportTarget "$fixture_transport_host" \
@@ -841,9 +991,11 @@ if [[ "$mode" == --d01 ]]; then
   d01_instrument_pid=
   [[ "$d01_pid" =~ ^[1-9][0-9]{0,9}$ ]] || fail 'The D01 target process was not observed.'
   [[ $(wc -c < "$d01_dir/instrumentation.log") -le 65536 ]] || fail 'D01 instrumentation output exceeded its limit.'
+  ci_runner_transition protocol
   python3 .github/scripts/verify-extended-transport-results.py --d01 \
     "$d01_dir/instrumentation.log" "$d01_dir/junit.xml" "$d01_dir/protocol.json" \
     > "$d01_dir/protocol.log" 2>&1 || fail 'The exact D01 selector did not pass.'
+  ci_runner_transition capture
   timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary end
   timeout 10s "$adb" -s "$serial" logcat -b main -d -v brief \
     ExtendedTunTest:I RelayWaitDiag:I D01ReceiptBoundary:I '*:S' \
@@ -865,7 +1017,9 @@ if [[ "$mode" == --d01 ]]; then
       }
       END { if (invalid || state != 2) exit 3 }
     ' > "$d01_dir/android.log"
+  ci_runner_transition anr-check
   check_app_anr
+  ci_runner_transition stop-start-proof
   python3 .github/scripts/verify-d01-stop-start.py --expected-pid "$d01_pid" "$d01_dir/android.log" "$d01_dir/peer.log"
   exit 0
 fi
@@ -875,14 +1029,29 @@ if [[ "$mode" == --scope ]]; then
   scope_filter=$(python3 .github/scripts/verify-extended-transport-results.py --scope-filter)
   [[ -n "$fixture_certificate" ]] && kill -0 "$fixture_pid" || fail 'Стенд изоляции приложений недоступен.'
   scope_status=0
+  ci_runner_transition instrumentation 260
   timeout 260s "$adb" -s "$serial" shell am instrument -w -r \
     -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget "$fixture_transport_host" \
     -e transportCertificate "$fixture_certificate" -e requireTransportFixture true \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' > "$scope_dir/instrumentation.log" || scope_status=$?
+  if (( scope_status != 0 )); then
+    ci_runner_fail instrumentation
+    ci_runner_stage=uid-capture
+    ci_runner_progress start uid-capture
+  else
+    ci_runner_transition uid-capture
+  fi
   uid_log_status=0
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AppTransportTest:I '*:S' > "$scope_dir/uid-attribution.log" ||
     uid_log_status=$?
+  if (( uid_log_status != 0 )); then
+    if (( scope_status != 0 )); then ci_runner_progress secondary uid-capture; fi
+    ci_runner_stage=fixture-trace
+    ci_runner_progress start fixture-trace
+  else
+    ci_runner_transition fixture-trace
+  fi
   # Keep collecting the fixture trace without replacing an earlier instrumentation failure.
   fixture_trace_status=0
   awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log" ||
@@ -895,21 +1064,50 @@ if [[ "$mode" == --scope ]]; then
     fi
   }
   if (( scope_status != 0 )); then
+    if (( fixture_trace_status != 0 )); then
+      ci_runner_progress secondary fixture-trace
+    else
+      ci_runner_progress done fixture-trace
+    fi
     write_scope_failure_stage instrumentation-pipeline
     exit "$scope_status"
   fi
   if (( fixture_trace_status != 0 )); then
+    ci_runner_fail fixture-trace
+    if (( uid_log_status != 0 )); then ci_runner_progress secondary uid-capture; fi
     write_scope_failure_stage fixture-trace
     exit "$fixture_trace_status"
   fi
   if (( uid_log_status != 0 )); then
+    ci_runner_progress done fixture-trace
+    ci_runner_fail uid-capture
     write_scope_failure_stage uid-capture
     fail 'Первичная квитанция UID недоступна.'
   fi
-  python3 .github/scripts/verify-extended-transport-results.py \
+  ci_runner_transition verification
+  scope_verification_receipt="$log_dir/scope-failure-stage"
+  if [[ -e "$scope_verification_receipt" || -L "$scope_verification_receipt" ]]; then
+    scope_verification_receipt=
+  fi
+  ADAPTIVE_SCOPE_VERIFICATION_OUTPUT="$scope_verification_receipt" \
+    python3 .github/scripts/verify-extended-transport-results.py \
     --application-scope-fixture "$scope_dir/fixture-trace.log" --application-scope-uid "$scope_dir/uid-attribution.log" \
     "$scope_dir/instrumentation.log" \
-    "$scope_dir/TEST-ApplicationScope.xml" "$scope_dir/results.json"
+    "$scope_dir/TEST-ApplicationScope.xml" "$scope_dir/results.json" || {
+    status=$?
+    if [[ -n "$scope_verification_receipt" && -f "$scope_verification_receipt" &&
+          ! -L "$scope_verification_receipt" ]]; then
+      for kind in protocol protocol-incomplete interrupted fixture-evidence uid-evidence test-result tests-incomplete junit-xml io; do
+        if cmp -s -- "$scope_verification_receipt" <(printf 'verification-%s\n' "$kind"); then
+          ci_runner_progress detail "$kind"
+          break
+        fi
+      done
+    fi
+    ci_runner_fail verification
+    exit "$status"
+  }
+  ci_runner_transition post-verification
   check_app_anr
   exit 0
 fi
@@ -1032,7 +1230,20 @@ if [[ "$mode" == --extended ]]; then
   exec {extended_log_fd}>&-
   extended_invocation_started=true
   android_failure_phase=instrumentation
-  timeout 540s "$adb" -s "$serial" shell am instrument -w -r \
+  extended_limit=540
+  ci_runner_transition instrumentation "$extended_limit"
+  extended_results_channel=local
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then
+    extended_results_channel=
+    if [[ "${ADPI_CI_PROGRESS_CHECKS:-false}" == true ]]; then extended_results_channel=checks; fi
+  fi
+  if [[ -n "$extended_results_channel" && ! -e "$log_dir/extended-instrumentation.log" &&
+        ! -L "$log_dir/extended-instrumentation.log" ]]; then
+    ADAPTIVE_EXTENDED_RESULTS="$extended_results_channel" python3 -B .github/scripts/verify-extended-transport-results.py \
+      --observe-extended --observe-limit "$extended_limit" "$log_dir/extended-instrumentation.log" &
+    extended_observer_pid=$!
+  fi
+  timeout "${extended_limit}s" "$adb" -s "$serial" shell am instrument -w -r \
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
     "${repeated_origin_args[@]}" \
@@ -1040,10 +1251,27 @@ if [[ "$mode" == --extended ]]; then
     -e heldTcpPort "$held_tcp_port" -e fixtureCounterPort "$counter_port" \
     -e transportTarget "$fixture_transport_host" \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
-    | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
+    | tr -d '\r' | tee "$log_dir/extended-instrumentation.log" || {
+    status=$? pipeline_status=("${PIPESTATUS[@]}")
+    if (( pipeline_status[0] == 0 )); then
+      ci_runner_fail capture
+    elif (( pipeline_status[1] == 0 && pipeline_status[2] == 0 )); then
+      ci_runner_fail instrumentation
+    else
+      ci_runner_fail instrumentation
+      ci_runner_progress secondary capture
+    fi
+    exit "$status"
+  }
   long_dial_pipeline_completed=true
   android_failure_phase=verification
-  ADAPTIVE_EXTENDED_VERIFIER_OUTPUT="$extended_phase_output" \
+  if [[ -n "$extended_observer_pid" ]]; then
+    kill "$extended_observer_pid" 2>/dev/null || true
+    wait "$extended_observer_pid" 2>/dev/null || true
+    extended_observer_pid=
+  fi
+  ci_runner_transition verification
+  ADAPTIVE_EXTENDED_RESULTS="$extended_results_channel" ADAPTIVE_EXTENDED_VERIFIER_OUTPUT="$extended_phase_output" \
     python3 .github/scripts/verify-extended-transport-results.py \
       "$log_dir/extended-instrumentation.log" "$log_dir/TEST-ExtendedTunTransportInstrumentedTest.xml" "$log_dir/results.json" || {
     status=$?
@@ -1051,6 +1279,7 @@ if [[ "$mode" == --extended ]]; then
     exit "$status"
   }
   android_failure_phase=post-verification
+  ci_runner_transition post-verification
   sudo iptables -w -nvxL OUTPUT | awk '/adaptive-tun-connect-ci/ {print $1}' > "$log_dir/blocked-syn-count.txt"
   grep -Eq '^[1-9][0-9]*$' "$log_dir/blocked-syn-count.txt" || fail 'Стенд не зафиксировал SYN блокируемого connect.'
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AdaptiveTun:I '*:S' \
@@ -1059,13 +1288,16 @@ if [[ "$mode" == --extended ]]; then
   exit 0
 fi
 android_failure_phase=instrumentation
+ci_runner_transition prepare
 test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter) || {
   status=$?
   basic_failure_operation=filter
+  ci_runner_fail prepare
   exit "$status"
 }
 gradle_args=()
 if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--offline); fi
+ci_runner_transition instrumentation
 ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
@@ -1075,23 +1307,42 @@ ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradl
   2>&1 | tee "$log_dir/gradle-tests.log" || {
   pipeline_status=("${PIPESTATUS[@]}")
   if (( pipeline_status[1] == 0 )); then
+    ci_runner_fail instrumentation
     basic_failure_operation=gradle
     exit "${pipeline_status[0]}"
   fi
   # With two failures the rightmost exit is authoritative, but the operation is ambiguous.
-  if (( pipeline_status[0] == 0 )); then basic_failure_operation=tee; fi
+  if (( pipeline_status[0] == 0 )); then
+    ci_runner_fail capture
+    basic_failure_operation=tee
+  else
+    ci_runner_fail instrumentation
+    ci_runner_progress secondary capture
+  fi
   exit "${pipeline_status[1]}"
 }
 android_failure_phase=verification
+ci_runner_transition verification
 python3 .github/scripts/verify-android-test-results.py app/build/outputs/androidTest-results/connected \
-  "$log_dir/consent.log" "$log_dir/results.json"
+  "$log_dir/consent.log" "$log_dir/results.json" || {
+    status=$?
+    ci_runner_fail verification
+    exit "$status"
+  }
 android_failure_phase=post-verification
 timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
 # Set the operation before each standalone command so errexit preserves its status.
 basic_failure_operation=first-anr-check
+ci_runner_transition first-anr-check
 check_app_anr
 basic_failure_operation=process-recovery
-bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
+ci_runner_transition process-recovery
+bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery" || {
+  status=$?
+  ci_runner_fail process-recovery
+  exit "$status"
+}
 basic_failure_operation=second-anr-check
+ci_runner_transition second-anr-check
 check_app_anr
 basic_failure_operation=

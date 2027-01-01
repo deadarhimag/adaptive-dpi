@@ -194,6 +194,18 @@ internal class TransportLogStore(
         }
     }
 
+    fun clear(): Boolean {
+        val files = (0 until SEGMENTS).map(::file) + summaryFile + File(directory, "transport-summary.tmp")
+        val cleared = files.map { runCatching { deleteDiagnosticFile(it) }.isSuccess }
+        val removedSlots = (0 until SEGMENTS).filter { cleared[it] }.toSet()
+        segments.removeAll { it.slot in removedSlots }
+        recent.removeAll { it.first in removedSlots }
+        val success = cleared.all { it }
+        indexComplete = success
+        storageError = !success
+        return success
+    }
+
     fun saveSummary(summary: TransportSessionSummary) {
         val payload = listOf(
             summary.sessionId, summary.merged, summary.dropped, summary.lastFailure?.toEpochMilli() ?: 0,

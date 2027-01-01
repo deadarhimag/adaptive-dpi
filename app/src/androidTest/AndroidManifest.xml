@@ -3,6 +3,13 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="org.adaptivedpi.android.permission.TRANSPORT_PROBE" />
+    <!-- AGP applies the AndroidTest runner settings to the first instrumentation entry. -->
+    <instrumentation
+        android:name="androidx.test.runner.AndroidJUnitRunner"
+        android:targetPackage="org.adaptivedpi.android" />
+    <instrumentation
+        android:name="org.adaptivedpi.android.HostedSafObserverRunner"
+        android:targetPackage="org.adaptivedpi.android.test" />
     <application android:label="Adaptive DPI CI receiver">
         <activity
             android:name="org.adaptivedpi.android.HostedSessionEchoActivity"

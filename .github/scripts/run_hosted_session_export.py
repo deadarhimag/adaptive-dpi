@@ -3,6 +3,7 @@
 import importlib.util
 from ipaddress import IPv4Address
 from pathlib import Path
+import os
 import re
 import socket
 import subprocess
@@ -122,6 +123,105 @@ def verify_instrumentation(capture):
         raise ValueError("Addressed session scenario did not pass")
 
 
+PROGRESS_KEY = b"INSTRUMENTATION_STATUS: hostedSessionProgress="
+PROGRESS_ORDER = {
+    key.encode("ascii"): (index, stage)
+    for index, (key, stage) in enumerate((
+        ("session-setup", "setup"),
+        ("vpn-consent", "vpn-consent"),
+        ("notification-dialog", "notification-dialog"),
+        ("vpn-return", "vpn-return"),
+        ("engine-ready", "engine-ready"),
+        ("baseline", "baseline"),
+        ("echo", "echo"),
+        ("after-echo", "after-echo"),
+        ("stop", "stop"),
+        ("save", "save"),
+        ("cancel", "cancel"),
+    ))
+}
+
+
+def session_method_started(lines):
+    expected = {
+        b"class": SUITE.encode("ascii"), b"test": METHOD.encode("ascii"),
+        b"current": b"1", b"numtests": b"1", b"id": b"AndroidJUnitRunner",
+    }
+    observed = {}
+    prefix = b"INSTRUMENTATION_STATUS: "
+    for line in lines:
+        if line.startswith((b"INSTRUMENTATION_STATUS_CODE:", b"INSTRUMENTATION_RESULT:",
+                            b"INSTRUMENTATION_CODE:", b"INSTRUMENTATION_ABORTED:", b"INSTRUMENTATION_FAILED:")):
+            return False
+        if not line.startswith(prefix):
+            continue
+        key, _, value = line.removeprefix(prefix).rstrip(b"\r\n").partition(b"=")
+        if key in expected:
+            if key in observed or expected[key] != value:
+                return False
+            observed[key] = value
+        elif key != b"stream":
+            return False
+    return observed == expected
+
+
+def read_session_capture(stream, progress):
+    """Remove only addressed progress bundles. The existing verdict sees all other bytes."""
+    lines = []
+    remaining = MAX_CAPTURE + 1
+    started = False
+    can_report = False
+    last = -1
+    previous_stage = None
+    while remaining > 0 and (line := stream.readline(remaining)):
+        remaining -= len(line)
+        if not started and line.rstrip(b"\r\n") == b"INSTRUMENTATION_STATUS_CODE: 1":
+            started = True
+            can_report = session_method_started(lines)
+        elif can_report and line.startswith(PROGRESS_KEY):
+            key = line.removeprefix(PROGRESS_KEY).rstrip(b"\r\n")
+            phase = PROGRESS_ORDER.get(key)
+            framed = line in (PROGRESS_KEY + key + b"\n", PROGRESS_KEY + key + b"\r\n")
+            terminal = stream.readline(remaining) if remaining else b""
+            remaining -= len(terminal)
+            valid_end = terminal in (b"INSTRUMENTATION_STATUS_CODE: 2\n", b"INSTRUMENTATION_STATUS_CODE: 2\r\n")
+            if framed and phase is not None and phase[0] > last and valid_end:
+                last, name = phase
+                if previous_stage is not None:
+                    progress("done", previous_stage)
+                progress("start", name)
+                previous_stage = name
+                continue
+            lines.extend((line, terminal))
+            can_report = False
+            continue
+        elif started and line.strip():
+            can_report = False
+        lines.append(line)
+    if remaining == 0:
+        # Keep the original size limit even if many progress bundles were removed.
+        return b"\0" * (MAX_CAPTURE + 1), previous_stage
+    return b"".join(lines), previous_stage
+
+
+def emit_session_progress(event, stage):
+    fd = ()
+    if os.name == "posix" and os.environ.get("ADPI_CI_PROGRESS_FD") == "9":
+        try:
+            os.fstat(9)
+            fd = (9,)
+        except OSError:
+            pass
+    try:
+        subprocess.run(["bash", "-c",
+                        'source .github/scripts/ci-progress.sh; ci_progress hosted-session "$1" "$2"',
+                        "hosted-session-progress", event, stage],
+                       stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                       pass_fds=fd, timeout=1, check=False)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
+
 def run(adb, serial, user, fixture_host, failure_file=None):
     if serial != "emulator-5558" or not re.fullmatch(r"[0-9]+", user):
         raise ValueError("Unexpected qualification guest")
@@ -138,17 +238,21 @@ def run(adb, serial, user, fixture_host, failure_file=None):
                 "org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner",
             ]
             with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL) as process:
-                capture = process.stdout.read(MAX_CAPTURE + 1)
+                capture, last_progress = read_session_capture(process.stdout, emit_session_progress)
                 process.stdout.close()
                 status = process.wait()
             try:
                 if status:
                     raise ValueError("Addressed session instrumentation did not complete")
                 verify_instrumentation(capture)
+                if last_progress is not None:
+                    emit_session_progress("done", last_progress)
             except ValueError:
                 if failure_file is not None:
                     stage = addressed_failure_stage(capture, SUITE, METHOD, EVIDENCE, FAILURE,
-                                                    {"echo", "after-echo", "stop", "save", "cancel", "cleanup"},
+                                                    {"session-setup", "vpn-consent", "notification-dialog", "vpn-return",
+                                                     "engine-ready", "baseline", "echo", "after-echo",
+                                                     "stop", "save", "cancel", "cleanup"},
                                                     command_status=status, capture_to_eof=True)
                 raise
             stage = "verification"

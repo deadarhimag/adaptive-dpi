@@ -291,6 +291,12 @@ class BuildAndDiagnosticsUiTest {
 
         compose.onNodeWithText(string(R.string.settings)).performClick()
         compose.onNodeWithText(string(R.string.theme)).assertExists()
+        val beforeCancel = DiagnosticExports.epoch
+        compose.onNodeWithText(string(R.string.logs_clear)).performScrollTo().performClick()
+        compose.onNodeWithText(string(R.string.logs_clear_title)).assertIsDisplayed()
+        compose.onNodeWithText(string(R.string.cancel)).performClick()
+        compose.onNodeWithText(string(R.string.logs_clear_title)).assertDoesNotExist()
+        assertEquals(beforeCancel, DiagnosticExports.epoch)
         compose.onNodeWithText(string(R.string.about_title)).performScrollTo().performClick()
         compose.onNodeWithText(string(R.string.about_licenses)).assertExists()
         compose.onNode(hasText(string(R.string.settings)) and isSelected()).assertExists()

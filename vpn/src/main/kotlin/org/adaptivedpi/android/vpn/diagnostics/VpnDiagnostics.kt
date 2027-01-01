@@ -38,6 +38,7 @@ object VpnDiagnostics {
     @Volatile private var startup: Deferred<DiagnosticCenter>? = null
     @Volatile private var activeVpn: Pair<UUID, VpnSnapshot>? = null
     private var notifications: CriticalNotifications? = null
+    private var readExits: (() -> List<ProcessExitRecord>)? = null
     @Volatile private var center: DiagnosticCenter? = null
     val errorReport get() = center?.errorReport ?: DiagnosticErrorReportSnapshot()
 
@@ -76,6 +77,7 @@ object VpnDiagnostics {
         )
         center = initialized
         notifications = dispatcher
+        readExits = { ExitReasonReader.read(app) }
         initialized.recovered.forEach { (event, sessionId) ->
             val type = if (event.code == DiagnosticCode.AppCrash) VpnEventType.ProcessCrash else VpnEventType.InterruptedSession
             VpnEventHistory.record(type, sessionId, event.code, event.vpn.state, id = event.id)
@@ -103,6 +105,13 @@ object VpnDiagnostics {
     fun prune() {
         enqueue { it.prune() }
     }
+
+    suspend fun clearLogs(): Boolean = io.async {
+        val recorder = startup?.await() ?: return@async false
+        val cleared = recorder.clearLogs(activeVpn, checkNotNull(readExits))
+        val notices = runCatching { notifications?.clear() }.isSuccess
+        cleared && notices
+    }.await()
 
     fun acknowledge(id: UUID) {
         enqueue { center ->
@@ -231,6 +240,12 @@ object VpnDiagnostics {
 
         fun cancel(id: UUID) {
             manager?.cancel(id.toString(), NOTIFICATION_ID)
+        }
+
+        fun clear() {
+            val manager = manager ?: return
+            manager.activeNotifications.filter { it.id == NOTIFICATION_ID && it.notification.channelId == CHANNEL_ID }
+                .forEach { manager.cancel(it.tag, it.id) }
         }
     }
 }

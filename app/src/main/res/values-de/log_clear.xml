@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logs_clear">Alle Protokolle leeren</string>
+    <string name="logs_clear_title">Alle Protokolle leeren?</string>
+    <string name="logs_clear_message">Die Protokolleinträge und die in der App erstellten Berichte werden unwiderruflich gelöscht. Für bereits geteilte Dateien und bereits gestartete Speichervorgänge über Android gelten die Regeln der empfangenden App.</string>
+    <string name="logs_clearing">Protokolle werden geleert…</string>
+    <string name="logs_clear_done">Protokolle geleert</string>
+    <string name="logs_clear_partial">Das Löschen folgender Daten ist nicht bestätigt: %1$s.</string>
+    <string name="logs_clear_errors">Fehlerprotokoll</string>
+    <string name="logs_clear_reports">vorbereitete Berichte</string>
+    <string name="logs_clear_reports_restart">vorbereitete Berichte sind nach einem Neustart möglicherweise wieder verfügbar</string>
+    <string name="logs_clear_document_unknown">zuvor freigegebener Speichervorgang für ein externes Dokument (Ergebnis unbekannt)</string>
+</resources>

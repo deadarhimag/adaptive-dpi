@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -23,6 +24,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.key
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -34,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import org.adaptivedpi.android.DiagnosticExports
 import org.adaptivedpi.android.R
 import org.adaptivedpi.android.designsystem.AdaptiveIcons
 import org.adaptivedpi.android.designsystem.AdaptivePanel
@@ -106,14 +109,21 @@ internal fun AdaptiveDpiApp(
     onNotificationSettings: () -> Unit,
     phoneLocale: Locale,
     onFollowPhoneLanguage: () -> Unit,
+    clearingLogs: Boolean = false,
+    logsEpoch: Long = 0,
+    onClearLogs: () -> Unit = {},
     onSessionExport: (() -> Unit)? = null,
     sessionExportDialog: @Composable () -> Unit = {},
 ) {
     val diagnosticEvents = diagnosticHistory.entries
     var screen by rememberSaveable { mutableStateOf(Screen.Home) }
-    var selectedEventId by rememberSaveable { mutableStateOf<String?>(null) }
-    var exportRequest by rememberSaveable { mutableStateOf<DiagnosticExportRequest?>(null) }
-    val openExport: (UUID) -> Unit = { exportRequest = DiagnosticExportRequest(it) }
+    var selectedEventId by key(logsEpoch) { rememberSaveable { mutableStateOf<String?>(null) } }
+    var exportRequest by key(logsEpoch) { rememberSaveable { mutableStateOf<DiagnosticExportRequest?>(null) } }
+    fun openExport(id: UUID, returnToReport: Boolean) {
+        if (clearingLogs || logsEpoch != DiagnosticExports.epoch) return
+        if (returnToReport) selectedEventId = id.toString()
+        exportRequest = DiagnosticExportRequest(id)
+    }
     LaunchedEffect(diagnosticRequest) {
         if (diagnosticRequest != null) {
             screen = Screen.Diagnostics
@@ -125,7 +135,7 @@ internal fun AdaptiveDpiApp(
         screen = if (screen == Screen.About || screen == Screen.Developer) Screen.Settings else Screen.Home
     }
 
-    val event = selectedDiagnosticEvent(diagnosticEvents, selectedEventId)
+    val event = selectedDiagnosticEvent(diagnosticEvents, selectedEventId).takeUnless { clearingLogs }
 
     WindowFrame(screen, navigate = { screen = it }) { pair ->
         val links: @Composable () -> Unit = {
@@ -136,7 +146,7 @@ internal fun AdaptiveDpiApp(
         }
         when (screen) {
             Screen.Home -> {
-                val notice = crashBannerNotice(diagnosticEvents, vpnEventHistory, vpnState.canStart)
+                val notice = crashBannerNotice(diagnosticEvents, vpnEventHistory, vpnState.canStart).takeUnless { clearingLogs }
                 HomePanes(
                     canPair = pair,
                     hasNotice = notice != null,
@@ -147,7 +157,7 @@ internal fun AdaptiveDpiApp(
                                 notice = notice,
                                 canStartVpn = vpnState.canStart && !resourcesBlocked,
                                 onStartVpn = onStartVpn,
-                                onExport = openExport,
+                                onExport = { openExport(it, returnToReport = false) },
                                 onClose = { onDiagnosticAcknowledge(notice.event.id) },
                             )
                         }
@@ -180,6 +190,7 @@ internal fun AdaptiveDpiApp(
                         onDeveloper = { screen = Screen.Developer },
                         onAbout = { screen = Screen.About },
                     )
+                    ClearLogsPanel(clearingLogs, onClearLogs)
                 }
             }
 
@@ -193,13 +204,20 @@ internal fun AdaptiveDpiApp(
             }
 
             Screen.Diagnostics -> ScreenContent(R.string.diagnostics) {
-                if (onSessionExport != null) {
-                    OutlinedButton(onClick = onSessionExport, enabled = event == null) {
-                        Text(stringResource(R.string.session_export_title))
+                if (!clearingLogs) key(logsEpoch) {
+                    if (onSessionExport != null) {
+                        OutlinedButton(onClick = onSessionExport, enabled = selectedEventId == null && exportRequest == null) {
+                            Text(stringResource(R.string.session_export_title))
+                        }
                     }
+                    DiagnosticExport(
+                        vpnEventHistory.loaded,
+                        onBuildCombinedReport,
+                        { if (logsEpoch == DiagnosticExports.epoch) onSaveCombinedReport(it) },
+                        { if (logsEpoch == DiagnosticExports.epoch) onShareCombinedReport(it) },
+                    )
+                    VpnEventJournal(vpnEventHistory, onClearVpnEventHistory)
                 }
-                DiagnosticExport(vpnEventHistory.loaded, onBuildCombinedReport, onSaveCombinedReport, onShareCombinedReport)
-                VpnEventJournal(vpnEventHistory, onClearVpnEventHistory)
                 DiagnosticsScreen(vpnState, transport, resourcesBlocked)
                 if (resourcesBlocked) Text(stringResource(R.string.vpn_cleanup_pending))
                 cleanupDelay?.let { Text(stringResource(R.string.vpn_cleanup_delayed, it)) }
@@ -207,14 +225,14 @@ internal fun AdaptiveDpiApp(
                 TransportJournalPanel(
                     journal = transportJournal,
                     preview = transportPreview,
-                    preparing = transportPreparing,
+                    preparing = transportPreparing || clearingLogs,
                     onPrepare = onPrepareTransportJournal,
                     onSave = onSaveTransportJournal,
                     onShare = onShareTransportJournal,
                     onCancel = onCancelTransportJournal,
                 )
                 VpnStopHelp(onVpnSettings)
-                DiagnosticHistory(diagnosticHistory) { selectedEventId = it.id.toString() }
+                if (!clearingLogs) DiagnosticHistory(diagnosticHistory) { selectedEventId = it.id.toString() }
             }
 
             Screen.About -> SettingsChild(pair, links) {
@@ -233,23 +251,19 @@ internal fun AdaptiveDpiApp(
                 selectedEventId = null
             },
             exportOpen = exportRequest != null,
-            onExport = { id ->
-                // Возврат из экспорта остаётся у исходного отчёта, даже если пришла новая ошибка.
-                selectedEventId = id.toString()
-                openExport(id)
-            },
+            onExport = { openExport(it, returnToReport = true) },
             onStartVpn = onStartVpn,
             onStopVpn = onStopVpn,
             onVpnSettings = onVpnSettings,
         )
     }
-    val request = exportRequest
+    val request = exportRequest.takeUnless { clearingLogs }
     if (request != null) {
         DiagnosticEventExport(
             request = request,
             events = diagnosticEvents,
             finish = {
-                val current = exportRequest == request
+                val current = logsEpoch == DiagnosticExports.epoch && exportRequest == request
                 if (current) {
                     exportRequest = null
                     if (selectedEventId == request.eventId.toString() && request.resolve(diagnosticEvents) == null) {
@@ -264,10 +278,36 @@ internal fun AdaptiveDpiApp(
             onSave = onSaveDiagnostic,
             onShare = onShareDiagnostic,
         )
-    } else if (event == null && selectedEventId != null) {
+    } else if (!clearingLogs && event == null && selectedEventId != null) {
         DiagnosticUnavailableDialog { selectedEventId = null }
-    } else if (event == null) {
+    } else if (!clearingLogs && event == null) {
         sessionExportDialog()
+    }
+}
+
+@Composable
+private fun ClearLogsPanel(clearing: Boolean, onClear: () -> Unit) {
+    var confirm by rememberSaveable { mutableStateOf(false) }
+    AdaptivePanel {
+        OutlinedButton(onClick = { confirm = true }, enabled = !clearing, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(if (clearing) R.string.logs_clearing else R.string.logs_clear))
+        }
+    }
+    if (confirm && !clearing) {
+        AlertDialog(
+            onDismissRequest = { confirm = false },
+            title = { Text(stringResource(R.string.logs_clear_title)) },
+            text = { Text(stringResource(R.string.logs_clear_message)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirm = false
+                    onClear()
+                }) { Text(stringResource(R.string.logs_clear)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirm = false }) { Text(stringResource(R.string.cancel)) }
+            },
+        )
     }
 }
 

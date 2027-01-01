@@ -110,6 +110,15 @@ object TransportTestHooks {
         return object : FlowObserver by flows {
             override fun onOutcome(outcome: FlowRecord) {
                 flows.onOutcome(outcome)
+                record(outcome)
+            }
+
+            override fun onOutcome(outcome: FlowRecord, epoch: Long) {
+                flows.onOutcome(outcome, epoch)
+                record(outcome)
+            }
+
+            private fun record(outcome: FlowRecord) {
                 if (outcome.port !in 39_060..39_187) return
                 val failure = outcome.failure
                 capture.add(outcome.port, id, "phase=outcome stage=${outcome.stage.name} " +

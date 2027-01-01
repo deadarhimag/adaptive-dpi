@@ -9,6 +9,7 @@ import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -39,6 +40,7 @@ import org.adaptivedpi.android.vpn.VpnState
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
@@ -262,8 +264,48 @@ class DiagnosticsInstrumentedTest {
         DiagnosticDocumentRecoveryChecks(context).queuedCancellationPreservesAnAlreadyClaimedSnapshot()
 
     @Test
-    fun restoringSafWithoutSnapshotUnblocksFutureExport() =
+    fun restoringSafWithoutSnapshotUnblocksFutureExport() {
         DiagnosticDocumentRecoveryChecks(context).missingSnapshotUnblocksAnotherExport()
+        val directory = java.nio.file.Files.createTempDirectory(context.cacheDir.toPath(), "log-clear-saf-").toFile()
+        try {
+            val synthetic = object : ContextWrapper(context) {
+                override fun getCacheDir(): File = File(directory, "cache")
+                override fun getNoBackupFilesDir(): File = File(directory, "no-backup")
+            }
+            val ready = DiagnosticExports.storePending(synthetic, "Old private preview")
+            val writing = DiagnosticExports.storePending(synthetic, "Old interrupted preview")
+            assertEquals(DiagnosticExports.WriteClaim.Claimed, DiagnosticExports.claimWrite(synthetic, writing))
+            val draft = DiagnosticExports.prepareShare(synthetic, DiagnosticExports.COMBINED_FILE_NAME, "Old draft")
+            val handed = File(draft.file.parentFile, "handed-off.txt").apply { writeText("External attachment") }
+            val settings = File(synthetic.noBackupFilesDir, "settings").apply { writeText("Keep settings") }
+
+            assertEquals(PendingExportClear(true, true), DiagnosticExports.clearPending(synthetic))
+            assertNull(DiagnosticExports.readPending(synthetic, ready))
+            assertNull(DiagnosticExports.readPending(synthetic, writing))
+            assertEquals(DiagnosticExports.PreparedSnapshot.Missing, DiagnosticExports.armRetry(synthetic, writing))
+            assertEquals(DiagnosticExports.WriteClaim.Missing, DiagnosticExports.claimWrite(synthetic, ready))
+            assertFalse(draft.file.exists())
+            assertEquals("External attachment", handed.readText())
+            assertEquals("Keep settings", settings.readText())
+            val expired = DiagnosticExports.epoch - 1
+            val unused = Uri.parse("content://org.adaptivedpi.android.test.unused/old")
+            assertFalse(DiagnosticExports.save(synthetic, unused, "Old private preview", expired))
+            assertFalse(DiagnosticExports.saveTransportJournal(synthetic, unused, listOf("Old transport"), expired))
+            val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+            instrumentation.runOnMainSync {
+                val owner = DiagnosticSnapshotPreparation()
+                val oldPicker = DiagnosticSnapshotPreparation.Picker(ready, "old-picker", epoch = expired)
+                assertTrue(owner.restore(oldPicker, null, null))
+                assertNull(owner.recoverIfNeeded(synthetic) { it })
+                assertNull(owner.finishPicker(synthetic, unused, oldPicker.key, { it }, "transport"))
+                assertFalse(owner.busy)
+            }
+            val next = DiagnosticExports.storePending(synthetic, "New preview")
+            assertEquals("New preview", DiagnosticExports.readPending(synthetic, next))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
 
     @Test
     fun recreatingActivityTwiceKeepsOneSafRecovery() =
