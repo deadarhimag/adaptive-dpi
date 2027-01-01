@@ -132,7 +132,9 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$handoff/checkout"
           sha256sum app/build/outputs/apk/debug/app-debug.apk \
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$handoff/apks.sha256"
-          printf 'directory=%s\n' "$handoff" >> "$GITHUB_OUTPUT"
+          mapfile -t pair < "$handoff/apks.sha256"
+          printf 'directory=%s\ntree=%s\napp_sha256=%s\ntest_sha256=%s\n' \
+            "$handoff" "$(sed -n '2p' "$handoff/checkout")" "${pair[0]%% *}" "${pair[1]%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Проверить системное согласие, жизненный цикл, Compose и транспорт через Android TUN
         id: device_tests
@@ -437,3 +439,35 @@ jobs:
                   if large > threshold:
                       print(f"ENGINE_CLIENT_HELLO_TIMING small_ns={small} large_ns={large} threshold_ns={threshold}")
           PY
+
+      - name: Подготовить Node.js 24 для адресной проверки BlockingAdmission
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Проверить адресный BlockingAdmission на подписанной паре
+        id: blocking_admission
+        timeout-minutes: 12
+        env:
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: |
+          set -euo pipefail
+          umask 077
+          private=$(mktemp -d "$RUNNER_TEMP/blocking-admission-private.XXXXXXXX")
+          trap 'rm -rf -- "$private"' EXIT
+          trap 'exit 130' INT
+          trap 'exit 143' TERM
+          if ! ADAPTIVE_BLOCKING_RESULTS_DIR="$private" \
+              bash .github/scripts/test-diagnostics-on-emulator.sh --blocking-admission >"$private/runner.log" 2>&1 ||
+             ! cmp -s "$private/component-result" <(printf '%s\n' 'BlockingAdmission COMPONENT_POLICY api=34 abi=x86_64'); then
+            echo '::error title=BlockingAdmission::Адресная компонентная проверка не подтверждена.'
+            exit 1
+          fi
+          rm -rf -- "$private"
+          trap - EXIT INT TERM
+          printf 'BlockingAdmission COMPONENT_POLICY api=34 abi=x86_64 checkout=%s tree=%s run=%s attempt=%s\n' \
+            "$GITHUB_SHA" "$QUALIFIED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
