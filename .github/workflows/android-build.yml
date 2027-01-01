@@ -332,6 +332,7 @@ jobs:
           cat "$D01_HANDOFF/apks.sha256"
 
       - name: Удалить закрытые данные проверки D01
+        id: d01_handoff_cleanup
         if: ${{ always() && steps.d01_pair.outcome == 'success' }}
         env:
           D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
@@ -426,7 +427,10 @@ jobs:
         id: android_qualification_node
         if: >-
           ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.debug_keystore_cleanup.outcome == 'success'
-              && (steps.apk.outcome == 'success' || steps.device_tests.outcome == 'failure') }}
+              && (steps.apk.outcome == 'success' || steps.device_tests.outcome == 'failure'
+                  || (steps.device_tests.outcome == 'success' && steps.extended_transport_tests.outcome == 'failure'
+                      && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+                      && steps.apk.outcome == 'skipped')) }}
         uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -439,6 +443,12 @@ jobs:
         env:
           ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
           BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
           QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
           QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
           QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
