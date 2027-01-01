@@ -66,8 +66,11 @@ class HostedAppearanceInstrumentedTest {
             locales.applicationLocales = LocaleList.forLanguageTags(if (rtl) "ar" else "en")
             app.registerActivityLifecycleCallbacks(windowProbe)
         }
+        var checkpoint: String? = null
+        var failedCheckpoint: String? = null
         try {
             saveTheme(app, ThemeMode.Dark)
+            checkpoint = "first-window"
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 assertTrue("The application's first draw was not reported", windowProbe.firstDraw.await(10, TimeUnit.SECONDS))
                 val starting = checkNotNull(windowProbe.beforeAttach)
@@ -77,6 +80,7 @@ class HostedAppearanceInstrumentedTest {
                 val firstBars = checkNotNull(windowProbe.firstFrameBars)
                 assertTrue("The first app frame did not request light system glyphs", !firstBars.lightStatus && !firstBars.lightNavigation)
 
+                checkpoint = "direction"
                 var settings = ""
                 var about = ""
                 scenario.onActivity { activity ->
@@ -87,8 +91,10 @@ class HostedAppearanceInstrumentedTest {
                     about = activity.getString(R.string.about_title)
                 }
                 compose.onNode(hasText(settings) and hasClickAction()).assertIsDisplayed()
+                checkpoint = "live-bars"
                 assertLiveBars(scenario, light = false)
                 val navigationMode = visibleNavigationMode(scenario)
+                checkpoint = "direction"
                 compose.onNode(hasText(settings) and hasClickAction()).performClick()
 
                 val aboutRow = hasClickAction() and hasAnyDescendant(hasText(about))
@@ -103,13 +109,18 @@ class HostedAppearanceInstrumentedTest {
                 assertTrue("The chevron is not at the trailing edge", if (rtl) iconX < labelX else iconX > labelX)
                 assertChevronPoints(icon.captureToImage().asAndroidBitmap(), rtl)
 
+                checkpoint = "live-bars"
                 saveTheme(app, ThemeMode.Light)
                 assertLiveBars(scenario, light = true)
                 assertEquals(navigationMode, visibleNavigationMode(scenario))
+                checkpoint = null
                 instrumentation.sendStatus(2, Bundle().apply {
                     putString("hostedAppearanceEvidence", "$direction,nav=$navigationMode,APP_WINDOW")
                 })
             }
+        } catch (failure: Throwable) {
+            if (failure is AssertionError || failure is Exception) failedCheckpoint = checkpoint
+            throw failure
         } finally {
             compose.runOnUiThread {
                 windowProbe.close()
@@ -117,6 +128,11 @@ class HostedAppearanceInstrumentedTest {
                 locales.applicationLocales = originalLocales
             }
             saveTheme(app, originalTheme)
+            failedCheckpoint?.let {
+                instrumentation.sendStatus(2, Bundle().apply {
+                    putString("hostedAppearanceFailure", "$direction:$it")
+                })
+            }
         }
     }
 

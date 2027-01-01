@@ -589,6 +589,9 @@ trap cleanup EXIT
 if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
+  if [[ "$mode" == --appearance-qualification ]]; then
+    printf '%s\n' guest >"$log_dir/appearance-failure-stage"
+  fi
   bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
 else
   "$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
