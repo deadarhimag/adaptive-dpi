@@ -33,7 +33,7 @@
     {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 86},
     {"id": "CHECK-TEST-LAB-SOURCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_lab_source.py", "expectedTests": 22},
     {"id": "CHECK-1B-INFRA", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": ".github/scripts/test-stage1b-evidence.py", "expectedTests": 59},
-    {"id": "CHECK-1B-HOST", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "bash"], "target": ".github/scripts/test-vpn-process-recovery-host.py", "expectedTests": 22},
+    {"id": "CHECK-1B-HOST", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "bash"], "target": ".github/scripts/test-vpn-process-recovery-host.py", "expectedTests": 24},
     {"id": "CHECK-1B-JVM", "kind": "jvm", "systems": ["Windows", "Linux"], "needs": ["python", "git", "java", "sdk", "hev", "gradle"], "target": ".github/scripts/stage1b-evidence.py"},
     {"id": "CHECK-1B-BUILD", "kind": "build", "systems": ["Windows", "Linux"], "needs": ["git", "java", "sdk", "hev", "gradle"], "target": ":app:assembleDebug"},
     {"id": "CHECK-1B-ANDROID-BUILD", "kind": "build", "systems": ["Windows", "Linux"], "needs": ["git", "java", "sdk", "hev", "gradle"], "target": [":app:assembleDebug", ":app:assembleRelease", ":app:assembleDebugAndroidTest", ":app:lintDebug", ":app:lintRelease"]},

@@ -3,6 +3,7 @@ set -euo pipefail
 
 mode="${1:-baseline}"
 android_failure_phase=setup
+basic_failure_operation=
 basic_phase_output=
 extended_phase_output=
 if [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true ]]; then
@@ -28,6 +29,13 @@ report_android_failure_phase() {
     printf 'Android CI failure phase=%s\n' "$phase" >&2 || true
     if [[ -n "$basic_phase_output" ]]; then
       { printf 'basic_failure_phase=%s\n' "$phase" >> "$basic_phase_output"; } 2>/dev/null || true
+      if [[ "$phase" == instrumentation ]]; then
+        case "$basic_failure_operation" in
+          filter|gradle|tee)
+            { printf 'basic_failure_operation=%s\n' "$basic_failure_operation" >> "$basic_phase_output"; } 2>/dev/null || true
+            ;;
+        esac
+      fi
     fi
     if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
       { printf 'extended_failure_phase=%s\n' "$phase" >> "$extended_phase_output"; } 2>/dev/null || true
@@ -876,7 +884,11 @@ if [[ "$mode" == --extended ]]; then
   exit 0
 fi
 android_failure_phase=instrumentation
-test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter)
+test_filter=$(python3 .github/scripts/verify-android-test-results.py --filter) || {
+  status=$?
+  basic_failure_operation=filter
+  exit "$status"
+}
 gradle_args=()
 if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--offline); fi
 ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:connectedDebugAndroidTest \
@@ -885,7 +897,16 @@ ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradl
   -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
   -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
   -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
-  2>&1 | tee "$log_dir/gradle-tests.log"
+  2>&1 | tee "$log_dir/gradle-tests.log" || {
+  pipeline_status=("${PIPESTATUS[@]}")
+  if (( pipeline_status[1] == 0 )); then
+    basic_failure_operation=gradle
+    exit "${pipeline_status[0]}"
+  fi
+  # With two failures the rightmost exit is authoritative, but the operation is ambiguous.
+  if (( pipeline_status[0] == 0 )); then basic_failure_operation=tee; fi
+  exit "${pipeline_status[1]}"
+}
 android_failure_phase=verification
 python3 .github/scripts/verify-android-test-results.py app/build/outputs/androidTest-results/connected \
   "$log_dir/consent.log" "$log_dir/results.json"
