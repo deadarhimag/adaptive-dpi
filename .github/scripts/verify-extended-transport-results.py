@@ -8,10 +8,11 @@ from xml.etree import ElementTree as ET
 
 
 SUITE = "org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest"
+LONG_DIAL_METHOD = "fullyIdleTcpClosesThroughTunAndReleasesTheConnection"
 TESTS = {
     "tcpDownloadSurvivesSeventySecondsThroughTun",
     "tcpUploadSurvivesSeventySecondsThroughTun",
-    "fullyIdleTcpClosesThroughTunAndReleasesTheConnection",
+    LONG_DIAL_METHOD,
     "stopClosesTcpHeldInPrepareBeforeServerAccepts",
     "stopCancelsAnAlreadyBlockingSystemConnect",
     "delayedNativePollWarnsAndStopKeepsResourcesUntilMutexReturns",
@@ -225,8 +226,7 @@ def long_dial_qualification(instrumentation, witness):
         return None
     text = raw.decode("utf-8")
     completed, _ = read_protocol(text)
-    method = "fullyIdleTcpClosesThroughTunAndReleasesTheConnection"
-    if completed.get(method) != 0 or any(status not in (0, -2) for status in completed.values()):
+    if completed.get(LONG_DIAL_METHOD) != 0 or any(status not in (0, -2) for status in completed.values()):
         return None
     failed = [test for test, status in completed.items() if status == -2]
     if len(failed) > 1:
@@ -456,12 +456,15 @@ def verify_scope_uid(path):
     return counts
 
 
-def report_extended_verifier_failure(kind):
+def report_extended_verifier_failure(kind, *, target_passed=None):
     output = os.environ.get("ADAPTIVE_EXTENDED_VERIFIER_OUTPUT")
     if output:
         try:
             with open(output, "a", encoding="ascii", newline="\n") as stream:
                 stream.write(f"extended_verifier_failure={kind}\n")
+                if target_passed is not None:
+                    outcome = "pass" if target_passed else "non-pass"
+                    stream.write(f"extended_target_result={outcome}\n")
         except OSError:
             pass
 
@@ -565,11 +568,13 @@ def main():
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, ET.ParseError) as error:
         if suite == SUITE:
+            target_passed = None
             if isinstance(error, OSError):
                 failure_kind = "io"
             elif isinstance(error, JUnitTestResultError):
                 failure_kind = "test-result"
-            report_extended_verifier_failure(failure_kind)
+                target_passed = completed[LONG_DIAL_METHOD] == 0
+            report_extended_verifier_failure(failure_kind, target_passed=target_passed)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
     print(f"{label}: выполнено {result['executed']}, ошибок 0, пропусков 0.")
 

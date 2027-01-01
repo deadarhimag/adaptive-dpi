@@ -126,6 +126,85 @@ def fake_adb(arguments):
 
 
 class AndroidRunnerHostTest(unittest.TestCase):
+    def test_d01_reports_early_handoff_validation_failure(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: d01_stop_start\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        fixtures = (
+            'git() {\n'
+            '  case "$2" in\n'
+            '    HEAD) printf "%s\\n" "$GITHUB_SHA";;\n'
+            '    HEAD^{tree})\n'
+            '      if [[ "$MOCK_CASE" == missing-tree ]]; then return 42; fi\n'
+            '      printf "%s\\n" "$MOCK_TREE"\n'
+            '      if [[ "$MOCK_CASE" == failed-tree-with-output ]]; then return 42; fi\n'
+            '      ;;\n'
+            '    *) return 99;;\n'
+            '  esac\n'
+            '}\n'
+            'sha256sum() {\n'
+            '  if [[ "$MOCK_CASE" == late-pair && -f ran_d01 ]]; then printf "other-pair\\n"; '
+            'else printf "same-pair\\n"; fi\n'
+            '}\n'
+            'bash() {\n'
+            '  if [[ "$1" == .github/scripts/check-d01-runner-idle.sh ]]; then\n'
+            '    if [[ "$MOCK_CASE" == idle ]]; then printf "listeners\\n"; return 1; fi\n'
+            '    printf "adb-absent\\n"; return 0\n'
+            '  fi\n'
+            '  [[ "$2" == --d01 ]] || return 99\n'
+            '  : > ran_d01\n'
+            '  if [[ "$MOCK_CASE" == d01 ]]; then return 7; fi\n'
+            '  printf \'{"d01StopStart":"pass"}\\n\'\n'
+            '}\n'
+        )
+        for mode, status, marker, ran in (
+            ("success", 0, None, True),
+            ("checkout-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("tree-mismatch", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("missing-tree", 1, "gate=handoff stage=unavailable", False),
+            ("failed-tree-with-output", 1, "gate=handoff stage=unavailable", False),
+            ("invalid-tree", 1, "gate=handoff stage=unavailable", False),
+            ("missing-checkout", 2, "gate=handoff stage=unavailable", False),
+            ("early-pair", 1, "gate=handoff stage=unavailable", False),
+            ("teardown", 1, "gate=handoff stage=receipt-mismatch", False),
+            ("idle", 1, "gate=idle stage=listeners", False),
+            ("d01", 1, "Точный Android Stop → Start не подтверждён.", True),
+            ("late-pair", 1, None, True),
+        ):
+            with self.subTest(mode=mode), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                handoff = root / "handoff"
+                handoff.mkdir()
+                sha, tree = "a" * 40, "b" * 40
+                current_tree = {"tree-mismatch": "d" * 40, "invalid-tree": "invalid"}.get(mode, tree)
+                if mode != "missing-checkout":
+                    commit = "c" * 40 if mode == "checkout-mismatch" else sha
+                    (handoff / "checkout").write_bytes(f"{commit}\n{tree}\n123\n1\n".encode("ascii"))
+                pair = "other-pair" if mode == "early-pair" else "same-pair"
+                (handoff / "apks.sha256").write_bytes(f"{pair}\n".encode("ascii"))
+                extended_exit = 1 if mode == "teardown" else 0
+                (handoff / "extended-teardown").write_bytes(
+                    f"serial=emulator-5556\nemulatorPid=none\nfixturePid=none\n"
+                    f"extendedExit={extended_exit}\nadb=adb-absent\n".encode("ascii")
+                )
+                env = {
+                    **os.environ, "GITHUB_SHA": sha, "MOCK_TREE": current_tree, "GITHUB_RUN_ID": "123",
+                    "GITHUB_RUN_ATTEMPT": "1", "MOCK_CASE": mode, "D01_HANDOFF": "./handoff",
+                    "EXTENDED_OUTCOME": "success",
+                }
+                env.pop("BASH_ENV", None)
+                process = subprocess.run(
+                    [bash, "--noprofile", "--norc"], input=(fixtures + commands).encode("utf-8"),
+                    cwd=root, env=env, capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(status, process.returncode, process.stderr)
+                output = process.stdout.decode("utf-8").splitlines()
+                expected = [f"::error title=D01::{marker}"] if marker else []
+                self.assertEqual(expected, [line for line in output if line.startswith("::error title=D01::")])
+                self.assertEqual(ran, (root / "ran_d01").exists())
+                self.assertEqual(status == 0, any(line.startswith("D01 PASS ") for line in output))
+
     def test_android_boot_requires_successful_adb_query(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
@@ -391,24 +470,29 @@ class ResultValidatorTest(unittest.TestCase):
     def test_extended_verifier_distinguishes_junit_from_test_result(self):
         write = results.write_junit
         normal = protocol(results.SUITE, results.TESTS)
-        for status, operation, kind in (
-            (-2, "unchanged", "test-result"),
-            (-3, "unchanged", "test-result"),
-            (0, "malformed-xml", "junit-xml"),
-            (0, "wrong-test-catalog", "junit-xml"),
-            (-2, "wrong-test-catalog", "junit-xml"),
-            (-2, "wrong-outcome-counts", "junit-xml"),
-            (-2, "wrong-case-outcome", "junit-xml"),
-            (-2, "cleared-outcomes", "junit-xml"),
-            (0, "missing-junit", "io"),
+        for status, operation, kind, target in (
+            (-2, "unchanged", "test-result", "pass"),
+            (-3, "unchanged", "test-result", "pass"),
+            (-2, "unchanged", "test-result", "non-pass"),
+            (-3, "unchanged", "test-result", "non-pass"),
+            (0, "malformed-xml", "junit-xml", None),
+            (0, "wrong-test-catalog", "junit-xml", None),
+            (-2, "wrong-test-catalog", "junit-xml", None),
+            (-2, "wrong-outcome-counts", "junit-xml", None),
+            (-2, "wrong-case-outcome", "junit-xml", None),
+            (-2, "cleared-outcomes", "junit-xml", None),
+            (0, "missing-junit", "io", None),
         ):
-            with self.subTest(status=status, operation=operation), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(status=status, operation=operation, target=target), tempfile.TemporaryDirectory() as directory:
                 work = Path(directory)
                 stream = work / "instrumentation"
                 text = normal
                 if status:
-                    text = text.replace("INSTRUMENTATION_STATUS_CODE: 0\n",
-                                        f"INSTRUMENTATION_STATUS_CODE: {status}\n", 1)
+                    method = results.LONG_DIAL_METHOD if target == "non-pass" else min(results.TESTS)
+                    success = f"INSTRUMENTATION_STATUS: test={method}\nINSTRUMENTATION_STATUS_CODE: 0\n"
+                    rejected = f"INSTRUMENTATION_STATUS: test={method}\nINSTRUMENTATION_STATUS_CODE: {status}\n"
+                    text = text.replace(success, rejected, 1)
+                    self.assertNotEqual(normal, text)
                 if status == -2:
                     text = text.replace("OK (8 tests)", "FAILURES!!!")
                 stream.write_text(text, encoding="utf-8")
@@ -452,7 +536,10 @@ class ResultValidatorTest(unittest.TestCase):
                     results.main()
                 self.assertEqual(1, failure.exception.code)
                 self.assertFalse(result.exists())
-                self.assertEqual(f"extended_verifier_failure={kind}\n", step_output_path.read_text(encoding="ascii"))
+                expected = f"extended_verifier_failure={kind}\n"
+                if target is not None:
+                    expected += f"extended_target_result={target}\n"
+                self.assertEqual(expected, step_output_path.read_text(encoding="ascii"))
 
     def test_extended_verifier_projects_only_the_failed_stage(self):
         def rejects_case(text):
@@ -495,6 +582,8 @@ class ResultValidatorTest(unittest.TestCase):
                 )
                 self.assertEqual(expected_status, output.returncode, output.stderr)
                 expected = f"extended_verifier_failure={expected_kind}\n".encode() if expected_kind else b""
+                if expected_kind == "test-result":
+                    expected += b"extended_target_result=pass\n"
                 self.assertEqual(expected, step_output_path.read_bytes())
 
     def test_invalid_experiment_id_and_log_pid_are_rejected(self):
@@ -531,7 +620,18 @@ class ResultValidatorTest(unittest.TestCase):
                     ET.SubElement(suite, "testcase", classname=klass, name=method)
             report = path / "TEST-main.xml"
             ET.ElementTree(suites).write(report, encoding="utf-8")
-            self.assertEqual(51, baseline.verify(path, consent)["executed"])
+            self.assertEqual(52, baseline.verify(path, consent)["executed"])
+            handler_suite = next(
+                item for item in suites
+                if any(case.get("classname") == baseline.CALLBACK_CLASS for case in item)
+            )
+            handler_case = handler_suite.find(f"./testcase[@name='{baseline.CALLBACK_METHOD}']")
+            handler_suite.remove(handler_case)
+            ET.ElementTree(suites).write(report, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, baseline.CALLBACK_METHOD):
+                baseline.verify(path, consent)
+            handler_suite.append(handler_case)
+
             journal = next(node for node in suites if node.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']") is not None)
             target = journal.find("./testcase[@name='opensTheSelectedJournalEventBeyondTheFirstViewport']")
             journal.remove(target)
