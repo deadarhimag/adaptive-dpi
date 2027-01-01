@@ -49,16 +49,23 @@ sdk="${ANDROID_HOME:?}/cmdline-tools/latest/bin"
 emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
+readonly fixture_transport_host='10.0.2.2'
 d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
 scope_avd_dir=
+qualification_avd_dir=
 basic_avd_dir=
 basic_release=false
 case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
   --scope) avd_name=application-scope-ci; port=5560; log_dir="${ADAPTIVE_SCOPE_RESULTS_DIR:?}" ;;
+  --export-qualification)
+    avd_name=addressed-qualification-ci
+    port=5558
+    log_dir="${ADAPTIVE_EXPORT_QUALIFICATION_DIR:?}"
+    ;;
   --d01)
     avd_name=d01-ci
     port=5558
@@ -429,7 +436,7 @@ cleanup() {
     python3 .github/scripts/project-extended-tcp-read.py \
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
-  if (( status != 0 )) && [[ "$mode" != --d01 ]]; then
+  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --export-qualification ]]; then
     { printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"; } 2>/dev/null || true
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
@@ -448,6 +455,26 @@ cleanup() {
       echo 'Диагностика инструментального теста:' >&2
       tail -n 100 "$log_dir/android.log" >&2 || true
     fi
+  fi
+  if [[ "$mode" == --export-qualification ]]; then
+    if [[ -n "$emulator_pid" ]]; then
+      kill "$emulator_pid" 2>/dev/null || true
+      for ((tick=0; tick<50; tick++)); do
+        if ! jobs -p | grep -Fxq "$emulator_pid"; then break; fi
+        sleep 0.1
+      done
+      if jobs -p | grep -Fxq "$emulator_pid"; then kill -KILL "$emulator_pid" 2>/dev/null || true; fi
+      wait "$emulator_pid" 2>/dev/null || true
+      bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || status=1
+    fi
+    if [[ -n "$qualification_avd_dir" ]]; then
+      if [[ "$qualification_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$qualification_avd_dir" ]] ||
+          ! timeout -k 2s 20s rm -rf -- "$qualification_avd_dir" ||
+          [[ -e "$qualification_avd_dir" || -L "$qualification_avd_dir" ]]; then
+        status=1
+      fi
+    fi
+    exit "$status"
   fi
   if [[ -n "$emulator_pid" ]]; then
     kill "$emulator_pid" 2>/dev/null || true
@@ -537,13 +564,20 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
+if [[ "$mode" == --export-qualification ]]; then
+  trap 'exit 130' INT
+  trap 'exit 143' TERM
+  bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
+else
+  "$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
+fi
 [[ -c /dev/kvm ]] || fail "На runner отсутствует /dev/kvm."
 sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить доступ к /dev/kvm."
 "$emulator" -accel-check || fail "Эмулятору недоступно аппаратное ускорение KVM."
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
 if [[ "$mode" == --scope ]]; then scope_avd_dir=$ANDROID_AVD_HOME; fi
+if [[ "$mode" == --export-qualification ]]; then qualification_avd_dir=$ANDROID_AVD_HOME; fi
 if $basic_release; then basic_avd_dir=$ANDROID_AVD_HOME; fi
 export ANDROID_AVD_HOME
 if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
@@ -587,6 +621,10 @@ timeout 10s "$adb" -s "$serial" logcat -b main -G 2M || echo '::warning::Не у
 "$adb" -s "$serial" shell input keyevent 82 || fail "ADB не смог разблокировать экран $serial."
 # Эмулятор после загрузки перегружен: системный диалог ANR лаунчера перекрывал окно согласия VPN.
 "$adb" -s "$serial" shell settings put global hide_error_dialogs 1 || fail "ADB не смог скрыть диалоги ошибок на $serial."
+if [[ "$mode" == --export-qualification ]]; then
+  bash .github/scripts/run-hosted-session-export-on-emulator.sh "$adb" "$serial" "$log_dir" "$fixture_transport_host"
+  exit
+fi
 "$adb" -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
 "$adb" -s "$serial" install -r app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 run_saf_preflight() {
@@ -674,10 +712,10 @@ if [[ "$mode" == --extended ]] &&
   tcp_read_pair_dir=$pair_dir
   tcp_read_pair_enabled=true
 fi
-# 10.0.2.2 в госте — адрес loopback хоста для обоих сценариев TUN.
+# fixture_transport_host в госте — адрес loopback хоста для обоих сценариев TUN.
 tls_dir=$(mktemp -d "$RUNNER_TEMP/transport-tls.XXXXXX")
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
-  -addext 'subjectAltName=IP:10.0.2.2' -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem" \
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$fixture_transport_host" \
+  -addext "subjectAltName=IP:$fixture_transport_host" -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem" \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
@@ -715,7 +753,7 @@ if [[ "$mode" == --d01 ]]; then
   timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary begin
   ( timeout 75s "$adb" -s "$serial" shell am instrument -w -r \
     -e class 'org.adaptivedpi.android.D01OutboundCloseInstrumentedTest#outboundRetryKeepsStartBlockedUntilSocketRelease' \
-    -e d01OwnedEcho true -e transportTarget 10.0.2.2 \
+    -e d01OwnedEcho true -e transportTarget "$fixture_transport_host" \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     2>&1 | tr -d '\r' | head -c 65537 > "$d01_dir/instrumentation.log" ) &
   d01_instrument_pid=$!
@@ -767,7 +805,7 @@ if [[ "$mode" == --scope ]]; then
   [[ -n "$fixture_certificate" ]] && kill -0 "$fixture_pid" || fail 'Стенд изоляции приложений недоступен.'
   scope_status=0
   timeout 260s "$adb" -s "$serial" shell am instrument -w -r \
-    -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget 10.0.2.2 \
+    -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget "$fixture_transport_host" \
     -e transportCertificate "$fixture_certificate" -e requireTransportFixture true \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' > "$scope_dir/instrumentation.log" || scope_status=$?
@@ -910,7 +948,7 @@ if [[ "$mode" == --extended ]]; then
     "${repeated_origin_args[@]}" \
     "${long_dial_args[@]}" \
     -e heldTcpPort "$held_tcp_port" -e fixtureCounterPort "$counter_port" \
-    -e transportTarget 10.0.2.2 \
+    -e transportTarget "$fixture_transport_host" \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
   long_dial_pipeline_completed=true
@@ -937,7 +975,7 @@ if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--of
 ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
-  -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
+  -Pandroid.testInstrumentationRunnerArguments.transportTarget="$fixture_transport_host" \
   -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
   -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
   2>&1 | tee "$log_dir/gradle-tests.log"

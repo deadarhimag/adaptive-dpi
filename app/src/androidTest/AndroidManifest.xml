@@ -3,6 +3,10 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <application>
+        <activity
+            android:name="org.adaptivedpi.android.HostedSessionEchoActivity"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
         <provider
             android:name="org.adaptivedpi.android.SafTestProvider"
             android:authorities="org.adaptivedpi.android.test.saf"

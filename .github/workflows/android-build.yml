@@ -132,7 +132,9 @@ jobs:
           printf '%s\n' "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$handoff/checkout"
           sha256sum app/build/outputs/apk/debug/app-debug.apk \
             app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk > "$handoff/apks.sha256"
-          printf 'directory=%s\n' "$handoff" >> "$GITHUB_OUTPUT"
+          mapfile -t pair < "$handoff/apks.sha256"
+          printf 'directory=%s\ntree=%s\napp_sha256=%s\ntest_sha256=%s\n' \
+            "$handoff" "$(sed -n '2p' "$handoff/checkout")" "${pair[0]%% *}" "${pair[1]%% *}" >> "$GITHUB_OUTPUT"
 
       - name: Проверить системное согласие, жизненный цикл, Compose и транспорт через Android TUN
         id: device_tests
@@ -380,6 +382,7 @@ jobs:
           if-no-files-found: error
 
       - name: Удалить временный CI debug keystore
+        id: debug_keystore_cleanup
         if: always() && env.ANDROID_CI_DEBUG_KEYSTORE_PATH != ''
         run: |
           rm -f -- "$ANDROID_CI_DEBUG_KEYSTORE_PATH"
@@ -418,3 +421,26 @@ jobs:
                   if large > threshold:
                       print(f"ENGINE_CLIENT_HELLO_TIMING small_ns={small} large_ns={large} threshold_ns={threshold}")
           PY
+
+      - name: Подготовить Node.js 24 для адресной системной проверки
+        id: android_qualification_node
+        if: >-
+          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || steps.device_tests.outcome == 'failure') }}
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          package-manager-cache: false
+
+      - name: Проверить Echo, завершение VPN и системный экспорт TXT
+        id: hosted_session_export
+        if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        timeout-minutes: 12
+        env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-session-export.sh
