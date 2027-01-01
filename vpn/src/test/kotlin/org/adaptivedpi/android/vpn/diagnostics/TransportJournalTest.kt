@@ -318,8 +318,8 @@ class TransportJournalTest {
             val journal = TransportJournal(scope, batchMillis = 60_000) { TransportLogStore(directory) }
             val session = TransportSessionDiagnostics(UUID.randomUUID(), journal).also(journal::useSession)
             NativeTransportObserver(session).accept(longArrayOf(
-                // Заголовок native: время, затем счётчики потерь по категориям.
-                40, 0, 0, 2, 1, 0, 0,
+                // Заголовок native: поколение, время, затем счётчики потерь по категориям.
+                0, 40, 0, 0, 2, 1, 0, 0,
                 // Один сохранённый ключ TUN_READ / CANCELLED с тремя операциями.
                 6, -1, 0, 3, VpnState.Stopping.ordinal.toLong(), 3, 10, 30,
             ))
