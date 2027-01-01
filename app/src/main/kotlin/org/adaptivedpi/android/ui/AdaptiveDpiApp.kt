@@ -225,7 +225,11 @@ internal fun AdaptiveDpiApp(
                 selectedEventId = null
             },
             exportOpen = exportRequest != null,
-            onExport = openExport,
+            onExport = { id ->
+                // Возврат из экспорта остаётся у исходного отчёта, даже если пришла новая ошибка.
+                selectedEventId = id.toString()
+                openExport(id)
+            },
             onStartVpn = onStartVpn,
             onStopVpn = onStopVpn,
             onVpnSettings = onVpnSettings,
