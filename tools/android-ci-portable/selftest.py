@@ -121,5 +121,64 @@ class Check(unittest.TestCase):
         self.assertFalse(b.exists())
 
 
+class ImpactTests(unittest.TestCase):
+    settings = 'applicationId = "sample"\ntestInstrumentationRunner = "main"'
+    main = '<instrumentation a:name="main" a:targetPackage="sample"/>'
+    observer = '<instrumentation a:name="observer" a:targetPackage="sample.test"/>'
+
+    @staticmethod
+    def xml(body):
+        return ('<manifest package="sample.test" '
+                'xmlns:a="http://schemas.android.com/apk/res/android">' + body + '</manifest>')
+
+    def test_plan_is_union_and_retains_native_and_system_checks(self):
+        paths = ["engine/src/main/a.kt", "vpn/src/main/hev/bridge.c",
+                 "app/src/androidTest/HostedSafProcessTest.kt", "docs/TESTING.md"]
+        result = portable.plan(paths)
+        self.assertIn(":engine:test", result["L1"])
+        self.assertIn("NDK для целевых ABI", result["L2"])
+        self.assertIn("проверить экспорт и SAF", result["L3"])
+        self.assertEqual(result, portable.plan(reversed(paths)))
+        self.assertTrue(result["L4"])
+
+    def test_docs_and_packaged_doc(self):
+        self.assertFalse(any(portable.plan([]).values()))
+        self.assertFalse(portable.plan(["README.md"])["L2"])
+        self.assertTrue(portable.plan(["docs/ANDROID_PHYSICAL_TESTING_RU.md"])["L2"])
+        self.assertTrue(portable.plan(["unclassified"])["L3"])
+        self.assertIn("tools/android-ci-portable/selftest.py",
+                      portable.plan(["tools/android-ci-portable/portable.py"])["L1"])
+
+    def test_exact_trees_and_paths_with_spaces(self):
+        with patch.object(portable, "_git", side_effect=[b"a"*40, b"b"*40, b"old path\0new path\0"]) as git:
+            trees, paths = portable.changed(".", "a"*40, "b"*40)
+            self.assertEqual(paths, ["old path", "new path"])
+            self.assertEqual(trees, ["a"*40, "b"*40])
+            self.assertIn("--no-renames", git.call_args.args)
+        with self.assertRaises(ValueError):
+            portable.changed(".", "HEAD", "b"*40)
+
+    def test_implicit_agp_runner_and_two_explicit_registrations(self):
+        for source in ("", self.main, self.main + self.observer):
+            expected = source or self.main
+            self.assertEqual(portable.verify_manifest(self.xml(source), self.xml(expected),
+                                                      self.settings), 1 + (self.observer in source))
+
+    def test_missing_duplicate_wrong_and_unexpected_registration(self):
+        source = self.xml(self.main + self.observer)
+        for other in ("", self.main, self.observer * 2,
+                      self.observer.replace("sample.test", "sample"),
+                      self.observer + self.observer.replace("observer", "extra")):
+            with self.subTest(other=other), self.assertRaises(ValueError):
+                portable.verify_manifest(source, self.xml(self.main + other), self.settings)
+
+    def test_invalid_inputs(self):
+        for xml, settings in [("<", self.settings), ("<wrong/>", self.settings),
+                              (self.xml(self.main), self.settings + "\n" + self.settings),
+                              (self.xml(self.main).replace("sample.test", "wrong"), self.settings)]:
+            with self.assertRaises(ValueError):
+                portable.verify_manifest(self.xml(""), xml, settings)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
