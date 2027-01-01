@@ -16,7 +16,7 @@ elif [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true ]]; then
 fi
 
 report_android_failure_phase() {
-  local status=$1 phase=$2 head
+  local status=$1 phase=$2 head connected_kind
   if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
     return 0
   fi
@@ -35,6 +35,13 @@ report_android_failure_phase() {
             { printf 'basic_failure_operation=%s\n' "$basic_failure_operation" >> "$basic_phase_output"; } 2>/dev/null || true
             ;;
         esac
+        if [[ "$basic_failure_operation" == gradle ]] &&
+            connected_kind=$(python3 -B .github/scripts/verify-android-test-results.py --connected-failure-kind \
+              app/build/outputs/androidTest-results/connected 2>/dev/null); then
+          if [[ "$connected_kind" =~ ^(no-junit|junit-test-failed(-(export|other|both)-(failure|error|mixed))?)$ ]]; then
+            { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
+          fi
+        fi
       fi
     fi
     if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
@@ -676,7 +683,11 @@ elif [[ "$mode" == --appearance-qualification ]]; then
   exit
 elif [[ "$mode" == --export-qualification ]]; then
   qualification_dispatched=true
-  bash .github/scripts/run-hosted-session-export-on-emulator.sh "$adb" "$serial" "$log_dir" "$fixture_transport_host"
+  case "${ADAPTIVE_HOSTED_EXPORT_SCENARIO:?}" in
+    session) bash .github/scripts/run-hosted-session-export-on-emulator.sh "$adb" "$serial" "$log_dir" "$fixture_transport_host" ;;
+    diagnostics) bash .github/scripts/run-hosted-export-on-emulator.sh "$adb" "$serial" "$log_dir" ;;
+    *) fail 'Unknown addressed export scenario.' ;;
+  esac
   exit
 fi
 "$adb" -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk

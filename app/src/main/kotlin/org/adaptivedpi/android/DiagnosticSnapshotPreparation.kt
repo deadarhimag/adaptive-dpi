@@ -47,7 +47,7 @@ internal class DiagnosticSnapshotPreparation(
         withContext(Dispatchers.IO) { DiagnosticExports.hasPending(context, name) }
     },
 ) : ViewModel() {
-    data class Picker(val id: String, val key: String?)
+    data class Picker(val id: String, val key: String?, val transport: List<String>? = null)
     data class Preparation(val name: String, val creating: Boolean, val job: Deferred<DiagnosticExports.PreparedSnapshot>)
     private data class Recovery(val id: String, val picker: Picker?)
 
@@ -93,10 +93,40 @@ internal class DiagnosticSnapshotPreparation(
         }.also { recoveryJob = it }
     }
 
-    fun startPicker(id: String): String {
+    private val transportPreviewState = mutableStateOf<List<String>?>(null)
+    val transportPreview get() = transportPreviewState.value
+    private val transportPreparingState = mutableStateOf(false)
+    val transportPreparing get() = transportPreparingState.value
+
+    @MainThread
+    fun prepareTransportPreview(): Job? {
+        if (transportPreparing || transportPreview != null || busy) return null
+        transportPreparingState.value = true
+        return viewModelScope.launch {
+            try {
+                transportPreviewState.value = DiagnosticExports.transportReport()
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                VpnDiagnostics.recordAsync(DiagnosticCode.SaveFailed, error)
+                feedback.value = R.string.diagnostic_save_failed_export
+            } finally {
+                transportPreparingState.value = false
+            }
+        }
+    }
+
+    @MainThread
+    fun takeTransportPreview(expected: List<String>): List<String>? {
+        if (transportPreview !== expected) return null
+        transportPreviewState.value = null
+        return expected
+    }
+
+    fun startPicker(id: String, transport: List<String>? = null): String {
         check(!busy)
         val key = "diagnostic-document:${UUID.randomUUID()}"
-        picker = Picker(id, key)
+        picker = Picker(id, key, transport)
         return key
     }
 
@@ -141,8 +171,9 @@ internal class DiagnosticSnapshotPreparation(
                         return@withContext null
                     }
                     if (id == transportId) {
+                        val report = request.transport ?: return@withContext R.string.diagnostic_missing
                         ensureActive()
-                        DiagnosticExports.saveTransportJournal(app, uri)
+                        DiagnosticExports.saveTransportJournal(app, uri, report)
                     } else {
                         if (name != null) {
                             when (DiagnosticExports.claimWrite(app, name)) {

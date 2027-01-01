@@ -305,6 +305,12 @@ python3() {
     printf '%s\n' 'synthetic-selector'
     return "$MOCK_FILTER"
   fi
+  if [[ "${3:-}" == --connected-failure-kind ]]; then
+    [[ "$4" == app/build/outputs/androidTest-results/connected ]] || return 99
+    printf '%s\n' connected-result >> operations
+    printf '%s\n' "$MOCK_CONNECTED_KIND"
+    return "$MOCK_CONNECTED_STATUS"
+  fi
   printf '%s\n' verification >> operations
   return "$MOCK_VERIFIER"
 }
@@ -316,21 +322,26 @@ write_basic_release() {
 ''' + start + instrumentation + end
         sha = "a" * 40
         cases = (
-            # filter, Gradle, tee, verifier, release, checkout, output, exit, phase, operation
-            (19, 0, 0, 0, 0, sha, True, 19, "instrumentation", "filter"),
-            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle"),
-            (0, 0, 37, 0, 0, sha, True, 37, "instrumentation", "tee"),
-            (0, 141, 37, 0, 0, sha, True, 37, "instrumentation", ""),
-            (0, 0, 0, 0, 0, sha, True, 0, "", ""),
-            (0, 0, 0, 31, 0, sha, True, 31, "verification", ""),
-            (0, 0, 0, 0, 41, sha, True, 41, "resource-release", ""),
-            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle"),
-            (0, 23, 0, 0, 0, "b" * 40, True, 23, "", ""),
-            (0, 23, 0, 0, 0, sha, False, 23, "", ""),
+            # filter, Gradle, tee, verifier, release, checkout, output, exit, phase, operation, kind, classifier exit
+            (19, 0, 0, 0, 0, sha, True, 19, "instrumentation", "filter", "no-junit", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "no-junit", 0),
+            (0, 0, 37, 0, 0, sha, True, 37, "instrumentation", "tee", "no-junit", 0),
+            (0, 141, 37, 0, 0, sha, True, 37, "instrumentation", "", "no-junit", 0),
+            (0, 0, 0, 0, 0, sha, True, 0, "", "", "no-junit", 0),
+            (0, 0, 0, 31, 0, sha, True, 31, "verification", "", "no-junit", 0),
+            (0, 0, 0, 0, 41, sha, True, 41, "resource-release", "", "no-junit", 0),
+            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle", "junit-test-failed", 0),
+            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle", "junit-test-failed-both-mixed", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "other", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "junit-test-failed-export-skipped", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "no-junit", 42),
+            (0, 23, 0, 0, 0, "b" * 40, True, 23, "", "", "no-junit", 0),
+            (0, 23, 0, 0, 0, sha, False, 23, "", "", "no-junit", 0),
         )
-        for filter_status, gradle, tee, verifier, release, checkout, available, status, phase, operation in cases:
+        for filter_status, gradle, tee, verifier, release, checkout, available, status, phase, operation, kind, kind_exit in cases:
             with self.subTest(filter=filter_status, gradle=gradle, tee=tee, verifier=verifier, release=release,
-                              trusted=checkout == sha, output_available=available), tempfile.TemporaryDirectory() as directory:
+                              trusted=checkout == sha, output_available=available, kind=kind,
+                              classifier_exit=kind_exit), tempfile.TemporaryDirectory() as directory:
                 work = Path(directory)
                 wrapper = work / "gradlew"
                 wrapper.write_bytes(b'#!/usr/bin/env bash\nprintf "%s\\n" gradle >> operations\nexit "$MOCK_GRADLE"\n')
@@ -344,6 +355,7 @@ write_basic_release() {
                     "ADAPTIVE_CI_VERIFY_BASIC_RELEASE": "true", "MOCK_FILTER": str(filter_status),
                     "MOCK_GRADLE": str(gradle), "MOCK_TEE": str(tee),
                     "MOCK_VERIFIER": str(verifier), "MOCK_RELEASE": str(release),
+                    "MOCK_CONNECTED_KIND": kind, "MOCK_CONNECTED_STATUS": str(kind_exit),
                 }
                 env.pop("BASH_ENV", None)
                 run = subprocess.run(
@@ -354,11 +366,17 @@ write_basic_release() {
                 expected = [f"basic_failure_phase={phase}"] if phase else []
                 if operation:
                     expected.append(f"basic_failure_operation={operation}")
+                if operation == "gradle" and kind in (
+                    "no-junit", "junit-test-failed", "junit-test-failed-both-mixed",
+                ) and kind_exit == 0:
+                    expected.append(f"basic_gradle_result={kind}")
                 self.assertEqual(expected, output_file.read_text(encoding="ascii").splitlines())
                 seen = work / "operations"
                 expected_operations = [] if filter_status else ["gradle"]
                 if not any((filter_status, gradle, tee)):
                     expected_operations.append("verification")
+                if gradle and not tee and checkout == sha:
+                    expected_operations.append("connected-result")
                 self.assertEqual(expected_operations, seen.read_text(encoding="ascii").splitlines() if seen.exists() else [])
                 self.assertEqual(0 if phase == "resource-release" else status, int((work / "release-status").read_text()))
 
@@ -795,6 +813,104 @@ class ResultValidatorTest(unittest.TestCase):
                 if target is not None:
                     expected += f"extended_target_result={target}\n"
                 self.assertEqual(expected, step_output_path.read_text(encoding="ascii"))
+    def test_connected_failure_kind_uses_only_complete_consistent_junit(self):
+        names = sorted(baseline.selected_methods())
+        first_export, second_export = sorted(baseline.EXPORT_CHANGE_CASES)
+        old_export = (baseline.PACKAGE + "BuildAndDiagnosticsUiTest"
+                      + "#individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel")
+        other = next(name for name in names if name not in baseline.EXPORT_CHANGE_CASES and name != old_export)
+        details = {
+            "first-export": {first_export: "failure"},
+            "second-export": {second_export: "failure"},
+            "export-error": {first_export: "error"},
+            "export-mixed": {first_export: "failure", second_export: "error"},
+            "other-export": {old_export: "failure"},
+            "other-mixed": {old_export: "failure", other: "error"},
+            "both-failure": {first_export: "failure", old_export: "failure"},
+            "both-error": {first_export: "error", old_export: "error"},
+            "both-mixed": {first_export: "failure", old_export: "error"},
+            "both-mixed-inverse": {first_export: "error", old_export: "failure"},
+            "export-skipped-other-error": {first_export: "skipped", old_export: "error"},
+            "other-skipped-export-failure": {first_export: "failure", old_export: "skipped"},
+        }
+
+        def report(case):
+            cases = list(names)
+            root_case = case.startswith("root-")
+            if root_case:
+                root = ET.Element("testsuites")
+            outcome = {"failure": "failure", "error": "error", "skipped": "skipped",
+                       "conflict": "failure", "partial": "failure", "duplicate": "failure"}.get(case)
+            if root_case:
+                outcome = "failure"
+            if case == "partial":
+                cases.pop()
+            if case == "duplicate":
+                cases[-1] = cases[0]
+            statuses = details.get(case, {other: outcome} if outcome else {})
+            outcomes = list(statuses.values())
+            suite = ET.Element("testsuite", tests=str(len(cases)),
+                               failures=str(outcomes.count("failure") if case != "conflict" else 0),
+                               errors=str(outcomes.count("error")), skipped=str(outcomes.count("skipped")))
+            for name in cases:
+                klass, method = name.split("#")
+                node = ET.SubElement(suite, "testcase", classname=klass, name=method)
+                if name in statuses:
+                    ET.SubElement(node, statuses[name], message="synthetic-detail").text = "synthetic-trace"
+            if root_case:
+                second_suite = ET.SubElement(root, "testsuite", tests="1", failures="0", errors="0", skipped="0")
+                last_case = suite[-1]
+                suite.remove(last_case)
+                second_suite.append(last_case)
+                suite.set("tests", str(len(cases) - 1))
+                root.append(suite)
+                if case != "root-absent":
+                    root.attrib.update(tests=str(len(cases)), failures="1", errors="0", skipped="0")
+                    key = case.removeprefix("root-")
+                    if key in root.attrib:
+                        root.set(key, str(int(root.get(key)) + 1))
+                return ET.tostring(root, encoding="utf-8")
+            return ET.tostring(suite, encoding="utf-8")
+
+        for case, expected in (
+            ("absent", b"no-junit\n"), ("empty", b"no-junit\n"), ("success", b""),
+            ("failure", b"junit-test-failed-other-failure\n"), ("error", b"junit-test-failed-other-error\n"), ("skipped", b""),
+            ("partial", b""), ("duplicate", b""), ("conflict", b""), ("malformed", b""),
+            ("oversize", b""), ("other-file", b"no-junit\n"), ("path-is-file", b""),
+            ("root-absent", b"junit-test-failed-other-failure\n"), ("root-matched", b"junit-test-failed-other-failure\n"),
+            ("root-tests", b""), ("root-failures", b""), ("root-errors", b""), ("root-skipped", b""),
+            ("first-export", b"junit-test-failed-export-failure\n"),
+            ("second-export", b"junit-test-failed-export-failure\n"),
+            ("export-error", b"junit-test-failed-export-error\n"),
+            ("export-mixed", b"junit-test-failed-export-mixed\n"),
+            ("other-export", b"junit-test-failed-other-failure\n"),
+            ("other-mixed", b"junit-test-failed-other-mixed\n"),
+            ("both-failure", b"junit-test-failed-both-failure\n"),
+            ("both-error", b"junit-test-failed-both-error\n"),
+            ("both-mixed", b"junit-test-failed-both-mixed\n"),
+            ("both-mixed-inverse", b"junit-test-failed-both-mixed\n"),
+            ("export-skipped-other-error", b"junit-test-failed-other-error\n"),
+            ("other-skipped-export-failure", b"junit-test-failed-export-failure\n"),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "connected"
+                if case == "path-is-file":
+                    root.touch()
+                elif case != "absent":
+                    root.mkdir()
+                    if case == "other-file":
+                        (root / "unrelated.xml").write_bytes(b"synthetic-payload")
+                    elif case != "empty":
+                        contents = {"malformed": b"<testsuite", "oversize": b" " * (4 * 1024 * 1024 + 1)}
+                        (root / "TEST-synthetic.xml").write_bytes(contents.get(case) or report(case))
+                run = subprocess.run(
+                    [sys.executable, "-B", str(DIRECTORY / "verify-android-test-results.py"),
+                     "--connected-failure-kind", str(root)],
+                    capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(0, run.returncode)
+                self.assertEqual(expected, run.stdout.replace(b"\r\n", b"\n"))
+                self.assertEqual(b"", run.stderr)
 
     def test_extended_verifier_projects_only_the_failed_stage(self):
         def rejects_case(text):

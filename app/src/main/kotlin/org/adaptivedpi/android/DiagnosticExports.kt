@@ -34,8 +34,33 @@ internal object DiagnosticExports {
 
     fun save(context: Context, uri: Uri, report: String) = save(context, uri) { it.write(report) }
 
-    suspend fun saveTransportJournal(context: Context, uri: Uri) = save(context, uri) {
-        TransportDiagnostics.export(it)
+    // Храним строки вместе с разделителями. Журнал может быть больше квоты pending-export.
+    suspend fun transportReport(): List<String> {
+        val lines = ArrayList<String>()
+        val writer = object : Writer() {
+            private val line = StringBuilder()
+            override fun write(buffer: CharArray, offset: Int, length: Int) {
+                for (i in offset until offset + length) {
+                    line.append(buffer[i])
+                    if (buffer[i] == '\n') flush()
+                }
+            }
+
+            override fun flush() {
+                if (line.isNotEmpty()) {
+                    lines.add(line.toString())
+                    line.clear()
+                }
+            }
+
+            override fun close() = flush()
+        }
+        writer.use { TransportDiagnostics.export(it) }
+        return java.util.Collections.unmodifiableList(lines)
+    }
+
+    fun saveTransportJournal(context: Context, uri: Uri, report: List<String>) = save(context, uri) { writer ->
+        report.forEach { writer.write(it) }
     }
 
     private inline fun save(context: Context, uri: Uri, write: (Writer) -> Unit) {
@@ -48,9 +73,8 @@ internal object DiagnosticExports {
     fun shareIntent(context: Context, fileName: String, report: String): Intent =
         shareIntent(context, fileName) { it.write(report) }
 
-    suspend fun shareTransportJournal(context: Context): Intent = shareIntent(context, TRANSPORT_FILE_NAME) {
-        TransportDiagnostics.export(it)
-    }
+    fun shareTransportJournal(context: Context, report: List<String>): Intent =
+        shareIntent(context, TRANSPORT_FILE_NAME) { writer -> report.forEach { writer.write(it) } }
 
     fun shareChooser(send: Intent, title: CharSequence): Intent = Intent.createChooser(send, title)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)

@@ -25,6 +25,7 @@ import org.adaptivedpi.android.designsystem.AdaptivePanel
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticErrorReportSnapshot
+import java.util.UUID
 
 @Composable
 internal fun DiagnosticHistory(history: DiagnosticErrorReportSnapshot, open: (DiagnosticEvent) -> Unit) {
@@ -58,23 +59,14 @@ internal fun DiagnosticErrorDialog(
     canStartVpn: Boolean,
     canStopVpn: Boolean,
     onClose: () -> Unit,
-    onSave: (DiagnosticEvent) -> Unit,
-    onShare: (DiagnosticEvent) -> Unit,
+    exportOpen: Boolean,
+    onExport: (UUID) -> Unit,
     onStartVpn: () -> Unit,
     onStopVpn: () -> Unit,
     onVpnSettings: () -> Unit,
 ) {
     var details by rememberSaveable(event.id.toString()) { mutableStateOf(false) }
-    var showExport by rememberSaveable(event.id.toString()) { mutableStateOf(false) }
-    if (showExport) {
-        DiagnosticExportDialog(
-            R.string.diagnostic_export_error,
-            onSave = { onSave(event) },
-            onShare = { onShare(event) },
-            onCancel = { showExport = false },
-        )
-        return
-    }
+    if (exportOpen) return
     AlertDialog(
         onDismissRequest = onClose,
         title = { Text(stringResource(R.string.diagnostic_error)) },
@@ -94,7 +86,7 @@ internal fun DiagnosticErrorDialog(
                     SelectionContainer {
                         Text(event.report(), style = MaterialTheme.typography.bodySmall)
                     }
-                    OutlinedButton(onClick = { showExport = true }, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedButton(onClick = { onExport(event.id) }, modifier = Modifier.fillMaxWidth()) {
                         Text(stringResource(R.string.diagnostic_export_error))
                     }
                 } else {

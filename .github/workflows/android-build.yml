@@ -203,6 +203,22 @@ jobs:
                 steps.device_tests.outputs.basic_failure_phase == 'post-verification' && '-phase-post-verification' ||
                 steps.device_tests.outputs.basic_failure_phase == 'resource-release' && '-phase-resource-release' || ''
                 ) || ''
+              }}${{
+                steps.device_tests.outcome == 'failure' &&
+                steps.device_tests.outputs.basic_failure_phase == 'instrumentation' &&
+                steps.device_tests.outputs.basic_failure_operation == 'gradle' && (
+                  steps.device_tests.outputs.basic_gradle_result == 'no-junit' && '-no-junit' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed' && '-junit-test-failed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-failure' && '-junit-test-failed-export-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-error' && '-junit-test-failed-export-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-mixed' && '-junit-test-failed-export-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-failure' && '-junit-test-failed-other-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-error' && '-junit-test-failed-other-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-mixed' && '-junit-test-failed-other-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-failure' && '-junit-test-failed-both-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-error' && '-junit-test-failed-both-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-mixed' && '-junit-test-failed-both-mixed' || ''
+                ) || ''
               }}
           path: |
             ${{ runner.temp }}/tun-ci/
@@ -519,11 +535,32 @@ jobs:
           QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
         run: bash .github/scripts/qualify-hosted-android.sh --appearance-qualification
 
+      - name: Проверить Compose, chooser и системное сохранение отчёта
+        id: hosted_export
+        if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        timeout-minutes: 12
+        env:
+          ADAPTIVE_HOSTED_EXPORT_SCENARIO: diagnostics
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-export.sh
+
       - name: Проверить Echo, завершение VPN и системный экспорт TXT
         id: hosted_session_export
         if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
         timeout-minutes: 12
         env:
+          ADAPTIVE_HOSTED_EXPORT_SCENARIO: session
           ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
           BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
           EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}

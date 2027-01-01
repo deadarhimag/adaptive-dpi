@@ -30,7 +30,6 @@ import kotlinx.coroutines.runBlocking
 import org.adaptivedpi.android.vpn.R as VpnR
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
 import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
-import org.adaptivedpi.android.vpn.diagnostics.TransportDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventHistory
 import org.adaptivedpi.android.vpn.diagnostics.VpnEventType
@@ -45,7 +44,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.io.File
-import java.io.StringWriter
 import java.io.DataInputStream
 import java.net.InetSocketAddress
 import java.net.Proxy
@@ -191,8 +189,9 @@ class DiagnosticsInstrumentedTest {
                     assertTrue(retained.await(4, TimeUnit.SECONDS))
                     scenario.onActivity { activity ->
                         val fileName = DiagnosticExports.COMBINED_FILE_NAME
-                        activity.javaClass.getDeclaredMethod("requestSave", String::class.java, String::class.java)
-                            .apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:$name", fileName)
+                        activity.javaClass.getDeclaredMethod(
+                            "requestSave", String::class.java, String::class.java, List::class.java
+                        ).apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:$name", fileName, null)
                     }
                     await {
                         var received = false
@@ -629,8 +628,9 @@ class DiagnosticsInstrumentedTest {
 
     @Test
     fun savesAndSharesIdenticalTransportTextAndKeepsRecentAttachmentsReadable() = runBlocking(Dispatchers.IO) {
-        val report = StringWriter().also { TransportDiagnostics.export(it) }.toString()
-        val send = DiagnosticExports.shareTransportJournal(context)
+        val snapshot = DiagnosticExports.transportReport()
+        val report = snapshot.joinToString("")
+        val send = DiagnosticExports.shareTransportJournal(context, snapshot)
         val uri = checkNotNull(IntentCompat.getParcelableExtra(send, Intent.EXTRA_STREAM, Uri::class.java))
         val resolver = context.contentResolver
         val directory = File(context.cacheDir, "diagnostic-reports")
@@ -641,7 +641,7 @@ class DiagnosticsInstrumentedTest {
         try {
             assertTrue(expired.setLastModified(System.currentTimeMillis() - 25 * 60 * 60 * 1000L))
             repeat(17) { recent += File.createTempFile("recent-test-", ".txt", directory) }
-            val nextSend = DiagnosticExports.shareTransportJournal(context)
+            val nextSend = DiagnosticExports.shareTransportJournal(context, DiagnosticExports.transportReport())
             next = checkNotNull(nextSend.clipData).getItemAt(0).uri
             assertFalse(expired.exists())
             assertTrue(recent.all { it.exists() })
@@ -652,7 +652,7 @@ class DiagnosticsInstrumentedTest {
             assertEquals("text/plain", document.type)
             assertEquals("adaptive-dpi-transport.txt", document.getStringExtra(Intent.EXTRA_TITLE))
             val documentUri = FileProvider.getUriForFile(context, checkNotNull(uri.authority), destination)
-            DiagnosticExports.saveTransportJournal(context, documentUri)
+            DiagnosticExports.saveTransportJournal(context, documentUri, snapshot)
 
             assertEquals(Intent.ACTION_SEND, send.action)
             assertEquals("text/plain", send.type)

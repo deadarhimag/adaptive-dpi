@@ -253,6 +253,7 @@
       "ResultValidatorTest.test_absent_current_record_is_distinct_from_a_match",
       "ResultValidatorTest.test_baseline_requires_new_saf_regressions_and_system_consent",
       "ResultValidatorTest.test_extended_verifier_distinguishes_junit_from_test_result",
+      "ResultValidatorTest.test_connected_failure_kind_uses_only_complete_consistent_junit",
       "ResultValidatorTest.test_extended_verifier_projects_only_the_failed_stage",
       "ResultValidatorTest.test_invalid_experiment_id_and_log_pid_are_rejected",
       "ResultValidatorTest.test_preflight_requires_named_successful_tests_and_complete_runner"
