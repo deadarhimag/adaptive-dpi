@@ -362,6 +362,175 @@ write_basic_release() {
                 self.assertEqual(expected_operations, seen.read_text(encoding="ascii").splitlines() if seen.exists() else [])
                 self.assertEqual(0 if phase == "resource-release" else status, int((work / "release-status").read_text()))
 
+    def test_scope_keeps_instrumentation_failure_when_evidence_collection_fails(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        _, start, rest = runner.partition('\nif [[ "$mode" == --scope ]]; then\n  scope_dir=')
+        scope, end, _ = rest.partition('\nif [[ "$mode" == --extended ]]; then\n')
+        self.assertTrue(start and end)
+        shell = r'''
+set -euo pipefail
+mode=--scope
+log_dir=.
+fixture_certificate=synthetic-fixture
+fixture_transport_host=synthetic-fixture-host
+fixture_pid=123
+fixture_log=fixture.log
+serial=emulator-5560
+adb=adb
+kill() { [[ "$*" == "-0 123" ]]; }
+timeout() { shift; "$@"; }
+adb() {
+  [[ "$1" == -s && "$2" == "$serial" ]] || return 99
+  case "$3" in
+    shell)
+      [[ "$4" == am && "$5" == instrument ]] || return 99
+      printf '%s\n' instrumentation >> operations
+      printf '%s\n' synthetic-instrumentation
+      return "$MOCK_INSTRUMENTATION"
+      ;;
+    logcat)
+      printf '%s\n' uid >> operations
+      printf '%s\n' synthetic-uid
+      return "$MOCK_UID"
+      ;;
+    *) return 99 ;;
+  esac
+}
+awk() {
+  [[ "$#" == 2 && "$2" == "$fixture_log" ]] || return 99
+  printf '%s\n' trace >> operations
+  printf '%s\n' synthetic-trace
+  return "$MOCK_TRACE"
+}
+python3() {
+  [[ "$1" == .github/scripts/verify-extended-transport-results.py ]] || return 99
+  case "$2" in
+    --scope-filter) printf '%s\n' synthetic-selector ;;
+    --application-scope-fixture)
+      printf '%s\n' verification >> operations
+      return "$MOCK_VERIFIER"
+      ;;
+    *) return 99 ;;
+  esac
+}
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+check_app_anr() { printf '%s\n' anr >> operations; }
+''' + start + scope
+        cases = (
+            # Instrumentation, fixture trace, UID capture, validator, expected exit.
+            (47, 0, 0, 0, 47),
+            (47, 39, 0, 0, 47),
+            (47, 39, 31, 0, 47),
+            (47, 0, 31, 0, 47),
+            (0, 39, 0, 0, 39),
+            (0, 39, 31, 0, 39),
+            (0, 0, 31, 0, 1),
+            (0, 0, 0, 53, 53),
+            (0, 0, 0, 0, 0),
+        )
+        for instrumentation, trace, uid, verifier, status in cases:
+            with self.subTest(instrumentation=instrumentation, trace=trace, uid=uid, verifier=verifier):
+                with tempfile.TemporaryDirectory() as directory:
+                    work = Path(directory)
+                    env = {
+                        **os.environ,
+                        "MOCK_INSTRUMENTATION": str(instrumentation),
+                        "MOCK_TRACE": str(trace),
+                        "MOCK_UID": str(uid),
+                        "MOCK_VERIFIER": str(verifier),
+                    }
+                    env.pop("BASH_ENV", None)
+                    result = subprocess.run(
+                        [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"),
+                        cwd=work, env=env, capture_output=True, timeout=10, check=False,
+                    )
+                    self.assertEqual(status, result.returncode, result.stderr)
+                    operations = ["instrumentation", "uid", "trace"]
+                    if not any((instrumentation, trace, uid)):
+                        operations.append("verification")
+                        if not verifier:
+                            operations.append("anr")
+                    self.assertEqual(operations, (work / "operations").read_text(encoding="ascii").splitlines())
+                    stage = ("instrumentation-pipeline" if instrumentation else
+                             "fixture-trace" if trace else "uid-capture" if uid else None)
+                    receipt = work / "scope-failure-stage"
+                    if stage:
+                        self.assertEqual((stage + "\n").encode("ascii"), receipt.read_bytes())
+                    else:
+                        self.assertFalse(receipt.exists())
+                    for file, evidence in (
+                        ("instrumentation.log", "synthetic-instrumentation"),
+                        ("uid-attribution.log", "synthetic-uid"),
+                        ("fixture-trace.log", "synthetic-trace"),
+                    ):
+                        self.assertEqual(evidence + "\n", (work / "application-scope" / file).read_text(encoding="ascii"))
+
+    def test_scope_annotation_requires_a_single_closed_failure_receipt(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: application_scope_tests\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        shell = r'''
+bash() {
+  [[ "$*" == ".github/scripts/test-diagnostics-on-emulator.sh --scope" ]] || return 99
+  [[ -d "$ADAPTIVE_SCOPE_RESULTS_DIR" ]] || return 99
+  receipt="$ADAPTIVE_SCOPE_RESULTS_DIR/scope-failure-stage"
+  case "$MOCK_RECEIPT_KIND" in
+    file) printf '%b' "$MOCK_RECEIPT" > "$receipt" ;;
+    directory) mkdir "$receipt" ;;
+    missing) ;;
+    *) return 99 ;;
+  esac
+  printf '%s\n' synthetic-private-output
+  return "$MOCK_RUNNER"
+}
+git() {
+  [[ "$*" == "rev-parse HEAD" ]] || return 99
+  printf '%s\n' "$MOCK_CHECKOUT"
+}
+''' + "\n".join(line[10:] for line in commands.splitlines()) + "\n"
+        sha = "a" * 40
+        cases = (
+            # Receipt kind, bytes, GitHub Actions, actual checkout, runner exit, annotation.
+            ("file", "instrumentation-pipeline\\n", "true", sha, 47, "instrumentation-pipeline"),
+            ("file", "fixture-trace\\n", "true", sha, 39, "fixture-trace"),
+            ("file", "uid-capture\\n", "true", sha, 1, "uid-capture"),
+            ("file", "instrumentation-pipeline", "true", sha, 47, None),
+            ("file", "uid-capture\\0\\n", "true", sha, 1, None),
+            ("file", "uid-capture\\nuid-capture\\n", "true", sha, 1, None),
+            ("file", "uid-capture\\nfixture-trace\\n", "true", sha, 39, None),
+            ("file", "foreign\\n", "true", sha, 47, None),
+            ("directory", "", "true", sha, 47, None),
+            ("missing", "", "true", sha, 47, None),
+            ("file", "fixture-trace\\n", "true", "b" * 40, 39, None),
+            ("file", "fixture-trace\\n", "false", sha, 39, None),
+            ("file", "fixture-trace\\n", "true", sha, 0, None),
+        )
+        for kind, receipt, actions, checkout, status, stage in cases:
+            with self.subTest(kind=kind, receipt=receipt, trusted=checkout == sha, actions=actions, status=status):
+                with tempfile.TemporaryDirectory() as directory:
+                    env = {
+                        **os.environ, "RUNNER_TEMP": ".", "GITHUB_ACTIONS": actions, "GITHUB_SHA": sha,
+                        "MOCK_CHECKOUT": checkout, "MOCK_RECEIPT_KIND": kind,
+                        "MOCK_RECEIPT": receipt, "MOCK_RUNNER": str(status),
+                    }
+                    env.pop("BASH_ENV", None)
+                    result = subprocess.run(
+                        [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"),
+                        cwd=directory, env=env, capture_output=True, timeout=10, check=False,
+                    )
+                    expected = "Проверка изоляции приложений пройдена."
+                    if status:
+                        prefix = "::error title=Application scope::"
+                        detail = f"stage={stage}" if stage else "Проверка изоляции приложений не подтверждена."
+                        expected = prefix + detail
+                    self.assertEqual(int(status != 0), result.returncode, result.stderr)
+                    self.assertEqual((expected + "\n").encode("utf-8"), result.stdout)
+                    self.assertEqual(b"", result.stderr)
+                    log, = Path(directory).glob("application-scope-private.*/runner.log")
+                    self.assertEqual("synthetic-private-output\n", log.read_text(encoding="ascii"))
+
     def test_extended_status_report_failure_preserves_d01_handoff(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
         runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")

@@ -866,10 +866,29 @@ if [[ "$mode" == --scope ]]; then
   uid_log_status=0
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AppTransportTest:I '*:S' > "$scope_dir/uid-attribution.log" ||
     uid_log_status=$?
-  # Preserve an empty or partial fixture trace on failure for portable diagnosis.
-  awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log"
-  if (( scope_status != 0 )); then exit "$scope_status"; fi
-  (( uid_log_status == 0 )) || fail 'Первичная квитанция UID недоступна.'
+  # Keep collecting the fixture trace without replacing an earlier instrumentation failure.
+  fixture_trace_status=0
+  awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log" ||
+    fixture_trace_status=$?
+  write_scope_failure_stage() {
+    local receipt="$log_dir/scope-failure-stage"
+    # Append so a repeated or contradictory receipt cannot replace earlier evidence.
+    if [[ ! -L "$receipt" && ( ! -e "$receipt" || -f "$receipt" ) ]]; then
+      { printf '%s\n' "$1" >> "$receipt"; } 2>/dev/null || true
+    fi
+  }
+  if (( scope_status != 0 )); then
+    write_scope_failure_stage instrumentation-pipeline
+    exit "$scope_status"
+  fi
+  if (( fixture_trace_status != 0 )); then
+    write_scope_failure_stage fixture-trace
+    exit "$fixture_trace_status"
+  fi
+  if (( uid_log_status != 0 )); then
+    write_scope_failure_stage uid-capture
+    fail 'Первичная квитанция UID недоступна.'
+  fi
   python3 .github/scripts/verify-extended-transport-results.py \
     --application-scope-fixture "$scope_dir/fixture-trace.log" --application-scope-uid "$scope_dir/uid-attribution.log" \
     "$scope_dir/instrumentation.log" \
