@@ -11,8 +11,12 @@ from zipfile import BadZipFile, ZipFile
 
 PACKAGE = "Lorg/adaptivedpi/android/"
 STANDALONE = ("SafTestProvider", "AppTransportProbe", "HostedDiagnosticShareActivity")
-TEST_ONLY = (*STANDALONE, "SafFixture", "SafFixtureInstrumentedTest", "DiagnosticDocumentRecoveryChecks",
-             "HostedSafObserverRunner", "HostedSafProcessInstrumentedTest", "HostedSafTaskKt", "SafTask")
+SELF_TARGET = ("HostedSafObserverRunner", "HostedSafProcessInstrumentedTest", "SafTask",
+               "HostedDocumentsUi", "HostedSystemUi")
+SAF_TEST = "HostedSafProcessInstrumentedTest"
+SAF_METHOD = "returnsFromOpenTransportPickerAfterProcessDeath"
+TEST_ONLY = (*STANDALONE, *SELF_TARGET, "SafFixture", "SafFixtureInstrumentedTest",
+             "DiagnosticDocumentRecoveryChecks", "HostedSafTaskKt")
 PLATFORM = ("Landroid/", "Ljava/", "Ljavax/", "Ldalvik/annotation/")
 INTRINSICS = "Lkotlin/jvm/internal/Intrinsics;"
 CLASS = re.compile(r"^\s*Class descriptor\s*:\s*'([^']+)'")
@@ -43,8 +47,27 @@ def expected_test_methods(root):
         if descriptor in expected:
             raise ValueError("Повтор исходного класса Android JUnit")
         expected[descriptor] = set(methods)
-    if not expected or any(re.search(r"@Test\b", p.read_text(encoding="utf-8")) for p in root.rglob("*.java")):
-        raise ValueError("Каталог Android JUnit пуст или содержит неподдерживаемые тесты Java")
+    if not expected:
+        raise ValueError("Каталог Android JUnit пуст")
+    descriptor = f"{PACKAGE}{SAF_TEST};"
+    if descriptor in expected:
+        raise ValueError("Наблюдатель SAF должен иметь единственное объявление Java")
+    java_saf_test = False
+    for path in root.rglob("*.java"):
+        source = path.read_text(encoding="utf-8")
+        count = len(re.findall(r"@Test\b", source))
+        if not count:
+            continue
+        if (path.relative_to(root).as_posix() != f"java/org/adaptivedpi/android/{SAF_TEST}.java"
+                or count != 1
+                or not re.search(r"^package org\.adaptivedpi\.android;$", source, re.MULTILINE)
+                or not re.search(rf"^public final class {SAF_TEST}\s*\{{", source, re.MULTILINE)
+                or not re.search(rf"(?m)^\s*@Test\s*\n\s*public void {SAF_METHOD}\(\) throws Throwable \{{", source)):
+            raise ValueError(f"{path.name}: неизвестная форма Android JUnit Java")
+        java_saf_test = True
+    if not java_saf_test:
+        raise ValueError("Нет адресного Java-теста наблюдателя SAF")
+    expected[descriptor] = {SAF_METHOD}
     return expected
 
 
@@ -93,7 +116,7 @@ def inspect(apk, dexdump, disassemble, test_methods=None):
                         if descriptor in classes:
                             raise ValueError(f"{apk.name}: повтор класса {descriptor}")
                         dependencies = annotations.copy() if disassemble and any(
-                            family(descriptor, name) for name in STANDALONE
+                            family(descriptor, name) for name in (*STANDALONE, *SELF_TARGET)
                         ) else None
                         classes[descriptor] = dependencies
                         annotations.clear()
@@ -145,6 +168,24 @@ def verify(dexdump, debug, android_test, release):
         if unexpected:
             raise ValueError(f"{name}: зависимости вне Android/Java и собственной группы DEX: {unexpected}")
         print(f"{name}: проверено классов {len(own)}, зависимости ограничены Android/Java и своей группой")
+    verify_self_target(android_test, classes)
+
+
+def verify_self_target(apk, classes):
+    for name in SELF_TARGET:
+        if f"{PACKAGE}{name};" not in classes:
+            raise ValueError(f"{apk.name}: нет самостоятельного класса {name}")
+    own = {descriptor for descriptor in classes if any(family(descriptor, name) for name in SELF_TARGET)}
+    for descriptor in sorted(own):
+        references = classes[descriptor]
+        if not references:
+            raise ValueError(f"Не удалось прочитать ссылки DEX класса {descriptor}")
+        foreign = sorted(ref for ref in references
+                         if ref not in own and not ref.startswith(PLATFORM)
+                         and not (ref.startswith(("Landroidx/test/", "Lorg/junit/")) and ref in classes))
+        if foreign:
+            raise ValueError(f"{descriptor}: зависимости недоступны на самостоятельном пути SAF: {foreign}")
+    print(f"{apk.name}: проверено самостоятельных классов SAF {len(own)}")
 
 
 def main():

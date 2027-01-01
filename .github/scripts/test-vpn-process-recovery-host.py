@@ -1683,6 +1683,92 @@ class ResultValidatorTest(unittest.TestCase):
         check(statuses(mixed), 1, "", [])
 
 
+    def test_extended_e03_projects_only_a_confirmed_primary_operation(self):
+        operation_marker = "org.adaptivedpi.android.FullyIdleTcpOperationEvidence"
+        timeout_marker = "org.adaptivedpi.android.FullyIdleTcpTimeoutEvidence"
+        dial = f"\tSuppressed: {operation_marker}: operation=DIAL"
+        cleanup = f"\tSuppressed: {operation_marker}: operation=CLEANUP"
+        release = f"\tSuppressed: {timeout_marker}: phase=idleReleased"
+        cleanup_wait = f"\tSuppressed: {timeout_marker}: phase=sessionIdle"
+        coroutine = "kotlinx.coroutines.TimeoutCancellationException"
+
+        def terminal(*markers, outer="java.lang.AssertionError", summary_markers=None, other_failure=False):
+            suite, target = results.SUITE, results.LONG_DIAL_METHOD
+            texts = []
+            failures = []
+            for index, method in enumerate(results.EXTENDED_CASES.values(), 1):
+                header = (f"INSTRUMENTATION_STATUS: class={suite}\n"
+                          f"INSTRUMENTATION_STATUS: current={index}\n"
+                          "INSTRUMENTATION_STATUS: id=AndroidJUnitRunner\n"
+                          f"INSTRUMENTATION_STATUS: numtests={len(results.TESTS)}\n")
+                footer = f"INSTRUMENTATION_STATUS: test={method}\nINSTRUMENTATION_STATUS_CODE: "
+                first_stream = f"{suite}:\n" if index == 1 else ""
+                texts.append(header + "INSTRUMENTATION_STATUS: stream=\n" + first_stream + footer + "1\n")
+                if method == target or (other_failure and index == 1):
+                    heading = f"{outer}: synthetic message\n\tat sample.ExceptionOrigin.fixture(Test.kt:1)"
+                    body = "\n".join((heading, *markers))
+                    summary = body if summary_markers is None else "\n".join((heading, *summary_markers))
+                    texts.append(header + f"INSTRUMENTATION_STATUS: stack={body}\n\n"
+                                 f"INSTRUMENTATION_STATUS: stream=\nError in {method}({suite}):\n{body}\n\n"
+                                 + footer + "-2\n")
+                    failures.append(f"{method}({suite})\n{summary}\n\n")
+                else:
+                    texts.append(header + "INSTRUMENTATION_STATUS: stream=.\n" + footer + "0\n")
+            failure_count = len(failures)
+            summary = "There was 1 failure" if failure_count == 1 else f"There were {failure_count} failures"
+            texts.append(f"INSTRUMENTATION_RESULT: stream=\n\nTime: 1.0\n{summary}:\n")
+            texts.extend(f"{number}) {failure}" for number, failure in enumerate(failures, 1))
+            texts.append(f"FAILURES!!!\nTests run: {len(results.TESTS)},  Failures: {failure_count}\n\n"
+                         "INSTRUMENTATION_CODE: -1\n")
+            return "".join(texts)
+
+        read = f"\tSuppressed: {operation_marker}: operation=IDLE_READ"
+        window = f"\tSuppressed: {operation_marker}: operation=IDLE_WINDOW"
+        for label, source, phase, expected_operation in (
+            ("dial", terminal(dial), "test-result", "dial"),
+            ("echo", terminal(f"\tSuppressed: {operation_marker}: operation=ECHO"), "test-result", "echo"),
+            ("same terminal, socket read", terminal(read), "test-result", "idle-read"),
+            ("same terminal, elapsed window", terminal(window), "test-result", "idle-window"),
+            ("Slot52 timeout", terminal(release, outer=coroutine), "test-result", "idle-release"),
+            ("primary cleanup", terminal(cleanup), "test-result", "cleanup"),
+            ("compatible cleanup markers", terminal(cleanup_wait, cleanup, outer=coroutine),
+             "test-result", "cleanup"),
+            ("no marker", terminal(), "test-result", None),
+            ("unsupported timeout outer", terminal(release), "test-result", None),
+            ("multiple failures", terminal(dial, other_failure=True), "test-result", None),
+            ("duplicate marker", terminal(dial, dial), "test-result", None),
+            ("conflicting markers", terminal(release, cleanup, outer=coroutine), "test-result", None),
+            ("nested cleanup", terminal("Caused by: java.io.IOException", cleanup), "test-result", None),
+            ("different summary", terminal(read, summary_markers=(window,)), "test-result", None),
+            ("unknown operation", terminal(f"\tSuppressed: {operation_marker}: operation=OTHER"), "test-result", None),
+            ("interrupted", "INSTRUMENTATION_ABORTED: stopped\n", "interrupted", None),
+            ("no final", terminal(dial).removesuffix("INSTRUMENTATION_CODE: -1\n"), "protocol", None),
+            ("success", protocol(results.SUITE, results.TESTS), None, None),
+        ):
+            with self.subTest(label=label), tempfile.TemporaryDirectory() as directory:
+                work = Path(directory)
+                capture = work / "capture"
+                capture.write_text(source, encoding="utf-8")
+                receipt = work / "step-output"
+                run = subprocess.run(
+                    [sys.executable, "-B", DIRECTORY / "verify-extended-transport-results.py",
+                     capture, work / "junit.xml", work / "result.json"],
+                    env={**os.environ, "ADAPTIVE_EXTENDED_RESULTS": "checks",
+                         "ADAPTIVE_EXTENDED_VERIFIER_OUTPUT": str(receipt)},
+                    capture_output=True, check=False, timeout=10,
+                )
+                self.assertEqual(int(phase is not None), run.returncode)
+                expected = [] if phase is None else [f"::notice title=ExtendedVerification::stage={phase}"]
+                if expected_operation is not None:
+                    expected[0] += f" case=E03 operation={expected_operation}"
+                lines = [line.decode("ascii") for line in run.stdout.splitlines()
+                         if line.startswith(b"::notice title=ExtendedVerification::")]
+                self.assertEqual(expected, lines)
+                if phase == "test-result":
+                    self.assertEqual("extended_verifier_failure=test-result\nextended_target_result=non-pass\n",
+                                     receipt.read_text(encoding="ascii"))
+                self.assertNotIn(b"synthetic message", run.stdout)
+
     def test_invalid_experiment_id_and_log_pid_are_rejected(self):
         with self.assertRaises(ValueError):
             results.read_ready(ready(OLD_RUN), "invalid-id")

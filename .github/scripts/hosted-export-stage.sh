@@ -14,7 +14,10 @@ report_hosted_export_failure() {
     HostedSessionExport:input|HostedSessionExport:guest|HostedSessionExport:save|HostedSessionExport:cancel|\
     HostedSessionExport:verification|HostedSessionExport:cleanup|\
     HostedExport:input|HostedExport:guest|HostedExport:save|HostedExport:cancel|\
-    HostedExport:verification|HostedExport:cleanup) ;;
+    HostedExport:verification|HostedExport:cleanup|HostedExport:late-pair|\
+    HostedExport:export-process-crashed|HostedExport:export-test-result|HostedExport:export-protocol|\
+    HostedExport:saf-registration|HostedExport:saf-process|HostedExport:saf-verification|\
+    HostedExport:saf-process-crashed|HostedExport:saf-test-result|HostedExport:saf-protocol) ;;
     *) stage=unknown ;;
   esac
   printf '::error title=%s::stage=%s\n' "$title" "$stage" >&2
@@ -38,7 +41,9 @@ hosted_export_failure_stage() {
   fi
   if hosted_export_cleanup_passed "$dir" &&
       [[ -f "$dir/qualification-failure-stage" && ! -L "$dir/qualification-failure-stage" ]]; then
-    for stage in guest instrument-command verification cleanup session-setup vpn-consent notification-dialog vpn-return engine-ready baseline echo after-echo stop compose chooser font-preflight save cancel; do
+    for stage in guest instrument-command verification cleanup session-setup vpn-consent notification-dialog vpn-return engine-ready baseline echo after-echo stop compose chooser font-preflight save cancel late-pair \
+        export-process-crashed export-test-result export-protocol \
+        saf-registration saf-process saf-verification saf-process-crashed saf-test-result saf-protocol; do
       if cmp -s "$dir/qualification-failure-stage" <(printf '%s\n' "$stage"); then
         printf '%s\n' "$stage"
         return

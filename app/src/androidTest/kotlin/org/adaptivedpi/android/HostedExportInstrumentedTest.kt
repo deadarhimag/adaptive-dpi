@@ -214,7 +214,7 @@ class HostedExportInstrumentedTest {
     private fun record(code: DiagnosticCode): DiagnosticEvent {
         val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
         VpnDiagnostics.record(code)
-        return HostedSystemUi.await("The synthetic diagnostic report did not appear") {
+        return HostedSystemUi.await<DiagnosticEvent>("The synthetic diagnostic report did not appear") {
             VpnDiagnostics.events.value.firstOrNull { it.id !in previous && it.code == code }
         }
     }

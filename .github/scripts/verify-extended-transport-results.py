@@ -288,6 +288,54 @@ def has_framed_failure(text, completed, failed_method):
     return framed_failure(text, completed, failed_method) is not None
 
 
+E03_OPERATIONS = {
+    "DIAL": "dial",
+    "ECHO": "echo",
+    "IDLE_READ": "idle-read",
+    "IDLE_WINDOW": "idle-window",
+    "CLEANUP": "cleanup",
+}
+E03_TIMEOUT_OPERATIONS = {
+    "engineRunning": "vpn-start",
+    "fixtureRoute": "route",
+    "idleCounters": "counters",
+    "idleReleased": "idle-release",
+    "sessionIdle": "cleanup",
+    "activityCleanupIdle": "cleanup",
+    "finishedJournal": "journal",
+}
+
+
+def e03_failure_operation(text, completed):
+    if (completed.keys() != TESTS or completed.get(LONG_DIAL_METHOD) != -2
+            or any(status != 0 for test, status in completed.items() if test != LONG_DIAL_METHOD)
+            or len(text) > 256 * 1024 or len(text.encode("utf-8")) > 256 * 1024
+            or re.search(r"::|##\[|[\x00-\x08\x0b-\x1f\x7f-\x9f]", text)):
+        return None
+    framed = framed_failure(text, completed, LONG_DIAL_METHOD)
+    if framed is None or framed["trace"] != framed["summary_trace"]:
+        return None
+    trace = framed["trace"]
+    direct = trace.partition("\nCaused by: ")[0]
+    operations = set()
+    markers = (
+        ("FullyIdleTcpOperationEvidence", "operation", E03_OPERATIONS),
+        ("FullyIdleTcpTimeoutEvidence", "phase", E03_TIMEOUT_OPERATIONS),
+    )
+    for name, field, allowed in markers:
+        marker = f"org.adaptivedpi.android.{name}"
+        occurrences = trace.count(marker)
+        if not occurrences:
+            continue
+        match = re.search(rf"(?m)^\tSuppressed: {re.escape(marker)}: {field}=([A-Za-z_]+)$", direct)
+        if occurrences != 1 or match is None or match[1] not in allowed:
+            return None
+        if field == "phase" and not re.match(r"kotlinx\.coroutines\.TimeoutCancellationException(?=[:\n])", trace):
+            return None
+        operations.add(allowed[match[1]])
+    return next(iter(operations)) if len(operations) == 1 else None
+
+
 def long_dial_qualification(instrumentation, witness):
     limit = 256 * 1024
     with instrumentation.open("rb") as source:
@@ -595,8 +643,9 @@ def observe_extended(path, limit, channel):
         pass
 
 
-def report_extended_verifier_failure(kind, *, target_passed=None):
-    write_public_extended("ExtendedVerification", "CI_VERIFICATION", f"stage={kind}")
+def report_extended_verifier_failure(kind, *, target_passed=None, e03_operation=None):
+    details = f" case=E03 operation={e03_operation}" if e03_operation is not None else ""
+    write_public_extended("ExtendedVerification", "CI_VERIFICATION", f"stage={kind}{details}")
     output = os.environ.get("ADAPTIVE_EXTENDED_VERIFIER_OUTPUT")
     if output:
         try:
@@ -751,8 +800,8 @@ def main():
         args.junit.unlink(missing_ok=True)
         args.output.unlink(missing_ok=True)
         failure_kind = "protocol"
-        completed, elapsed = read_protocol(args.instrumentation.read_text(encoding="utf-8"), suite, tests,
-                                           result_summary=summary)
+        instrumentation = args.instrumentation.read_text(encoding="utf-8")
+        completed, elapsed = read_protocol(instrumentation, suite, tests, result_summary=summary)
         scope_results = {}
         if is_scope:
             failure_kind = "fixture-evidence"
@@ -774,6 +823,7 @@ def main():
     except (OSError, ValueError, ET.ParseError) as error:
         if suite == SUITE:
             target_passed = None
+            operation = None
             if isinstance(error, OSError):
                 failure_kind = "io"
             elif isinstance(error, InstrumentationRejectedError):
@@ -782,7 +832,8 @@ def main():
                 failure_kind = "test-result"
                 target_passed = completed[LONG_DIAL_METHOD] == 0
                 report_extended_cases(completed, summary)
-            report_extended_verifier_failure(failure_kind, target_passed=target_passed)
+                operation = e03_failure_operation(instrumentation, completed)
+            report_extended_verifier_failure(failure_kind, target_passed=target_passed, e03_operation=operation)
         elif is_scope:
             if isinstance(error, InstrumentationRejectedError):
                 failure_kind = "interrupted"

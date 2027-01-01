@@ -3,7 +3,7 @@ import argparse
 import importlib.util
 from pathlib import Path
 
-from hosted_export_stage import addressed_failure_stage
+from hosted_export_stage import addressed_failure_stage, _completed_status
 
 SUITE = "org.adaptivedpi.android.HostedExportInstrumentedTest"
 METHOD = "restoresReportAtLargeFontAndExportsThroughSystemApps"
@@ -65,11 +65,44 @@ def verify(capture, *, saf_process=False):
     return result
 
 
+def negative_kind(capture, *, saf_process=False):
+    """Distinguish a closed crash or method failure from an unusable protocol."""
+    if len(capture) > LIMIT or not capture.endswith(b"\n"):
+        return "protocol"
+    try:
+        text = capture.replace(b"\r\n", b"\n").decode("utf-8")
+        if any(ord(char) < 32 and char not in "\t\n" or 127 <= ord(char) <= 159
+               or char in "\u2028\u2029" for char in text):
+            return "protocol"
+        lines = text.split("\n")
+        if [line for line in lines if line] == [
+            "INSTRUMENTATION_RESULT: shortMsg=Process crashed", "INSTRUMENTATION_CODE: 0",
+        ]:
+            return "process-crashed"
+        suite, method = (SAF_SUITE, SAF_METHOD) if saf_process else (SUITE, METHOD)
+        codes = [line.removeprefix(STATUS) for line in lines if line.startswith(STATUS)]
+        if codes not in (["1", "-1"], ["1", "-2"]):
+            return "protocol"
+        if any(line.startswith((KEY, SAF_KEY, FAILURE)) for line in lines):
+            return "protocol"
+        completed = _completed_status(lines, suite, method)
+        summary = [line.strip() for line in lines[lines.index("INSTRUMENTATION_RESULT: stream=") + 1:]]
+        if (completed in (-1, -2) and summary.count("FAILURES!!!") == 1
+                and [line for line in summary if line.startswith("Tests run:")]
+                    == ["Tests run: 1,  Failures: 1"]
+                and not any(line.startswith("OK (") for line in summary)):
+            return "test-result"
+    except (OSError, ValueError):
+        pass
+    return "protocol"
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--failure-stage", action="store_true")
     mode.add_argument("--saf-process", action="store_true")
+    mode.add_argument("--saf-diagnosis", action="store_true")
     mode.add_argument("--saf-registration", action="store_true")
     parser.add_argument("--command-status", type=int, default=0)
     parser.add_argument("--capture-to-eof", action="store_true")
@@ -81,10 +114,14 @@ def main():
         if args.saf_registration:
             verify_saf_registration(capture)
             return
-        if args.failure_stage:
+        if args.saf_diagnosis:
+            result = "saf-" + negative_kind(capture, saf_process=True)
+        elif args.failure_stage:
             result = addressed_failure_stage(capture, SUITE, METHOD, KEY, FAILURE,
                                              {"compose", "chooser", "save", "cancel", "cleanup"},
                                              command_status=args.command_status, capture_to_eof=args.capture_to_eof)
+            if result == "unknown" and args.command_status == 0 and args.capture_to_eof:
+                result = "export-" + negative_kind(capture)
         else:
             result = verify(capture, saf_process=args.saf_process)
     except (OSError, ValueError):

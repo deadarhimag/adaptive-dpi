@@ -60,7 +60,7 @@ ci_progress hosted-export done "$progress_stage" || true
 
 # The ordinary target-APK instrumentation has finished. The second runner
 # lives under the test UID so that the original MainActivity can actually die.
-stage=unknown
+stage=saf-registration
 progress_stage=saf-registration
 ci_progress hosted-export start "$progress_stage" || true
 [[ "$user" == 0 ]]
@@ -69,6 +69,7 @@ registration="$private/saf-process.registration"
 timeout 10s "$adb" -s "$serial" shell pm list instrumentation | head -c 65537 >"$registration"
 python3 -B "$verifier" --saf-registration "$registration"
 ci_progress hosted-export done "$progress_stage" || true
+stage=saf-process
 progress_stage=saf-process
 ci_progress hosted-export start "$progress_stage" || true
 timeout 10s "$adb" -s "$serial" shell am force-stop --user "$user" "$app"
@@ -77,12 +78,21 @@ timeout -k 3s 150s "$adb" -s "$serial" shell am instrument --user "$user" -w -r 
   -e class 'org.adaptivedpi.android.HostedSafProcessInstrumentedTest#returnsFromOpenTransportPickerAfterProcessDeath' \
   "$test_app/$observer" 2>"$private/saf-process.stderr" | head -c 65537 >"$saf_capture"
 ci_progress hosted-export done "$progress_stage" || true
-stage=verification
+stage=saf-verification
 progress_stage=saf-verification
 ci_progress hosted-export start "$progress_stage" || true
-[[ "$(python3 -B "$verifier" --saf-process "$saf_capture")" == RETURNED_TO_NEW_PROCESS_OLD_SNAPSHOT_UNAVAILABLE_FRESH_SAVE ]]
+saf_status=0
+saf_result=$(python3 -B "$verifier" --saf-process "$saf_capture") || saf_status=$?
+if (( saf_status != 0 )) || [[ "$saf_result" != RETURNED_TO_NEW_PROCESS_OLD_SNAPSHOT_UNAVAILABLE_FRESH_SAVE ]]; then
+  if (( saf_status == 1 )); then
+    stage=$(python3 -B "$verifier" --saf-diagnosis "$saf_capture") || stage=saf-verification
+  fi
+  if (( saf_status == 0 )); then saf_status=1; fi
+  exit "$saf_status"
+fi
 ci_progress hosted-export done "$progress_stage" || true
 
+stage=late-pair
 progress_stage=result
 ci_progress hosted-export start "$progress_stage" || true
 check_installed "$app" "$QUALIFIED_APP_SHA256"
