@@ -130,9 +130,14 @@ class BuildAndDiagnosticsUiTest {
     fun individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel() {
         val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
         val reportDialog = isDialog() and hasAnyDescendant(hasText(string(R.string.diagnostic_code_save_failed)))
-        val technical = hasAnyAncestor(reportDialog) and
+        val inReport = hasAnyAncestor(reportDialog)
+        val exportDialog = isDialog() and
+            hasAnyDescendant(hasText(string(R.string.diagnostic_export_error)) and !hasClickAction())
+        val inExport = hasAnyAncestor(exportDialog)
+        val technical = inReport and
             hasText(string(R.string.diagnostic_technical)) and hasClickAction() and isEnabled()
         var eventId: UUID? = null
+        var newerEventId: UUID? = null
         VpnDiagnostics.record(DiagnosticCode.SaveFailed)
         try {
             // Публикация события может опережать появление диалога в семантике Compose.
@@ -143,18 +148,37 @@ class BuildAndDiagnosticsUiTest {
                 eventId = event.id
                 compose.onAllNodes(technical).fetchSemanticsNodes().size == 1
             }
+            val originalId = checkNotNull(eventId)
+            val originalReport = hasText(originalId.toString(), substring = true)
             compose.onNode(technical).performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_export_error)).performScrollTo().performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.diagnostic_share)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.cancel)).performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_preview)).assertExists()
+            compose.onNode(inReport and originalReport).assertExists()
+            compose.onNode(inReport and hasText(string(R.string.diagnostic_export_error)) and hasClickAction())
+                .performScrollTo().performClick()
+            compose.onNode(inExport and hasText(string(R.string.diagnostic_save))).assertIsDisplayed()
+            compose.onNode(inExport and hasText(string(R.string.diagnostic_share))).assertIsDisplayed()
+
+            val beforeNewEvent = VpnDiagnostics.events.value.map { it.id }.toSet()
+            VpnDiagnostics.record(DiagnosticCode.ShareFailed)
+            compose.waitUntil(timeoutMillis = 5_000) {
+                val entries = VpnDiagnostics.errorHistory.value.entries
+                val newer = entries.firstOrNull {
+                    it.id !in beforeNewEvent && it.code == DiagnosticCode.ShareFailed && !it.acknowledged
+                } ?: return@waitUntil false
+                newerEventId = newer.id
+                entries.indexOfFirst { it.id == originalId && !it.acknowledged } > entries.indexOf(newer)
+            }
+            val newerReport = hasText(checkNotNull(newerEventId).toString(), substring = true)
+            // MainActivity собирает именно errorHistory. Дожидаемся обработки обновления перед Cancel.
+            compose.waitForIdle()
+            compose.onNode(inExport and hasText(string(R.string.cancel))).performClick()
+            compose.onNode(inReport and hasText(string(R.string.diagnostic_preview))).assertExists()
+            compose.onNode(inReport and originalReport).assertExists()
+            compose.onNode(hasAnyAncestor(isDialog()) and newerReport).assertDoesNotExist()
         } finally {
-            eventId?.let { id ->
-                VpnDiagnostics.acknowledge(id)
-                compose.waitUntil(timeoutMillis = 5_000) {
-                    VpnDiagnostics.events.value.none { it.id == id && !it.acknowledged }
-                }
+            val recorded = listOfNotNull(eventId, newerEventId)
+            recorded.forEach(VpnDiagnostics::acknowledge)
+            compose.waitUntil(timeoutMillis = 5_000) {
+                VpnDiagnostics.events.value.none { it.id in recorded && !it.acknowledged }
             }
         }
     }
