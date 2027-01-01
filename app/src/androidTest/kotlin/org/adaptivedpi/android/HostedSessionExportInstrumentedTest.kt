@@ -11,15 +11,20 @@ import android.net.InetAddresses
 import android.os.Build
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
@@ -66,7 +71,7 @@ class HostedSessionExportInstrumentedTest {
             check(VpnController.state.value == VpnState.Idle)
             click(R.string.settings)
             click(R.string.developer_title)
-            compose.onNode(hasSetTextAction() and hasText("com.android.chrome", substring = true))
+            visibleAction(hasSetTextAction() and hasText("com.android.chrome", substring = true))
                 .performTextReplacement(testApp)
             click(R.string.vpn_app_transport_start)
             acceptHostedVpnConsentAndReturn(application, automation, ui)
@@ -181,8 +186,16 @@ class HostedSessionExportInstrumentedTest {
 
     private fun click(id: Int, inDialog: Boolean = false) {
         val target = if (inDialog) action(id) and hasAnyAncestor(sessionDialog()) else action(id)
+        visibleAction(target).performClick()
+    }
+
+    private fun visibleAction(target: SemanticsMatcher): SemanticsNodeInteraction {
         compose.waitUntil(12_000) { compose.onAllNodes(target).fetchSemanticsNodes().size == 1 }
-        compose.onNode(target).performClick()
+        val node = compose.onNode(target)
+        if (hasAnyAncestor(hasScrollAction()).matches(node.fetchSemanticsNode())) {
+            node.performScrollTo()
+        }
+        return node.assertIsDisplayed()
     }
 
     private fun openSession(session: UUID) {
