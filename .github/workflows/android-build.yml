@@ -201,6 +201,13 @@ jobs:
                 steps.device_tests.outputs.basic_failure_phase == 'post-verification' && '-phase-post-verification' ||
                 steps.device_tests.outputs.basic_failure_phase == 'resource-release' && '-phase-resource-release' || ''
                 ) || ''
+              }}${{
+                steps.device_tests.outcome == 'failure' &&
+                steps.device_tests.outputs.basic_failure_phase == 'instrumentation' &&
+                steps.device_tests.outputs.basic_failure_operation == 'gradle' && (
+                  steps.device_tests.outputs.basic_gradle_result == 'no-junit' && '-no-junit' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed' && '-junit-test-failed' || ''
+                ) || ''
               }}
           path: |
             ${{ runner.temp }}/tun-ci/

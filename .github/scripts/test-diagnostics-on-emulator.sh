@@ -16,7 +16,7 @@ elif [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true ]]; then
 fi
 
 report_android_failure_phase() {
-  local status=$1 phase=$2 head
+  local status=$1 phase=$2 head connected_kind
   if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
     return 0
   fi
@@ -35,6 +35,15 @@ report_android_failure_phase() {
             { printf 'basic_failure_operation=%s\n' "$basic_failure_operation" >> "$basic_phase_output"; } 2>/dev/null || true
             ;;
         esac
+        if [[ "$basic_failure_operation" == gradle ]] &&
+            connected_kind=$(python3 -B .github/scripts/verify-android-test-results.py --connected-failure-kind \
+              app/build/outputs/androidTest-results/connected 2>/dev/null); then
+          case "$connected_kind" in
+            no-junit|junit-test-failed)
+              { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
+              ;;
+          esac
+        fi
       fi
     fi
     if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then

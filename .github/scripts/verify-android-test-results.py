@@ -1,6 +1,8 @@
 import argparse
 import json
+import os
 import re
+import stat
 from collections import Counter
 from pathlib import Path
 from xml.etree import ElementTree
@@ -151,6 +153,80 @@ def selected_methods():
             {**CLASSES, DIAGNOSTICS_CLASS: DIAGNOSTICS_METHODS}.items() for method in methods]
 
 
+def connected_failure_kind(results):
+    """Project current Basic JUnit evidence without emitting test names or payloads."""
+    try:
+        mode = results.lstat().st_mode
+    except FileNotFoundError:
+        return "no-junit"
+    if not stat.S_ISDIR(mode):
+        return None
+
+    def unreadable(error):
+        raise error
+
+    expected = set(selected_methods())
+    seen = set()
+    report_count = 0
+    remaining = 4 * 1024 * 1024
+    test_failed = False
+    directory_count = 0
+    for directory, children, files in os.walk(results, onerror=unreadable):
+        directory_count += 1
+        if directory_count > 64 or any((Path(directory) / child).is_symlink() for child in children):
+            return None
+        for name in files:
+            if not (name.startswith("TEST-") and name.endswith(".xml")):
+                continue
+            report_count += 1
+            report = Path(directory) / name
+            if report_count > len(expected) or not stat.S_ISREG(report.lstat().st_mode):
+                return None
+            with report.open("rb") as stream:
+                payload = stream.read(remaining + 1)
+            remaining -= len(payload)
+            if remaining < 0:
+                return None
+            document = payload.decode("utf-8-sig")
+            if "<!DOCTYPE" in document:
+                return None
+            root = ElementTree.fromstring(document)
+            if root.tag not in ("testsuite", "testsuites"):
+                return None
+            suites = [root] if root.tag == "testsuite" else root.findall("testsuite")
+            if (not suites or len(suites) != sum(1 for _ in root.iter("testsuite"))
+                    or sum(len(suite.findall("testcase")) for suite in suites) != sum(1 for _ in root.iter("testcase"))):
+                return None
+            document_totals = Counter()
+            for suite in suites:
+                cases = suite.findall("testcase")
+                outcomes = {"failure": 0, "error": 0, "skipped": 0}
+                for case in cases:
+                    selector = f'{case.attrib["classname"]}#{case.attrib["name"]}'
+                    tags = [child.tag for child in case]  # Attributes and payloads of outcome elements are unused.
+                    if selector not in expected or selector in seen or len(tags) > 1 or any(tag not in outcomes for tag in tags):
+                        return None
+                    seen.add(selector)
+                    for tag in tags:
+                        outcomes[tag] += 1
+                totals = {"tests": len(cases), "failures": outcomes["failure"],
+                          "errors": outcomes["error"], "skipped": outcomes["skipped"]}
+                if any(suite.get(key) != str(value) for key, value in totals.items()):
+                    return None
+                document_totals.update(totals)
+                test_failed |= bool(outcomes["failure"] or outcomes["error"])
+            if root.tag == "testsuites" and any(
+                key in root.attrib and root.get(key) != str(value)
+                for key, value in document_totals.items()
+            ):
+                return None
+    if report_count == 0:
+        return "no-junit"
+    if seen == expected and test_failed:
+        return "junit-test-failed"
+    return None
+
+
 def verify_cache_ready(results, release, outcome):
     cases, failures = read_completed_cases(results, for_dependency_cache=True)
     if outcome not in ("success", "failure") or (outcome == "failure") != bool(failures):
@@ -168,6 +244,7 @@ def main():
     parser = argparse.ArgumentParser()
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument("--filter", action="store_true")
+    mode.add_argument("--connected-failure-kind", type=Path, metavar="RESULTS")
     mode.add_argument("--cache-ready", nargs=3, metavar=("RESULTS", "RELEASE", "OUTCOME"))
     parser.add_argument("paths", nargs="*", type=Path)
     args = parser.parse_args()
@@ -183,6 +260,16 @@ def main():
                 selectors.append(class_name)
         selectors.extend(f"{DIAGNOSTICS_CLASS}#{method}" for method in DIAGNOSTICS_METHODS)
         print(",".join(selectors))
+        return
+    if args.connected_failure_kind is not None:
+        if args.paths:
+            parser.error("--connected-failure-kind accepts only the results directory")
+        try:
+            kind = connected_failure_kind(args.connected_failure_kind)
+        except (OSError, ValueError, KeyError, ElementTree.ParseError):
+            kind = None
+        if kind is not None:
+            print(kind)
         return
     if args.cache_ready is not None:
         if args.paths:
