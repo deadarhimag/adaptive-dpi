@@ -475,6 +475,7 @@ cleanup() {
     fi
   fi
   if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then
+    local released=true
     if [[ -n "$emulator_pid" ]]; then
       kill "$emulator_pid" 2>/dev/null || true
       for ((tick=0; tick<50; tick++)); do
@@ -483,16 +484,19 @@ cleanup() {
       done
       if jobs -p | grep -Fxq "$emulator_pid"; then kill -KILL "$emulator_pid" 2>/dev/null || true; fi
       wait "$emulator_pid" 2>/dev/null || true
-      bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || status=1
     fi
     if [[ -n "$qualification_avd_dir" ]]; then
       if [[ "$qualification_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$qualification_avd_dir" ]] ||
           ! timeout -k 2s 20s rm -rf -- "$qualification_avd_dir" ||
           [[ -e "$qualification_avd_dir" || -L "$qualification_avd_dir" ]]; then
-        status=1
+        released=false
       fi
     fi
-    exit "$status"
+    if $released && bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 &&
+        printf '%s\n' 'qualification_cleanup pass' > "$log_dir/qualification-cleanup"; then
+      exit "$status"
+    fi
+    exit 1
   fi
   if [[ -n "$emulator_pid" ]]; then
     kill "$emulator_pid" 2>/dev/null || true

@@ -351,12 +351,16 @@ jobs:
           cat "$D01_HANDOFF/apks.sha256"
 
       - name: Удалить закрытые данные проверки D01
+        id: d01_handoff_cleanup
         if: ${{ always() && steps.d01_pair.outcome == 'success' }}
         env:
           D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
         run: |
           case "$D01_HANDOFF" in
-            "$RUNNER_TEMP"/d01-handoff.????????) rm -rf -- "$D01_HANDOFF" ;;
+            "$RUNNER_TEMP"/d01-handoff.????????)
+              [[ ! -L "$D01_HANDOFF" ]] && rm -rf -- "$D01_HANDOFF" &&
+                [[ ! -e "$D01_HANDOFF" && ! -L "$D01_HANDOFF" ]]
+              ;;
             *) exit 1 ;;
           esac
 
@@ -401,6 +405,7 @@ jobs:
           if-no-files-found: error
 
       - name: Удалить временный CI debug keystore
+        id: debug_keystore_cleanup
         if: always() && env.ANDROID_CI_DEBUG_KEYSTORE_PATH != ''
         run: |
           rm -f -- "$ANDROID_CI_DEBUG_KEYSTORE_PATH"
@@ -442,6 +447,11 @@ jobs:
 
       - name: Подготовить Node.js 24 для адресной проверки BlockingAdmission
         id: android_qualification_node
+        if: >-
+          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+              && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || (steps.apk.outcome == 'skipped' && steps.extended_transport_tests.outcome == 'failure')) }}
         uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -449,37 +459,40 @@ jobs:
 
       - name: Проверить адресный BlockingAdmission на подписанной паре
         id: blocking_admission
+        if: ${{ !cancelled() && steps.android_qualification_node.outcome == 'success' }}
         timeout-minutes: 12
         env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
           QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
           QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
           QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
           QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
-        run: |
-          set -euo pipefail
-          umask 077
-          private=$(mktemp -d "$RUNNER_TEMP/blocking-admission-private.XXXXXXXX")
-          trap 'rm -rf -- "$private"' EXIT
-          trap 'exit 130' INT
-          trap 'exit 143' TERM
-          if ! ADAPTIVE_BLOCKING_RESULTS_DIR="$private" \
-              bash .github/scripts/test-diagnostics-on-emulator.sh --blocking-admission >"$private/runner.log" 2>&1 ||
-             ! cmp -s "$private/component-result" <(printf '%s\n' 'BlockingAdmission COMPONENT_POLICY api=34 abi=x86_64'); then
-            echo '::error title=BlockingAdmission::Адресная компонентная проверка не подтверждена.'
-            exit 1
-          fi
-          rm -rf -- "$private"
-          trap - EXIT INT TERM
-          printf 'BlockingAdmission COMPONENT_POLICY api=34 abi=x86_64 checkout=%s tree=%s run=%s attempt=%s\n' \
-            "$GITHUB_SHA" "$QUALIFIED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+        run: bash .github/scripts/qualify-hosted-android.sh --blocking-admission
 
       - name: Проверить первое окно приложения, системные панели и RTL
         id: startup_appearance
-        if: ${{ !cancelled() && steps.apk.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
+              && steps.blocking_admission.outputs.qualification_cleanup == 'pass' }}
         timeout-minutes: 12
         env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
           QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
           QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
           QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
           QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
-        run: bash .github/scripts/qualify-hosted-appearance.sh
+        run: bash .github/scripts/qualify-hosted-android.sh --appearance-qualification
