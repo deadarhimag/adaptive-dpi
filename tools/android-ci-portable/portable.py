@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tomllib
+import xml.etree.ElementTree as ET
 
 HERE = Path(__file__).resolve().parent
 LOCK = json.loads((HERE / "baseline.json").read_text(encoding="utf-8"))
@@ -182,9 +183,114 @@ def quick(repo, full=False):
     return 0 if ok else 1
 
 
+def _git(repo, *args):
+    if not repo:
+        raise ValueError("Укажите доверенный репозиторий.")
+    result = subprocess.run(["git", "-C", str(repo), *args], timeout=30, capture_output=True)
+    if result.returncode:
+        raise ValueError("Не удалось прочитать локальный объект Git.")
+    return result.stdout
+
+
+def changed(repo, base, head):
+    trees = []
+    for oid in (base, head):
+        if not re.fullmatch(r"[a-fA-F0-9]{40}", oid):
+            raise ValueError("Требуется полный SHA коммита или дерева.")
+        trees.append(_git(repo, "rev-parse", "--verify", oid + "^{tree}").decode("ascii").strip())
+    data = _git(repo, "diff", "--no-ext-diff", "--no-textconv", "--no-renames",
+                "--name-only", "-z", *trees, "--")
+    return trees, [p.decode("utf-8") for p in data.split(b"\0") if p]
+
+
+def plan(paths):
+    """Результат только расширяет подбор проверок. Матрица TESTING сохраняет приоритет."""
+    layers = {f"L{i}": set() for i in range(5)}
+    if not paths:
+        return layers
+    layers["L0"].add("diff-check и сверка зависимостей")
+    layers["L4"].add("матрица TESTING для PR и push")
+    for path in paths:
+        if path == "docs/ANDROID_PHYSICAL_TESTING_RU.md":
+            layers["L2"].add("состав debug-поставки")
+        elif path.endswith(".md") or path.startswith("docs/") or path == "LICENSE":
+            layers["L0"].add("ссылки и соответствие документации")
+            continue
+        elif path.startswith("tools/android-ci-portable/"):
+            layers["L1"].add("tools/android-ci-portable/selftest.py")
+            continue
+        elif path.startswith("scripts/tests/"):
+            layers["L1"].add("scripts/tests")
+            continue
+        elif path.startswith(".github/"):
+            layers["L1"].add("portable quick и host")
+        module = path.split("/", 1)[0]
+        if module not in {"app", "designsystem", "vpn", "engine"}:
+            layers["L1"].add("проверить полный охват по матрице")
+        else:
+            layers["L1"].add(":engine:test" if module == "engine" else f":{module}:testDebugUnitTest")
+        layers["L0"].add("scripts/tests/test_architecture_contract.py")
+        layers["L1"].add("testDebugUnitTest :engine:test")
+        layers["L2"].update(("lint и сборка APK", "AndroidTest XML и проверка DEX"))
+        if path.endswith((".c", ".h", ".cpp", ".mk")) or "CMakeLists" in path:
+            layers["L2"].add("NDK для целевых ABI")
+        layers["L3"].add("проверить применимые сценарии AVD")
+        if "Export" in path or "Saf" in path or "Diagnostic" in path:
+            layers["L3"].add("проверить экспорт и SAF")
+    return layers
+
+
+def verify_manifest(source, packaged, gradle):
+    """Сверка declared instrumentation и основной регистрации, которую добавляет AGP."""
+    def setting(key):
+        values = re.findall(r'(?m)^\s*' + key + r'\s*=\s*"([^"]+)"\s*$', gradle)
+        if len(values) != 1:
+            raise ValueError("Неоднозначная настройка Android Gradle.")
+        return values[0]
+
+    def read(data):
+        try:
+            root = ET.fromstring(data)
+        except ET.ParseError:
+            raise ValueError("Повреждён AndroidTest XML.") from None
+        if root.tag != "manifest":
+            raise ValueError("Ожидался manifest.")
+        ns = "{http://schemas.android.com/apk/res/android}"
+        registrations = {}
+        for element in root.findall("instrumentation"):
+            name, target = (element.get(ns + key) for key in ("name", "targetPackage"))
+            if not name or not target or name in registrations:
+                raise ValueError("Неполная или повторная регистрация.")
+            registrations[name] = target
+        return root.get("package"), registrations
+
+    app, runner = setting("applicationId"), setting("testInstrumentationRunner")
+    _, expected = read(source)
+    if expected.setdefault(runner, app) != app:
+        raise ValueError("Целевой пакет основного runner расходится с Gradle.")
+    package, actual = read(packaged)
+    if package != app + ".test" or actual != expected:
+        raise ValueError("Регистрации итогового AndroidTest XML расходятся с исходниками.")
+    return len(actual)
+
+
+def check_output(repo, head, output):
+    if not re.fullmatch(r"[a-fA-F0-9]{40}", head):
+        raise ValueError("Требуется полный SHA.")
+    tree = _git(repo, "rev-parse", "--verify", head + "^{tree}").decode("ascii").strip()
+    source = _git(repo, "show", tree + ":app/src/androidTest/AndroidManifest.xml")
+    gradle = _git(repo, "show", tree + ":app/build.gradle.kts").decode("utf-8")
+    return tree, verify_manifest(source, Path(output).read_bytes(), gradle)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest="action", required=True)
+    for action in ("plan", "manifest"):
+        p = sub.add_parser(action)
+        p.add_argument("--repo")
+        p.add_argument("--head", required=True)
+        p.add_argument("--base" if action == "plan" else "--xml", required=True)
     for name in ("doctor", "setup", "quick", "host"):
         p = sub.add_parser(name)
         p.add_argument("--repo")
@@ -198,6 +304,15 @@ def main():
         if name == "setup":
             p.add_argument("--apply", action="store_true")
     args = parser.parse_args()
+    if args.action == "plan":
+        trees, paths = changed(bind(args.repo, "ADPI_REPO"), args.base, args.head)
+        print(json.dumps({"trees": trees, "count": len(paths), "suggested": {
+            k: sorted(v) for k, v in plan(paths).items()}}, ensure_ascii=False))
+        return 0
+    if args.action == "manifest":
+        tree, count = check_output(bind(args.repo, "ADPI_REPO"), args.head, args.xml)
+        print("AndroidTest XML", tree, "PASS", count)
+        return 0
     if args.action in ("quick", "host"):
         return quick(bind(args.repo, "ADPI_REPO"), args.action == "host")
     jdk = bind(args.jdk, "ADPI_JDK", "JAVA_HOME")
