@@ -477,7 +477,7 @@ class MainActivity : AppCompatActivity() {
 
     private fun shareDiagnostic(event: DiagnosticEvent) {
         if (!diagnosticAvailable(event)) return
-        shareReport(DiagnosticExports.fileName(event), event.report())
+        shareReport(requireRecipientSelection = true) { DiagnosticExports.shareIntent(applicationContext, event) }
     }
 
     private fun diagnosticAvailable(event: DiagnosticEvent): Boolean {
@@ -489,11 +489,13 @@ class MainActivity : AppCompatActivity() {
     private fun shareReport(fileName: String, report: String) =
         shareReport { DiagnosticExports.shareIntent(applicationContext, fileName, report) }
 
-    private fun shareReport(buildSendIntent: suspend () -> Intent) {
+    private fun shareReport(requireRecipientSelection: Boolean = false, buildSendIntent: suspend () -> Intent) {
         lifecycleScope.launch {
             try {
                 val send = withContext(Dispatchers.IO) { buildSendIntent() }
-                startActivity(DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share)))
+                val chooser = DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share))
+                if (requireRecipientSelection) chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false)
+                startActivity(chooser)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

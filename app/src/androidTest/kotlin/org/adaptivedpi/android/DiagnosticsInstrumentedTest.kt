@@ -189,8 +189,9 @@ class DiagnosticsInstrumentedTest {
                     assertTrue(retained.await(4, TimeUnit.SECONDS))
                     scenario.onActivity { activity ->
                         val fileName = DiagnosticExports.COMBINED_FILE_NAME
-                        activity.javaClass.getDeclaredMethod("requestSave", String::class.java, String::class.java)
-                            .apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:$name", fileName)
+                        activity.javaClass.getDeclaredMethod(
+                            "requestSave", String::class.java, String::class.java, List::class.java
+                        ).apply { isAccessible = true }.invoke(activity, "snapshot:$fileName:$name", fileName, null)
                     }
                     await {
                         var received = false

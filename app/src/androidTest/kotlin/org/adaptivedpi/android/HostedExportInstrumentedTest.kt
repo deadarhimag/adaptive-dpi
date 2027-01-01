@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
+import android.os.SystemClock
+import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasAnyDescendant
@@ -80,7 +82,7 @@ class HostedExportInstrumentedTest {
             exportAction(R.string.diagnostic_share)
             val chooser = setOf("android", "com.android.intentresolver", "com.google.android.intentresolver")
             ui.awaitPackage(chooser)
-            ui.clickLabel(chooser, HostedDiagnosticShareActivity.LABEL)
+            clickHostedShareRecipient(ui, chooser)
             val receipt = checkNotNull(receipts.poll(12, TimeUnit.SECONDS)) { "The local share recipient did not read the file" }
             assertEquals(suggestedName, receipt.getStringExtra("name"))
             assertTrue("The chooser delivered different report bytes", hostedReportDigest(payload) == receipt.getStringExtra("digest"))
@@ -206,4 +208,29 @@ class HostedExportInstrumentedTest {
         compose.runOnIdle { ViewModelProvider(compose.activity)[DiagnosticSnapshotPreparation::class.java].busy }
 
     private fun string(id: Int) = compose.activity.getString(id)
+}
+
+private fun clickHostedShareRecipient(ui: HostedSystemUi, chooser: Set<String>) {
+    var nextScroll = 0L
+    val expand = AccessibilityAction.ACTION_EXPAND.id
+    val forward = AccessibilityAction.ACTION_SCROLL_FORWARD.id
+    val recipient = HostedSystemUi.await("Share recipient did not appear in the system chooser") {
+        ui.find(chooser) {
+            it.text?.toString() == HostedDiagnosticShareActivity.LABEL ||
+                it.contentDescription?.toString() == HostedDiagnosticShareActivity.LABEL
+        } ?: run {
+            val now = SystemClock.uptimeMillis()
+            if (now >= nextScroll) {
+                val moved = ui.find(chooser) { node ->
+                    val actions = node.actionList
+                    (actions.any { it.id == expand } && node.performAction(expand)) ||
+                        (node.isScrollable && actions.any { it.id == forward } && node.performAction(forward))
+                }
+                // Give an accepted drawer expansion or scroll time to update the visible list.
+                if (moved != null) nextScroll = now + 500
+            }
+            null
+        }
+    }
+    ui.click(recipient, chooser)
 }
