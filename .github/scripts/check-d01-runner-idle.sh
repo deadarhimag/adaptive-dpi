@@ -8,7 +8,7 @@ blocked() {
 }
 
 serial_state() {
-  local seconds=$1 serial=${2:-emulator-5556} result status=0
+  local seconds=$1 serial=${2:-emulator-5556} qualification_serial=${3:-} result status=0
   local -a codes
   result=$(
     if timeout "${seconds}s" "$ANDROID_HOME/platform-tools/adb" devices 2>/dev/null | python3 -c '
@@ -34,6 +34,7 @@ states = {
     b"recovery", b"rescue", b"sideload", b"bootloader", b"host", b"detached",
 }
 seen = set()
+qualification_serial = sys.argv[2].encode("ascii")
 result = "adb-absent"
 for row in rows:
     if not row.strip():
@@ -47,8 +48,10 @@ for row in rows:
     seen.add(serial)
     if serial == sys.argv[1].encode("ascii"):
         result = {b"device": "adb-serial-device", b"offline": "adb-serial-offline"}.get(state[0], "adb-serial-other")
+if result == "adb-absent" and qualification_serial in seen:
+    result = "adb-qualification-serial"
 print(result)
-' "$serial" 2>/dev/null; then
+' "$serial" "$qualification_serial" 2>/dev/null; then
       exit 0
     else
       codes=("${PIPESTATUS[@]}")
@@ -69,9 +72,16 @@ if [[ "${1:-}" == --basic-serial-state ]]; then
   exit "$?"
 fi
 
+qualification_serial=
 case "${1:-}" in
   '') wait_seconds=0 ;;
   --wait-for-extended-serial) wait_seconds=8 ;;
+  --qualification-idle|--wait-for-qualification-idle)
+    [[ $# == 1 ]] || blocked adb-invalid
+    qualification_serial=emulator-5558
+    wait_seconds=0
+    if [[ "$1" == --wait-for-qualification-idle ]]; then wait_seconds=8; fi
+    ;;
   *) blocked adb-invalid ;;
 esac
 [[ -n "${ANDROID_HOME:-}" ]] || blocked adb-query
@@ -84,7 +94,7 @@ while :; do
     (( remaining > 0 )) || blocked "$adb_result"
     if (( remaining < query_seconds )); then query_seconds=$remaining; fi
   fi
-  observed=$(serial_state "$query_seconds") || {
+  observed=$(serial_state "$query_seconds" emulator-5556 "$qualification_serial") || {
     case "$observed" in adb-query|adb-invalid) blocked "$observed" ;; *) blocked adb-invalid ;; esac
   }
   case "$observed" in
@@ -92,7 +102,11 @@ while :; do
       if [[ "$adb_result" != adb-absent ]]; then adb_result=adb-disappeared; fi
       break
       ;;
-    adb-serial-device|adb-serial-offline|adb-serial-other) adb_result=$observed ;;
+    adb-qualification-serial) adb_result=$observed ;;
+    adb-serial-device|adb-serial-offline|adb-serial-other)
+      [[ -z "$qualification_serial" ]] || blocked "$observed"
+      adb_result=$observed
+      ;;
     *) blocked adb-invalid ;;
   esac
   (( SECONDS < deadline )) || blocked "$adb_result"
