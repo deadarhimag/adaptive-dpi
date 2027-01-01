@@ -441,6 +441,7 @@ jobs:
           PY
 
       - name: Подготовить Node.js 24 для адресной проверки BlockingAdmission
+        id: android_qualification_node
         uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -471,3 +472,14 @@ jobs:
           trap - EXIT INT TERM
           printf 'BlockingAdmission COMPONENT_POLICY api=34 abi=x86_64 checkout=%s tree=%s run=%s attempt=%s\n' \
             "$GITHUB_SHA" "$QUALIFIED_TREE" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+
+      - name: Проверить первое окно приложения, системные панели и RTL
+        id: startup_appearance
+        if: ${{ !cancelled() && steps.apk.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        timeout-minutes: 12
+        env:
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-appearance.sh

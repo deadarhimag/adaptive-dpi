@@ -68,17 +68,21 @@ d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
 scope_avd_dir=
-blocking_avd_dir=
+qualification_avd_dir=
 basic_avd_dir=
 basic_release=false
 case "$mode" in
   baseline) avd_name=diagnostics-ci; port=5554; log_dir="${RUNNER_TEMP:?}/tun-ci" ;;
   --extended) avd_name=transport-ci; port=5556; log_dir="${RUNNER_TEMP:?}/tun-ci-extended" ;;
   --scope) avd_name=application-scope-ci; port=5560; log_dir="${ADAPTIVE_SCOPE_RESULTS_DIR:?}" ;;
-  --blocking-admission)
-    avd_name=blocking-admission-ci
+  --blocking-admission|--appearance-qualification)
+    avd_name=addressed-qualification-ci
     port=5558
-    log_dir="${ADAPTIVE_BLOCKING_RESULTS_DIR:?}"
+    if [[ "$mode" == --blocking-admission ]]; then
+      log_dir="${ADAPTIVE_BLOCKING_RESULTS_DIR:?}"
+    else
+      log_dir="${ADAPTIVE_APPEARANCE_DIR:?}"
+    fi
     ;;
   --d01)
     avd_name=d01-ci
@@ -450,7 +454,7 @@ cleanup() {
     python3 .github/scripts/project-extended-tcp-read.py \
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
-  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --blocking-admission ]]; then
+  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --blocking-admission && "$mode" != --appearance-qualification ]]; then
     { printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"; } 2>/dev/null || true
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
@@ -470,7 +474,7 @@ cleanup() {
       tail -n 100 "$log_dir/android.log" >&2 || true
     fi
   fi
-  if [[ "$mode" == --blocking-admission ]]; then
+  if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then
     if [[ -n "$emulator_pid" ]]; then
       kill "$emulator_pid" 2>/dev/null || true
       for ((tick=0; tick<50; tick++)); do
@@ -481,10 +485,10 @@ cleanup() {
       wait "$emulator_pid" 2>/dev/null || true
       bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || status=1
     fi
-    if [[ -n "$blocking_avd_dir" ]]; then
-      if [[ "$blocking_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$blocking_avd_dir" ]] ||
-          ! timeout -k 2s 20s rm -rf -- "$blocking_avd_dir" ||
-          [[ -e "$blocking_avd_dir" || -L "$blocking_avd_dir" ]]; then
+    if [[ -n "$qualification_avd_dir" ]]; then
+      if [[ "$qualification_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$qualification_avd_dir" ]] ||
+          ! timeout -k 2s 20s rm -rf -- "$qualification_avd_dir" ||
+          [[ -e "$qualification_avd_dir" || -L "$qualification_avd_dir" ]]; then
         status=1
       fi
     fi
@@ -578,7 +582,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$mode" == --blocking-admission ]]; then
+if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
   bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
@@ -591,7 +595,7 @@ sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить �
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
 if [[ "$mode" == --scope ]]; then scope_avd_dir=$ANDROID_AVD_HOME; fi
-if [[ "$mode" == --blocking-admission ]]; then blocking_avd_dir=$ANDROID_AVD_HOME; fi
+if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then qualification_avd_dir=$ANDROID_AVD_HOME; fi
 if $basic_release; then basic_avd_dir=$ANDROID_AVD_HOME; fi
 export ANDROID_AVD_HOME
 if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
@@ -637,6 +641,9 @@ timeout 10s "$adb" -s "$serial" logcat -b main -G 2M || echo '::warning::Не у
 "$adb" -s "$serial" shell settings put global hide_error_dialogs 1 || fail "ADB не смог скрыть диалоги ошибок на $serial."
 if [[ "$mode" == --blocking-admission ]]; then
   bash .github/scripts/run-blocking-admission-on-emulator.sh "$adb" "$serial" "$log_dir"
+  exit
+elif [[ "$mode" == --appearance-qualification ]]; then
+  bash .github/scripts/run-startup-appearance-on-emulator.sh "$adb" "$serial" "$log_dir"
   exit
 fi
 "$adb" -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
