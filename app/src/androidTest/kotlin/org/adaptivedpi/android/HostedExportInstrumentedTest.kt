@@ -85,7 +85,7 @@ class HostedExportInstrumentedTest {
             clickHostedShareRecipient(ui, chooser)
             val receipt = checkNotNull(receipts.poll(12, TimeUnit.SECONDS)) { "The local share recipient did not read the file" }
             assertEquals(suggestedName, receipt.getStringExtra("name"))
-            assertTrue("The chooser delivered different report bytes", hostedReportDigest(payload) == receipt.getStringExtra("digest"))
+            assertTrue("The chooser delivered different report bytes", HostedDiagnosticShareActivity.reportDigest(payload) == receipt.getStringExtra("digest"))
             assertEquals(payload.size, receipt.getIntExtra("length", -1))
             val recipientUid = context.packageManager.getApplicationInfo(instrumentation.context.packageName, 0).uid
             assertTrue("The recipient must run under a separate UID", recipientUid != context.applicationInfo.uid)

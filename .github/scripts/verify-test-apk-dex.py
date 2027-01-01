@@ -10,7 +10,7 @@ from zipfile import BadZipFile, ZipFile
 
 
 PACKAGE = "Lorg/adaptivedpi/android/"
-STANDALONE = ("SafTestProvider", "AppTransportProbe")
+STANDALONE = ("SafTestProvider", "AppTransportProbe", "HostedDiagnosticShareActivity")
 TEST_ONLY = (*STANDALONE, "SafFixture", "SafFixtureInstrumentedTest", "DiagnosticDocumentRecoveryChecks")
 PLATFORM = ("Landroid/", "Ljava/", "Ljavax/", "Ldalvik/annotation/")
 INTRINSICS = "Lkotlin/jvm/internal/Intrinsics;"
