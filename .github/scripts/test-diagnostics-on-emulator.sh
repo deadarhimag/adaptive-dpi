@@ -492,7 +492,7 @@ cleanup() {
         released=false
       fi
     fi
-    if $released && bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 &&
+    if $released && bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 &&
         printf '%s\n' 'qualification_cleanup pass' > "$log_dir/qualification-cleanup"; then
       exit "$status"
     fi
@@ -592,7 +592,7 @@ if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]
   if [[ "$mode" == --appearance-qualification ]]; then
     printf '%s\n' guest >"$log_dir/appearance-failure-stage"
   fi
-  bash .github/scripts/check-d01-runner-idle.sh >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
+  bash .github/scripts/check-d01-runner-idle.sh --qualification-idle >/dev/null 2>&1 || fail 'The qualification AVD port is unavailable.'
 else
   "$sdk/sdkmanager" "emulator" "platform-tools" "$image" || fail "Не удалось установить системный образ $image."
 fi

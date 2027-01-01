@@ -200,6 +200,8 @@ class HostedAppearanceInstrumentedTest {
 
     private class StartupWindowProbe : ActivityLifecycleCallbacks {
         private var stopObserving: (() -> Unit)? = null
+        private var observedActivity: MainActivity? = null
+        private var observedDraw = false
         val firstDraw = CountDownLatch(1)
         var firstFrameBars: Bars? = null
             private set
@@ -207,7 +209,9 @@ class HostedAppearanceInstrumentedTest {
             private set
 
         override fun onActivityPostCreated(activity: Activity, savedInstanceState: Bundle?) {
-            if (activity !is MainActivity || beforeAttach != null) return
+            if (activity !is MainActivity || observedActivity != null || firstDraw.count == 0L) return
+            observedActivity = activity
+            observedDraw = false
             val window = activity.window
             val decor = window.decorView
             val appearance = (activity.application as AdaptiveDpiApplication).settings.appearance.value.value
@@ -237,15 +241,20 @@ class HostedAppearanceInstrumentedTest {
             }
             // Choreographer's animation callback precedes ViewRoot's draw traversal on this Looper.
             val sampleDraw = ViewTreeObserver.OnDrawListener {
-                drawSamples.record(vsync, bars(window))
-            }
-            val confirmDraw = Window.OnFrameMetricsAvailableListener { _, metrics, _ ->
-                if (metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) {
-                    // This callback confirms a rendered frame. Its live insets may belong to a later frame.
-                    firstFrameBars = drawSamples.confirm(metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP))
-                    close()
-                    firstDraw.countDown()
+                if (observedActivity === activity) {
+                    observedDraw = true
+                    drawSamples.record(vsync, bars(window))
                 }
+            }
+            val confirmDraw = Window.OnFrameMetricsAvailableListener { _, metrics, dropped ->
+                if (observedActivity !== activity || firstDraw.count == 0L) return@OnFrameMetricsAvailableListener
+                // A later visibility change can also report FIRST_DRAW_FRAME. Only the first
+                // delivered metric with no missing predecessor can confirm this window's first frame.
+                if (dropped == 0 && metrics.getMetric(FrameMetrics.FIRST_DRAW_FRAME) == 1L) {
+                    firstFrameBars = drawSamples.confirm(metrics.getMetric(FrameMetrics.VSYNC_TIMESTAMP))
+                }
+                close()
+                firstDraw.countDown()
             }
             stopObserving = {
                 choreographer.removeFrameCallback(frameClock)
@@ -268,7 +277,15 @@ class HostedAppearanceInstrumentedTest {
         override fun onActivityPaused(activity: Activity) = Unit
         override fun onActivityStopped(activity: Activity) = Unit
         override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) = Unit
-        override fun onActivityDestroyed(activity: Activity) = Unit
+        override fun onActivityDestroyed(activity: Activity) {
+            // A recreated Activity can be the first window actually drawn. Once the original
+            // window had an OnDraw, preserve its evidence and never substitute a later window.
+            if (observedActivity === activity && !observedDraw && firstDraw.count != 0L) {
+                observedActivity = null
+                beforeAttach = null
+                close()
+            }
+        }
     }
 
     private data class StartWindow(
