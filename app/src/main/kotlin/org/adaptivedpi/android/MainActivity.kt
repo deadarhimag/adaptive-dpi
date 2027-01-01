@@ -192,10 +192,12 @@ class MainActivity : AppCompatActivity() {
                         onStartApplicationTransport = { requestVpnStart(application = it) },
                         transport = VpnController.transport.collectAsStateWithLifecycle().value,
                         transportJournal = TransportDiagnostics.state.collectAsStateWithLifecycle().value,
+                        transportPreview = snapshotPreparation.transportPreview,
+                        transportPreparing = snapshotPreparation.transportPreparing,
+                        onPrepareTransportJournal = { snapshotPreparation.prepareTransportPreview() },
                         onSaveTransportJournal = ::requestSaveTransportJournal,
-                        onShareTransportJournal = {
-                            shareReport { DiagnosticExports.shareTransportJournal(applicationContext) }
-                        },
+                        onShareTransportJournal = ::requestShareTransportJournal,
+                        onCancelTransportJournal = { snapshotPreparation.takeTransportPreview(it) },
                         onStopVpn = VpnController::stop,
                         onVpnSettings = ::openVpnSettings,
                         onThemeChange = ::saveTheme,
@@ -370,6 +372,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun saveDiagnostic(event: DiagnosticEvent) {
+        if (!diagnosticAvailable(event)) return
         saveSnapshot(event.report(), DiagnosticExports.fileName(event))
     }
 
@@ -447,13 +450,20 @@ class MainActivity : AppCompatActivity() {
     private fun snapshotFileName(id: String) =
         if (id.startsWith(SNAPSHOT_PREFIX)) id.removePrefix(SNAPSHOT_PREFIX).substringBefore(':') else DiagnosticExports.COMBINED_FILE_NAME
 
-    private fun requestSaveTransportJournal() {
-        requestSave(TRANSPORT_REPORT_ID, DiagnosticExports.TRANSPORT_FILE_NAME)
+    private fun requestSaveTransportJournal(preview: List<String>) {
+        if (snapshotPreparation.busy || preparingReportId != null) return
+        val report = snapshotPreparation.takeTransportPreview(preview) ?: return
+        requestSave(TRANSPORT_REPORT_ID, DiagnosticExports.TRANSPORT_FILE_NAME, report)
     }
 
-    private fun requestSave(id: String, fileName: String): Boolean {
+    private fun requestShareTransportJournal(preview: List<String>) {
+        val report = snapshotPreparation.takeTransportPreview(preview) ?: return
+        shareReport { DiagnosticExports.shareTransportJournal(applicationContext, report) }
+    }
+
+    private fun requestSave(id: String, fileName: String, transport: List<String>? = null): Boolean {
         if (snapshotPreparation.busy || preparingReportId != null) return false
-        val key = snapshotPreparation.startPicker(id)
+        val key = snapshotPreparation.startPicker(id, transport)
         return try {
             documentPicker.register(key).launch(fileName)
             true
@@ -465,16 +475,27 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun shareDiagnostic(event: DiagnosticEvent) = shareReport(DiagnosticExports.fileName(event), event.report())
+    private fun shareDiagnostic(event: DiagnosticEvent) {
+        if (!diagnosticAvailable(event)) return
+        shareReport(requireRecipientSelection = true) { DiagnosticExports.shareIntent(applicationContext, event) }
+    }
+
+    private fun diagnosticAvailable(event: DiagnosticEvent): Boolean {
+        if (VpnDiagnostics.events.value.any { it.id == event.id }) return true
+        Toast.makeText(this, R.string.diagnostic_missing, Toast.LENGTH_LONG).show()
+        return false
+    }
 
     private fun shareReport(fileName: String, report: String) =
         shareReport { DiagnosticExports.shareIntent(applicationContext, fileName, report) }
 
-    private fun shareReport(buildSendIntent: suspend () -> Intent) {
+    private fun shareReport(requireRecipientSelection: Boolean = false, buildSendIntent: suspend () -> Intent) {
         lifecycleScope.launch {
             try {
                 val send = withContext(Dispatchers.IO) { buildSendIntent() }
-                startActivity(DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share)))
+                val chooser = DiagnosticExports.shareChooser(send, getString(R.string.diagnostic_share))
+                if (requireRecipientSelection) chooser.putExtra(Intent.EXTRA_AUTO_LAUNCH_SINGLE_CHOICE, false)
+                startActivity(chooser)
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {

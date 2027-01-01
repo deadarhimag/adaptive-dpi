@@ -22,6 +22,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import org.adaptivedpi.android.designsystem.AdaptiveDpiTheme
 import org.adaptivedpi.android.designsystem.ThemeMode
@@ -129,9 +130,14 @@ class BuildAndDiagnosticsUiTest {
     fun individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel() {
         val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
         val reportDialog = isDialog() and hasAnyDescendant(hasText(string(R.string.diagnostic_code_save_failed)))
-        val technical = hasAnyAncestor(reportDialog) and
+        val inReport = hasAnyAncestor(reportDialog)
+        val exportDialog = isDialog() and
+            hasAnyDescendant(hasText(string(R.string.diagnostic_export_error)) and !hasClickAction())
+        val inExport = hasAnyAncestor(exportDialog)
+        val technical = inReport and
             hasText(string(R.string.diagnostic_technical)) and hasClickAction() and isEnabled()
         var eventId: UUID? = null
+        var newerEventId: UUID? = null
         VpnDiagnostics.record(DiagnosticCode.SaveFailed)
         try {
             // Публикация события может опережать появление диалога в семантике Compose.
@@ -142,18 +148,37 @@ class BuildAndDiagnosticsUiTest {
                 eventId = event.id
                 compose.onAllNodes(technical).fetchSemanticsNodes().size == 1
             }
+            val originalId = checkNotNull(eventId)
+            val originalReport = hasText(originalId.toString(), substring = true)
             compose.onNode(technical).performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_export_error)).performScrollTo().performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.diagnostic_share)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.cancel)).performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_preview)).assertExists()
+            compose.onNode(inReport and originalReport).assertExists()
+            compose.onNode(inReport and hasText(string(R.string.diagnostic_export_error)) and hasClickAction())
+                .performScrollTo().performClick()
+            compose.onNode(inExport and hasText(string(R.string.diagnostic_save))).assertIsDisplayed()
+            compose.onNode(inExport and hasText(string(R.string.diagnostic_share))).assertIsDisplayed()
+
+            val beforeNewEvent = VpnDiagnostics.events.value.map { it.id }.toSet()
+            VpnDiagnostics.record(DiagnosticCode.ShareFailed)
+            compose.waitUntil(timeoutMillis = 5_000) {
+                val entries = VpnDiagnostics.errorHistory.value.entries
+                val newer = entries.firstOrNull {
+                    it.id !in beforeNewEvent && it.code == DiagnosticCode.ShareFailed && !it.acknowledged
+                } ?: return@waitUntil false
+                newerEventId = newer.id
+                entries.indexOfFirst { it.id == originalId && !it.acknowledged } > entries.indexOf(newer)
+            }
+            val newerReport = hasText(checkNotNull(newerEventId).toString(), substring = true)
+            // MainActivity собирает именно errorHistory. Дожидаемся обработки обновления перед Cancel.
+            compose.waitForIdle()
+            compose.onNode(inExport and hasText(string(R.string.cancel))).performClick()
+            compose.onNode(inReport and hasText(string(R.string.diagnostic_preview))).assertExists()
+            compose.onNode(inReport and originalReport).assertExists()
+            compose.onNode(hasAnyAncestor(isDialog()) and newerReport).assertDoesNotExist()
         } finally {
-            eventId?.let { id ->
-                VpnDiagnostics.acknowledge(id)
-                compose.waitUntil(timeoutMillis = 5_000) {
-                    VpnDiagnostics.events.value.none { it.id == id && !it.acknowledged }
-                }
+            val recorded = listOfNotNull(eventId, newerEventId)
+            recorded.forEach(VpnDiagnostics::acknowledge)
+            compose.waitUntil(timeoutMillis = 5_000) {
+                VpnDiagnostics.events.value.none { it.id in recorded && !it.acknowledged }
             }
         }
     }
@@ -164,6 +189,21 @@ class BuildAndDiagnosticsUiTest {
         compose.onNodeWithText(string(R.string.diagnostics)).performClick()
         val label = hasText(string(R.string.transport_export)) and hasClickAction()
         val export = compose.onNode(label)
+        val title = hasText(string(R.string.transport_export)) and !hasClickAction()
+        val transportDialog = isDialog() and hasAnyDescendant(title)
+        val withinDialog = hasAnyAncestor(transportDialog)
+        val dialogTitle = title and withinDialog
+        val saveAction = hasText(string(R.string.diagnostic_save)) and withinDialog and hasClickAction()
+        val shareAction = hasText(string(R.string.diagnostic_share)) and withinDialog and hasClickAction()
+        val cancelAction = hasText(string(R.string.cancel)) and withinDialog and hasClickAction()
+        fun awaitExportDialog() {
+            compose.waitUntil(timeoutMillis = 5_000) {
+                compose.onAllNodes(dialogTitle).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(saveAction and isEnabled()).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(shareAction and isEnabled()).fetchSemanticsNodes().size == 1 &&
+                    compose.onAllNodes(cancelAction and isEnabled()).fetchSemanticsNodes().size == 1
+            }
+        }
         compose.waitUntil(timeoutMillis = 5_000) {
             compose.onAllNodes(label and isEnabled()).fetchSemanticsNodes().size == 1
         }
@@ -176,35 +216,42 @@ class BuildAndDiagnosticsUiTest {
                 return Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null)
             }
         }
-        instrumentation.addMonitor(monitor)
         val cache = File(compose.activity.cacheDir, "diagnostic-reports")
         val existingFiles = cache.list().orEmpty().toSet()
+        val owner = compose.runOnIdle {
+            ViewModelProvider(compose.activity)[DiagnosticSnapshotPreparation::class.java]
+        }
+        instrumentation.addMonitor(monitor)
         try {
             export.performScrollTo().performClick()
-            compose.onNode(hasText(string(R.string.transport_export)) and !hasClickAction()).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.diagnostic_share)).assertIsDisplayed()
-            compose.onNodeWithText(string(R.string.cancel)).performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertDoesNotExist()
+            awaitExportDialog()
+            compose.onNode(dialogTitle).assertIsDisplayed()
+            compose.onNode(saveAction).assertIsDisplayed()
+            compose.onNode(shareAction).assertIsDisplayed()
+            compose.onNode(cancelAction).performClick()
+            compose.onNode(saveAction).assertDoesNotExist()
             assertTrue(launches.isEmpty())
             assertTrue(cache.list().orEmpty().all { it in existingFiles })
 
             export.performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_save)).performClick()
+            awaitExportDialog()
+            compose.onNode(saveAction).performClick()
             compose.waitUntil(timeoutMillis = 5_000) { launches.isNotEmpty() }
             val save = launches.remove()
             assertEquals(Intent.ACTION_CREATE_DOCUMENT, save.action)
             assertEquals("text/plain", save.type)
             assertEquals(DiagnosticExports.TRANSPORT_FILE_NAME, save.getStringExtra(Intent.EXTRA_TITLE))
-            compose.onNodeWithText(string(R.string.diagnostic_save)).assertDoesNotExist()
+            compose.onNode(saveAction).assertDoesNotExist()
+            compose.waitUntil(timeoutMillis = 5_000) { compose.runOnIdle { !owner.busy } }
 
             export.performClick()
-            compose.onNodeWithText(string(R.string.diagnostic_share)).performClick()
+            awaitExportDialog()
+            compose.onNode(shareAction).performClick()
             compose.waitUntil(timeoutMillis = 5_000) { launches.isNotEmpty() }
             val share = launches.remove()
             assertEquals(Intent.ACTION_CHOOSER, share.action)
             assertEquals("content", checkNotNull(share.clipData).getItemAt(0).uri.scheme)
-            compose.onNodeWithText(string(R.string.diagnostic_share)).assertDoesNotExist()
+            compose.onNode(shareAction).assertDoesNotExist()
         } finally {
             instrumentation.removeMonitor(monitor)
         }

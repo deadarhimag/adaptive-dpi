@@ -16,7 +16,7 @@ elif [[ "$mode" == baseline && "${GITHUB_ACTIONS:-}" == true ]]; then
 fi
 
 report_android_failure_phase() {
-  local status=$1 phase=$2 head
+  local status=$1 phase=$2 head connected_kind
   if (( status == 0 )) || [[ "$mode" != baseline && "$mode" != --extended ]]; then
     return 0
   fi
@@ -35,6 +35,13 @@ report_android_failure_phase() {
             { printf 'basic_failure_operation=%s\n' "$basic_failure_operation" >> "$basic_phase_output"; } 2>/dev/null || true
             ;;
         esac
+        if [[ "$basic_failure_operation" == gradle ]] &&
+            connected_kind=$(python3 -B .github/scripts/verify-android-test-results.py --connected-failure-kind \
+              app/build/outputs/androidTest-results/connected 2>/dev/null); then
+          if [[ "$connected_kind" =~ ^(no-junit|junit-test-failed(-(export|other|both)-(failure|error|mixed))?)$ ]]; then
+            { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
+          fi
+        fi
       fi
     fi
     if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
@@ -69,6 +76,7 @@ d01_instrument_pid=
 d01_avd_dir=
 scope_avd_dir=
 qualification_avd_dir=
+qualification_dispatched=false
 basic_avd_dir=
 basic_release=false
 case "$mode" in
@@ -83,6 +91,11 @@ case "$mode" in
     else
       log_dir="${ADAPTIVE_APPEARANCE_DIR:?}"
     fi
+    ;;
+  --export-qualification)
+    avd_name=addressed-qualification-ci
+    port=5558
+    log_dir="${ADAPTIVE_EXPORT_QUALIFICATION_DIR:?}"
     ;;
   --d01)
     avd_name=d01-ci
@@ -454,7 +467,7 @@ cleanup() {
     python3 .github/scripts/project-extended-tcp-read.py \
       "$tcp_read_pair_dir/client.log" "$fixture_log" > "$tcp_read_pair_dir/pair.json" 2>/dev/null || true
   fi
-  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --blocking-admission && "$mode" != --appearance-qualification ]]; then
+  if (( status != 0 )) && [[ "$mode" != --d01 && "$mode" != --blocking-admission && "$mode" != --appearance-qualification && "$mode" != --export-qualification ]]; then
     { printf 'Код выхода шага: %s\n' "$status" > "$log_dir/status.txt"; } 2>/dev/null || true
     if [[ -n "$emulator_pid" ]]; then
       if $consent_in_progress; then
@@ -474,7 +487,7 @@ cleanup() {
       tail -n 100 "$log_dir/android.log" >&2 || true
     fi
   fi
-  if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then
+  if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then
     local released=true
     if [[ -n "$emulator_pid" ]]; then
       kill "$emulator_pid" 2>/dev/null || true
@@ -484,6 +497,9 @@ cleanup() {
       done
       if jobs -p | grep -Fxq "$emulator_pid"; then kill -KILL "$emulator_pid" 2>/dev/null || true; fi
       wait "$emulator_pid" 2>/dev/null || true
+      if [[ "$mode" == --export-qualification ]]; then
+        bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 || released=false
+      fi
     fi
     if [[ -n "$qualification_avd_dir" ]]; then
       if [[ "$qualification_avd_dir" != "$RUNNER_TEMP"/diagnostics-avd.?????? || -L "$qualification_avd_dir" ]] ||
@@ -491,6 +507,18 @@ cleanup() {
           [[ -e "$qualification_avd_dir" || -L "$qualification_avd_dir" ]]; then
         released=false
       fi
+    fi
+    if [[ "$mode" == --export-qualification ]]; then
+      if $released; then
+        if (( status != 0 )) && ! $qualification_dispatched; then
+          printf '%s\n' guest >"$log_dir/qualification-failure-stage" || true
+        fi
+        printf '%s\n' 'qualification_cleanup pass' >"$log_dir/qualification-cleanup" || true
+      else
+        printf '%s\n' 'qualification_cleanup fail' >"$log_dir/qualification-cleanup" || true
+        if (( status == 0 )); then status=1; fi
+      fi
+      exit "$status"
     fi
     if $released && bash .github/scripts/check-d01-runner-idle.sh --wait-for-qualification-idle >/dev/null 2>&1 &&
         printf '%s\n' 'qualification_cleanup pass' > "$log_dir/qualification-cleanup"; then
@@ -586,7 +614,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then
+if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then
   trap 'exit 130' INT
   trap 'exit 143' TERM
   if [[ "$mode" == --appearance-qualification ]]; then
@@ -602,7 +630,7 @@ sudo chown "$(id -u)" /dev/kvm || fail "Не удалось настроить �
 
 ANDROID_AVD_HOME=$(mktemp -d "$RUNNER_TEMP/diagnostics-avd.XXXXXX")
 if [[ "$mode" == --scope ]]; then scope_avd_dir=$ANDROID_AVD_HOME; fi
-if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification ]]; then qualification_avd_dir=$ANDROID_AVD_HOME; fi
+if [[ "$mode" == --blocking-admission || "$mode" == --appearance-qualification || "$mode" == --export-qualification ]]; then qualification_avd_dir=$ANDROID_AVD_HOME; fi
 if $basic_release; then basic_avd_dir=$ANDROID_AVD_HOME; fi
 export ANDROID_AVD_HOME
 if [[ "$mode" == --d01 ]]; then d01_avd_dir=$ANDROID_AVD_HOME; fi
@@ -651,6 +679,10 @@ if [[ "$mode" == --blocking-admission ]]; then
   exit
 elif [[ "$mode" == --appearance-qualification ]]; then
   bash .github/scripts/run-startup-appearance-on-emulator.sh "$adb" "$serial" "$log_dir"
+  exit
+elif [[ "$mode" == --export-qualification ]]; then
+  qualification_dispatched=true
+  bash .github/scripts/run-hosted-export-on-emulator.sh "$adb" "$serial" "$log_dir"
   exit
 fi
 "$adb" -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
@@ -840,10 +872,29 @@ if [[ "$mode" == --scope ]]; then
   uid_log_status=0
   timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief AppTransportTest:I '*:S' > "$scope_dir/uid-attribution.log" ||
     uid_log_status=$?
-  # Preserve an empty or partial fixture trace on failure for portable diagnosis.
-  awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log"
-  if (( scope_status != 0 )); then exit "$scope_status"; fi
-  (( uid_log_status == 0 )) || fail 'Первичная квитанция UID недоступна.'
+  # Keep collecting the fixture trace without replacing an earlier instrumentation failure.
+  fixture_trace_status=0
+  awk '/^TCP_EVENT / && /"attempt":/' "$fixture_log" > "$scope_dir/fixture-trace.log" ||
+    fixture_trace_status=$?
+  write_scope_failure_stage() {
+    local receipt="$log_dir/scope-failure-stage"
+    # Append so a repeated or contradictory receipt cannot replace earlier evidence.
+    if [[ ! -L "$receipt" && ( ! -e "$receipt" || -f "$receipt" ) ]]; then
+      { printf '%s\n' "$1" >> "$receipt"; } 2>/dev/null || true
+    fi
+  }
+  if (( scope_status != 0 )); then
+    write_scope_failure_stage instrumentation-pipeline
+    exit "$scope_status"
+  fi
+  if (( fixture_trace_status != 0 )); then
+    write_scope_failure_stage fixture-trace
+    exit "$fixture_trace_status"
+  fi
+  if (( uid_log_status != 0 )); then
+    write_scope_failure_stage uid-capture
+    fail 'Первичная квитанция UID недоступна.'
+  fi
   python3 .github/scripts/verify-extended-transport-results.py \
     --application-scope-fixture "$scope_dir/fixture-trace.log" --application-scope-uid "$scope_dir/uid-attribution.log" \
     "$scope_dir/instrumentation.log" \

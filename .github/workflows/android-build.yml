@@ -203,6 +203,22 @@ jobs:
                 steps.device_tests.outputs.basic_failure_phase == 'post-verification' && '-phase-post-verification' ||
                 steps.device_tests.outputs.basic_failure_phase == 'resource-release' && '-phase-resource-release' || ''
                 ) || ''
+              }}${{
+                steps.device_tests.outcome == 'failure' &&
+                steps.device_tests.outputs.basic_failure_phase == 'instrumentation' &&
+                steps.device_tests.outputs.basic_failure_operation == 'gradle' && (
+                  steps.device_tests.outputs.basic_gradle_result == 'no-junit' && '-no-junit' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed' && '-junit-test-failed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-failure' && '-junit-test-failed-export-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-error' && '-junit-test-failed-export-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-mixed' && '-junit-test-failed-export-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-failure' && '-junit-test-failed-other-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-error' && '-junit-test-failed-other-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-mixed' && '-junit-test-failed-other-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-failure' && '-junit-test-failed-both-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-error' && '-junit-test-failed-both-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-mixed' && '-junit-test-failed-both-mixed' || ''
+                ) || ''
               }}
           path: |
             ${{ runner.temp }}/tun-ci/
@@ -230,6 +246,18 @@ jobs:
           scope_dir=$(mktemp -d "$RUNNER_TEMP/application-scope-private.XXXXXXXX")
           if ! ADAPTIVE_SCOPE_RESULTS_DIR="$scope_dir" \
               bash .github/scripts/test-diagnostics-on-emulator.sh --scope > "$scope_dir/runner.log" 2>&1; then
+            scope_receipt="$scope_dir/scope-failure-stage"
+            if [[ "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
+                  -f "$scope_receipt" && ! -L "$scope_receipt" ]] &&
+                scope_checkout=$(git rev-parse HEAD 2>/dev/null) &&
+                [[ "$scope_checkout" == "$GITHUB_SHA" ]]; then
+              for stage in instrumentation-pipeline fixture-trace uid-capture; do
+                if cmp -s "$scope_receipt" <(printf '%s\n' "$stage"); then
+                  printf '::error title=Application scope::stage=%s\n' "$stage"
+                  exit 1
+                fi
+              done
+            fi
             echo '::error title=Application scope::Проверка изоляции приложений не подтверждена.'
             exit 1
           fi
@@ -445,13 +473,14 @@ jobs:
                       print(f"ENGINE_CLIENT_HELLO_TIMING small_ns={small} large_ns={large} threshold_ns={threshold}")
           PY
 
-      - name: Подготовить Node.js 24 для адресной проверки BlockingAdmission
+      - name: Подготовить Node.js 24 для адресных системных проверок
         id: android_qualification_node
         if: >-
-          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
-              && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
-              && steps.debug_keystore_cleanup.outcome == 'success'
-              && (steps.apk.outcome == 'success' || (steps.apk.outcome == 'skipped' && steps.extended_transport_tests.outcome == 'failure')) }}
+          ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || steps.device_tests.outcome == 'failure'
+                  || (steps.device_tests.outcome == 'success' && steps.extended_transport_tests.outcome == 'failure'
+                      && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+                      && steps.apk.outcome == 'skipped')) }}
         uses: actions/setup-node@v5
         with:
           node-version: '24'
@@ -459,7 +488,12 @@ jobs:
 
       - name: Проверить адресный BlockingAdmission на подписанной паре
         id: blocking_admission
-        if: ${{ !cancelled() && steps.android_qualification_node.outcome == 'success' }}
+        if: >-
+          ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
+              && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+              && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || (steps.apk.outcome == 'skipped' && steps.extended_transport_tests.outcome == 'failure')) }}
         timeout-minutes: 12
         env:
           ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
@@ -480,6 +514,10 @@ jobs:
         id: startup_appearance
         if: >-
           ${{ !cancelled() && steps.android_qualification_node.outcome == 'success'
+              && steps.d01_pair.outcome == 'success' && steps.device_tests.outcome == 'success'
+              && steps.d01_stop_start.outcome == 'success' && steps.d01_handoff_cleanup.outcome == 'success'
+              && steps.debug_keystore_cleanup.outcome == 'success'
+              && (steps.apk.outcome == 'success' || (steps.apk.outcome == 'skipped' && steps.extended_transport_tests.outcome == 'failure'))
               && steps.blocking_admission.outputs.qualification_cleanup == 'pass' }}
         timeout-minutes: 12
         env:
@@ -496,3 +534,22 @@ jobs:
           QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
           QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
         run: bash .github/scripts/qualify-hosted-android.sh --appearance-qualification
+
+      - name: Проверить Compose, chooser и системное сохранение отчёта
+        id: hosted_export
+        if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        timeout-minutes: 12
+        env:
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-export.sh

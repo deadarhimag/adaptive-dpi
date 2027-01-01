@@ -24,6 +24,7 @@ internal fun DiagnosticExportDialog(
     onShare: () -> Unit,
     onCancel: () -> Unit,
     preview: String? = null,
+    closeOnAction: Boolean = true,
 ) {
     AlertDialog(
         onDismissRequest = onCancel,
@@ -31,18 +32,23 @@ internal fun DiagnosticExportDialog(
         text = {
             Column {
                 if (preview != null) {
-                    SelectionContainer(Modifier.heightIn(max = 240.dp).verticalScroll(rememberScrollState())) {
+                    SelectionContainer(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .heightIn(max = 240.dp)
+                            .verticalScroll(rememberScrollState()),
+                    ) {
                         Text(preview, style = MaterialTheme.typography.bodySmall)
                     }
                 }
                 OutlinedButton(onClick = {
-                    onCancel()
+                    if (closeOnAction) onCancel()
                     onSave()
                 }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.diagnostic_save))
                 }
                 OutlinedButton(onClick = {
-                    onCancel()
+                    if (closeOnAction) onCancel()
                     onShare()
                 }, modifier = Modifier.fillMaxWidth()) {
                     Text(stringResource(R.string.diagnostic_share))

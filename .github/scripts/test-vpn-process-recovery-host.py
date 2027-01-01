@@ -297,6 +297,12 @@ python3() {
     printf '%s\n' 'synthetic-selector'
     return "$MOCK_FILTER"
   fi
+  if [[ "${3:-}" == --connected-failure-kind ]]; then
+    [[ "$4" == app/build/outputs/androidTest-results/connected ]] || return 99
+    printf '%s\n' connected-result >> operations
+    printf '%s\n' "$MOCK_CONNECTED_KIND"
+    return "$MOCK_CONNECTED_STATUS"
+  fi
   printf '%s\n' verification >> operations
   return "$MOCK_VERIFIER"
 }
@@ -308,21 +314,26 @@ write_basic_release() {
 ''' + start + instrumentation + end
         sha = "a" * 40
         cases = (
-            # filter, Gradle, tee, verifier, release, checkout, output, exit, phase, operation
-            (19, 0, 0, 0, 0, sha, True, 19, "instrumentation", "filter"),
-            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle"),
-            (0, 0, 37, 0, 0, sha, True, 37, "instrumentation", "tee"),
-            (0, 141, 37, 0, 0, sha, True, 37, "instrumentation", ""),
-            (0, 0, 0, 0, 0, sha, True, 0, "", ""),
-            (0, 0, 0, 31, 0, sha, True, 31, "verification", ""),
-            (0, 0, 0, 0, 41, sha, True, 41, "resource-release", ""),
-            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle"),
-            (0, 23, 0, 0, 0, "b" * 40, True, 23, "", ""),
-            (0, 23, 0, 0, 0, sha, False, 23, "", ""),
+            # filter, Gradle, tee, verifier, release, checkout, output, exit, phase, operation, kind, classifier exit
+            (19, 0, 0, 0, 0, sha, True, 19, "instrumentation", "filter", "no-junit", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "no-junit", 0),
+            (0, 0, 37, 0, 0, sha, True, 37, "instrumentation", "tee", "no-junit", 0),
+            (0, 141, 37, 0, 0, sha, True, 37, "instrumentation", "", "no-junit", 0),
+            (0, 0, 0, 0, 0, sha, True, 0, "", "", "no-junit", 0),
+            (0, 0, 0, 31, 0, sha, True, 31, "verification", "", "no-junit", 0),
+            (0, 0, 0, 0, 41, sha, True, 41, "resource-release", "", "no-junit", 0),
+            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle", "junit-test-failed", 0),
+            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle", "junit-test-failed-both-mixed", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "other", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "junit-test-failed-export-skipped", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "no-junit", 42),
+            (0, 23, 0, 0, 0, "b" * 40, True, 23, "", "", "no-junit", 0),
+            (0, 23, 0, 0, 0, sha, False, 23, "", "", "no-junit", 0),
         )
-        for filter_status, gradle, tee, verifier, release, checkout, available, status, phase, operation in cases:
+        for filter_status, gradle, tee, verifier, release, checkout, available, status, phase, operation, kind, kind_exit in cases:
             with self.subTest(filter=filter_status, gradle=gradle, tee=tee, verifier=verifier, release=release,
-                              trusted=checkout == sha, output_available=available), tempfile.TemporaryDirectory() as directory:
+                              trusted=checkout == sha, output_available=available, kind=kind,
+                              classifier_exit=kind_exit), tempfile.TemporaryDirectory() as directory:
                 work = Path(directory)
                 wrapper = work / "gradlew"
                 wrapper.write_bytes(b'#!/usr/bin/env bash\nprintf "%s\\n" gradle >> operations\nexit "$MOCK_GRADLE"\n')
@@ -336,6 +347,7 @@ write_basic_release() {
                     "ADAPTIVE_CI_VERIFY_BASIC_RELEASE": "true", "MOCK_FILTER": str(filter_status),
                     "MOCK_GRADLE": str(gradle), "MOCK_TEE": str(tee),
                     "MOCK_VERIFIER": str(verifier), "MOCK_RELEASE": str(release),
+                    "MOCK_CONNECTED_KIND": kind, "MOCK_CONNECTED_STATUS": str(kind_exit),
                 }
                 env.pop("BASH_ENV", None)
                 run = subprocess.run(
@@ -346,13 +358,188 @@ write_basic_release() {
                 expected = [f"basic_failure_phase={phase}"] if phase else []
                 if operation:
                     expected.append(f"basic_failure_operation={operation}")
+                if operation == "gradle" and kind in (
+                    "no-junit", "junit-test-failed", "junit-test-failed-both-mixed",
+                ) and kind_exit == 0:
+                    expected.append(f"basic_gradle_result={kind}")
                 self.assertEqual(expected, output_file.read_text(encoding="ascii").splitlines())
                 seen = work / "operations"
                 expected_operations = [] if filter_status else ["gradle"]
                 if not any((filter_status, gradle, tee)):
                     expected_operations.append("verification")
+                if gradle and not tee and checkout == sha:
+                    expected_operations.append("connected-result")
                 self.assertEqual(expected_operations, seen.read_text(encoding="ascii").splitlines() if seen.exists() else [])
                 self.assertEqual(0 if phase == "resource-release" else status, int((work / "release-status").read_text()))
+
+    def test_scope_keeps_instrumentation_failure_when_evidence_collection_fails(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        runner = (DIRECTORY / "test-diagnostics-on-emulator.sh").read_text(encoding="utf-8")
+        _, start, rest = runner.partition('\nif [[ "$mode" == --scope ]]; then\n  scope_dir=')
+        scope, end, _ = rest.partition('\nif [[ "$mode" == --extended ]]; then\n')
+        self.assertTrue(start and end)
+        shell = r'''
+set -euo pipefail
+mode=--scope
+log_dir=.
+fixture_certificate=synthetic-fixture
+fixture_transport_host=synthetic-fixture-host
+fixture_pid=123
+fixture_log=fixture.log
+serial=emulator-5560
+adb=adb
+kill() { [[ "$*" == "-0 123" ]]; }
+timeout() { shift; "$@"; }
+adb() {
+  [[ "$1" == -s && "$2" == "$serial" ]] || return 99
+  case "$3" in
+    shell)
+      [[ "$4" == am && "$5" == instrument ]] || return 99
+      printf '%s\n' instrumentation >> operations
+      printf '%s\n' synthetic-instrumentation
+      return "$MOCK_INSTRUMENTATION"
+      ;;
+    logcat)
+      printf '%s\n' uid >> operations
+      printf '%s\n' synthetic-uid
+      return "$MOCK_UID"
+      ;;
+    *) return 99 ;;
+  esac
+}
+awk() {
+  [[ "$#" == 2 && "$2" == "$fixture_log" ]] || return 99
+  printf '%s\n' trace >> operations
+  printf '%s\n' synthetic-trace
+  return "$MOCK_TRACE"
+}
+python3() {
+  [[ "$1" == .github/scripts/verify-extended-transport-results.py ]] || return 99
+  case "$2" in
+    --scope-filter) printf '%s\n' synthetic-selector ;;
+    --application-scope-fixture)
+      printf '%s\n' verification >> operations
+      return "$MOCK_VERIFIER"
+      ;;
+    *) return 99 ;;
+  esac
+}
+fail() { printf '%s\n' "$1" >&2; exit 1; }
+check_app_anr() { printf '%s\n' anr >> operations; }
+''' + start + scope
+        cases = (
+            # Instrumentation, fixture trace, UID capture, validator, expected exit.
+            (47, 0, 0, 0, 47),
+            (47, 39, 0, 0, 47),
+            (47, 39, 31, 0, 47),
+            (47, 0, 31, 0, 47),
+            (0, 39, 0, 0, 39),
+            (0, 39, 31, 0, 39),
+            (0, 0, 31, 0, 1),
+            (0, 0, 0, 53, 53),
+            (0, 0, 0, 0, 0),
+        )
+        for instrumentation, trace, uid, verifier, status in cases:
+            with self.subTest(instrumentation=instrumentation, trace=trace, uid=uid, verifier=verifier):
+                with tempfile.TemporaryDirectory() as directory:
+                    work = Path(directory)
+                    env = {
+                        **os.environ,
+                        "MOCK_INSTRUMENTATION": str(instrumentation),
+                        "MOCK_TRACE": str(trace),
+                        "MOCK_UID": str(uid),
+                        "MOCK_VERIFIER": str(verifier),
+                    }
+                    env.pop("BASH_ENV", None)
+                    result = subprocess.run(
+                        [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"),
+                        cwd=work, env=env, capture_output=True, timeout=10, check=False,
+                    )
+                    self.assertEqual(status, result.returncode, result.stderr)
+                    operations = ["instrumentation", "uid", "trace"]
+                    if not any((instrumentation, trace, uid)):
+                        operations.append("verification")
+                        if not verifier:
+                            operations.append("anr")
+                    self.assertEqual(operations, (work / "operations").read_text(encoding="ascii").splitlines())
+                    stage = ("instrumentation-pipeline" if instrumentation else
+                             "fixture-trace" if trace else "uid-capture" if uid else None)
+                    receipt = work / "scope-failure-stage"
+                    if stage:
+                        self.assertEqual((stage + "\n").encode("ascii"), receipt.read_bytes())
+                    else:
+                        self.assertFalse(receipt.exists())
+                    for file, evidence in (
+                        ("instrumentation.log", "synthetic-instrumentation"),
+                        ("uid-attribution.log", "synthetic-uid"),
+                        ("fixture-trace.log", "synthetic-trace"),
+                    ):
+                        self.assertEqual(evidence + "\n", (work / "application-scope" / file).read_text(encoding="ascii"))
+
+    def test_scope_annotation_requires_a_single_closed_failure_receipt(self):
+        bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
+        workflow = (ROOT / ".github/workflows/android-build.yml").read_text(encoding="utf-8")
+        step = workflow.split("        id: application_scope_tests\n", 1)[1].split("\n      - name:", 1)[0]
+        commands = step.split("        run: |\n", 1)[1]
+        shell = r'''
+bash() {
+  [[ "$*" == ".github/scripts/test-diagnostics-on-emulator.sh --scope" ]] || return 99
+  [[ -d "$ADAPTIVE_SCOPE_RESULTS_DIR" ]] || return 99
+  receipt="$ADAPTIVE_SCOPE_RESULTS_DIR/scope-failure-stage"
+  case "$MOCK_RECEIPT_KIND" in
+    file) printf '%b' "$MOCK_RECEIPT" > "$receipt" ;;
+    directory) mkdir "$receipt" ;;
+    missing) ;;
+    *) return 99 ;;
+  esac
+  printf '%s\n' synthetic-private-output
+  return "$MOCK_RUNNER"
+}
+git() {
+  [[ "$*" == "rev-parse HEAD" ]] || return 99
+  printf '%s\n' "$MOCK_CHECKOUT"
+}
+''' + "\n".join(line[10:] for line in commands.splitlines()) + "\n"
+        sha = "a" * 40
+        cases = (
+            # Receipt kind, bytes, GitHub Actions, actual checkout, runner exit, annotation.
+            ("file", "instrumentation-pipeline\\n", "true", sha, 47, "instrumentation-pipeline"),
+            ("file", "fixture-trace\\n", "true", sha, 39, "fixture-trace"),
+            ("file", "uid-capture\\n", "true", sha, 1, "uid-capture"),
+            ("file", "instrumentation-pipeline", "true", sha, 47, None),
+            ("file", "uid-capture\\0\\n", "true", sha, 1, None),
+            ("file", "uid-capture\\nuid-capture\\n", "true", sha, 1, None),
+            ("file", "uid-capture\\nfixture-trace\\n", "true", sha, 39, None),
+            ("file", "foreign\\n", "true", sha, 47, None),
+            ("directory", "", "true", sha, 47, None),
+            ("missing", "", "true", sha, 47, None),
+            ("file", "fixture-trace\\n", "true", "b" * 40, 39, None),
+            ("file", "fixture-trace\\n", "false", sha, 39, None),
+            ("file", "fixture-trace\\n", "true", sha, 0, None),
+        )
+        for kind, receipt, actions, checkout, status, stage in cases:
+            with self.subTest(kind=kind, receipt=receipt, trusted=checkout == sha, actions=actions, status=status):
+                with tempfile.TemporaryDirectory() as directory:
+                    env = {
+                        **os.environ, "RUNNER_TEMP": ".", "GITHUB_ACTIONS": actions, "GITHUB_SHA": sha,
+                        "MOCK_CHECKOUT": checkout, "MOCK_RECEIPT_KIND": kind,
+                        "MOCK_RECEIPT": receipt, "MOCK_RUNNER": str(status),
+                    }
+                    env.pop("BASH_ENV", None)
+                    result = subprocess.run(
+                        [bash, "--noprofile", "--norc"], input=shell.encode("utf-8"),
+                        cwd=directory, env=env, capture_output=True, timeout=10, check=False,
+                    )
+                    expected = "Проверка изоляции приложений пройдена."
+                    if status:
+                        prefix = "::error title=Application scope::"
+                        detail = f"stage={stage}" if stage else "Проверка изоляции приложений не подтверждена."
+                        expected = prefix + detail
+                    self.assertEqual(int(status != 0), result.returncode, result.stderr)
+                    self.assertEqual((expected + "\n").encode("utf-8"), result.stdout)
+                    self.assertEqual(b"", result.stderr)
+                    log, = Path(directory).glob("application-scope-private.*/runner.log")
+                    self.assertEqual("synthetic-private-output\n", log.read_text(encoding="ascii"))
 
     def test_extended_status_report_failure_preserves_d01_handoff(self):
         bash = os.environ.get("RECOVERY_TEST_BASH") or shutil.which("bash") or "bash"
@@ -618,6 +805,104 @@ class ResultValidatorTest(unittest.TestCase):
                 if target is not None:
                     expected += f"extended_target_result={target}\n"
                 self.assertEqual(expected, step_output_path.read_text(encoding="ascii"))
+    def test_connected_failure_kind_uses_only_complete_consistent_junit(self):
+        names = sorted(baseline.selected_methods())
+        first_export, second_export = sorted(baseline.EXPORT_CHANGE_CASES)
+        old_export = (baseline.PACKAGE + "BuildAndDiagnosticsUiTest"
+                      + "#individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel")
+        other = next(name for name in names if name not in baseline.EXPORT_CHANGE_CASES and name != old_export)
+        details = {
+            "first-export": {first_export: "failure"},
+            "second-export": {second_export: "failure"},
+            "export-error": {first_export: "error"},
+            "export-mixed": {first_export: "failure", second_export: "error"},
+            "other-export": {old_export: "failure"},
+            "other-mixed": {old_export: "failure", other: "error"},
+            "both-failure": {first_export: "failure", old_export: "failure"},
+            "both-error": {first_export: "error", old_export: "error"},
+            "both-mixed": {first_export: "failure", old_export: "error"},
+            "both-mixed-inverse": {first_export: "error", old_export: "failure"},
+            "export-skipped-other-error": {first_export: "skipped", old_export: "error"},
+            "other-skipped-export-failure": {first_export: "failure", old_export: "skipped"},
+        }
+
+        def report(case):
+            cases = list(names)
+            root_case = case.startswith("root-")
+            if root_case:
+                root = ET.Element("testsuites")
+            outcome = {"failure": "failure", "error": "error", "skipped": "skipped",
+                       "conflict": "failure", "partial": "failure", "duplicate": "failure"}.get(case)
+            if root_case:
+                outcome = "failure"
+            if case == "partial":
+                cases.pop()
+            if case == "duplicate":
+                cases[-1] = cases[0]
+            statuses = details.get(case, {other: outcome} if outcome else {})
+            outcomes = list(statuses.values())
+            suite = ET.Element("testsuite", tests=str(len(cases)),
+                               failures=str(outcomes.count("failure") if case != "conflict" else 0),
+                               errors=str(outcomes.count("error")), skipped=str(outcomes.count("skipped")))
+            for name in cases:
+                klass, method = name.split("#")
+                node = ET.SubElement(suite, "testcase", classname=klass, name=method)
+                if name in statuses:
+                    ET.SubElement(node, statuses[name], message="synthetic-detail").text = "synthetic-trace"
+            if root_case:
+                second_suite = ET.SubElement(root, "testsuite", tests="1", failures="0", errors="0", skipped="0")
+                last_case = suite[-1]
+                suite.remove(last_case)
+                second_suite.append(last_case)
+                suite.set("tests", str(len(cases) - 1))
+                root.append(suite)
+                if case != "root-absent":
+                    root.attrib.update(tests=str(len(cases)), failures="1", errors="0", skipped="0")
+                    key = case.removeprefix("root-")
+                    if key in root.attrib:
+                        root.set(key, str(int(root.get(key)) + 1))
+                return ET.tostring(root, encoding="utf-8")
+            return ET.tostring(suite, encoding="utf-8")
+
+        for case, expected in (
+            ("absent", b"no-junit\n"), ("empty", b"no-junit\n"), ("success", b""),
+            ("failure", b"junit-test-failed-other-failure\n"), ("error", b"junit-test-failed-other-error\n"), ("skipped", b""),
+            ("partial", b""), ("duplicate", b""), ("conflict", b""), ("malformed", b""),
+            ("oversize", b""), ("other-file", b"no-junit\n"), ("path-is-file", b""),
+            ("root-absent", b"junit-test-failed-other-failure\n"), ("root-matched", b"junit-test-failed-other-failure\n"),
+            ("root-tests", b""), ("root-failures", b""), ("root-errors", b""), ("root-skipped", b""),
+            ("first-export", b"junit-test-failed-export-failure\n"),
+            ("second-export", b"junit-test-failed-export-failure\n"),
+            ("export-error", b"junit-test-failed-export-error\n"),
+            ("export-mixed", b"junit-test-failed-export-mixed\n"),
+            ("other-export", b"junit-test-failed-other-failure\n"),
+            ("other-mixed", b"junit-test-failed-other-mixed\n"),
+            ("both-failure", b"junit-test-failed-both-failure\n"),
+            ("both-error", b"junit-test-failed-both-error\n"),
+            ("both-mixed", b"junit-test-failed-both-mixed\n"),
+            ("both-mixed-inverse", b"junit-test-failed-both-mixed\n"),
+            ("export-skipped-other-error", b"junit-test-failed-other-error\n"),
+            ("other-skipped-export-failure", b"junit-test-failed-export-failure\n"),
+        ):
+            with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory) / "connected"
+                if case == "path-is-file":
+                    root.touch()
+                elif case != "absent":
+                    root.mkdir()
+                    if case == "other-file":
+                        (root / "unrelated.xml").write_bytes(b"synthetic-payload")
+                    elif case != "empty":
+                        contents = {"malformed": b"<testsuite", "oversize": b" " * (4 * 1024 * 1024 + 1)}
+                        (root / "TEST-synthetic.xml").write_bytes(contents.get(case) or report(case))
+                run = subprocess.run(
+                    [sys.executable, "-B", str(DIRECTORY / "verify-android-test-results.py"),
+                     "--connected-failure-kind", str(root)],
+                    capture_output=True, timeout=10, check=False,
+                )
+                self.assertEqual(0, run.returncode)
+                self.assertEqual(expected, run.stdout.replace(b"\r\n", b"\n"))
+                self.assertEqual(b"", run.stderr)
 
     def test_extended_verifier_projects_only_the_failed_stage(self):
         def rejects_case(text):

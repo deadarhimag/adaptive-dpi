@@ -235,6 +235,8 @@
       "AndroidRunnerHostTest.test_d01_reports_early_handoff_validation_failure",
       "AndroidRunnerHostTest.test_early_setup_failure_preserves_exit_and_reports_phase",
       "AndroidRunnerHostTest.test_extended_status_report_failure_preserves_d01_handoff",
+      "AndroidRunnerHostTest.test_scope_annotation_requires_a_single_closed_failure_receipt",
+      "AndroidRunnerHostTest.test_scope_keeps_instrumentation_failure_when_evidence_collection_fails",
       "RecoveryHostTest.test_active_marker_must_match_the_session",
       "RecoveryHostTest.test_adb_error_after_vpn_start_still_cleans_up",
       "RecoveryHostTest.test_cleanup_failure_prevents_publishing_success",
@@ -251,6 +253,7 @@
       "ResultValidatorTest.test_absent_current_record_is_distinct_from_a_match",
       "ResultValidatorTest.test_baseline_requires_new_saf_regressions_and_system_consent",
       "ResultValidatorTest.test_extended_verifier_distinguishes_junit_from_test_result",
+      "ResultValidatorTest.test_connected_failure_kind_uses_only_complete_consistent_junit",
       "ResultValidatorTest.test_extended_verifier_projects_only_the_failed_stage",
       "ResultValidatorTest.test_invalid_experiment_id_and_log_pid_are_rejected",
       "ResultValidatorTest.test_preflight_requires_named_successful_tests_and_complete_runner"
