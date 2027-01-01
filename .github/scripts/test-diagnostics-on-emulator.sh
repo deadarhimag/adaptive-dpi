@@ -42,6 +42,12 @@ report_android_failure_phase() {
             { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
           fi
         fi
+      elif [[ "$phase" == post-verification ]]; then
+        case "$basic_failure_operation" in
+          first-anr-check|process-recovery|second-anr-check)
+            { printf 'basic_failure_operation=%s\n' "$basic_failure_operation" >> "$basic_phase_output"; } 2>/dev/null || true
+            ;;
+        esac
       fi
     fi
     if [[ -n "$extended_phase_output" && "$phase" != resource-release ]]; then
@@ -71,6 +77,7 @@ sdk="${ANDROID_HOME:?}/cmdline-tools/latest/bin"
 emulator="$ANDROID_HOME/emulator/emulator"
 adb="$ANDROID_HOME/platform-tools/adb"
 image='system-images;android-34;default;x86_64'
+readonly fixture_transport_host='10.0.2.2'
 d01_dir=
 d01_instrument_pid=
 d01_avd_dir=
@@ -682,7 +689,11 @@ elif [[ "$mode" == --appearance-qualification ]]; then
   exit
 elif [[ "$mode" == --export-qualification ]]; then
   qualification_dispatched=true
-  bash .github/scripts/run-hosted-export-on-emulator.sh "$adb" "$serial" "$log_dir"
+  case "${ADAPTIVE_HOSTED_EXPORT_SCENARIO:?}" in
+    session) bash .github/scripts/run-hosted-session-export-on-emulator.sh "$adb" "$serial" "$log_dir" "$fixture_transport_host" ;;
+    diagnostics) bash .github/scripts/run-hosted-export-on-emulator.sh "$adb" "$serial" "$log_dir" ;;
+    *) fail 'Unknown addressed export scenario.' ;;
+  esac
   exit
 fi
 "$adb" -s "$serial" install -r app/build/outputs/apk/debug/app-debug.apk
@@ -772,10 +783,10 @@ if [[ "$mode" == --extended ]] &&
   tcp_read_pair_dir=$pair_dir
   tcp_read_pair_enabled=true
 fi
-# 10.0.2.2 в госте — адрес loopback хоста для обоих сценариев TUN.
+# fixture_transport_host в госте — адрес loopback хоста для обоих сценариев TUN.
 tls_dir=$(mktemp -d "$RUNNER_TEMP/transport-tls.XXXXXX")
-openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj '/CN=10.0.2.2' \
-  -addext 'subjectAltName=IP:10.0.2.2' -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem" \
+openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=$fixture_transport_host" \
+  -addext "subjectAltName=IP:$fixture_transport_host" -keyout "$tls_dir/key.pem" -out "$tls_dir/cert.pem" \
   2> "$log_dir/openssl.log"
 fixture_certificate=$(openssl x509 -in "$tls_dir/cert.pem" -outform DER | base64 -w0)
 fixture_args=()
@@ -813,7 +824,7 @@ if [[ "$mode" == --d01 ]]; then
   timeout 10s "$adb" -s "$serial" shell log -p i -t D01ReceiptBoundary begin
   ( timeout 75s "$adb" -s "$serial" shell am instrument -w -r \
     -e class 'org.adaptivedpi.android.D01OutboundCloseInstrumentedTest#outboundRetryKeepsStartBlockedUntilSocketRelease' \
-    -e d01OwnedEcho true -e transportTarget 10.0.2.2 \
+    -e d01OwnedEcho true -e transportTarget "$fixture_transport_host" \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     2>&1 | tr -d '\r' | head -c 65537 > "$d01_dir/instrumentation.log" ) &
   d01_instrument_pid=$!
@@ -865,7 +876,7 @@ if [[ "$mode" == --scope ]]; then
   [[ -n "$fixture_certificate" ]] && kill -0 "$fixture_pid" || fail 'Стенд изоляции приложений недоступен.'
   scope_status=0
   timeout 260s "$adb" -s "$serial" shell am instrument -w -r \
-    -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget 10.0.2.2 \
+    -e class "$scope_filter" -e scopeProbeFixture true -e scopeTraceFixture true -e transportTarget "$fixture_transport_host" \
     -e transportCertificate "$fixture_certificate" -e requireTransportFixture true \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' > "$scope_dir/instrumentation.log" || scope_status=$?
@@ -1027,7 +1038,7 @@ if [[ "$mode" == --extended ]]; then
     "${repeated_origin_args[@]}" \
     "${long_dial_args[@]}" \
     -e heldTcpPort "$held_tcp_port" -e fixtureCounterPort "$counter_port" \
-    -e transportTarget 10.0.2.2 \
+    -e transportTarget "$fixture_transport_host" \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
   long_dial_pipeline_completed=true
@@ -1058,7 +1069,7 @@ if [[ "${ADAPTIVE_CI_GRADLE_OFFLINE:-false}" == true ]]; then gradle_args+=(--of
 ANDROID_SERIAL="$serial" ./gradlew --no-daemon --no-configuration-cache "${gradle_args[@]}" :app:connectedDebugAndroidTest \
   -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true \
   -Pandroid.testInstrumentationRunnerArguments.class="$test_filter" \
-  -Pandroid.testInstrumentationRunnerArguments.transportTarget=10.0.2.2 \
+  -Pandroid.testInstrumentationRunnerArguments.transportTarget="$fixture_transport_host" \
   -Pandroid.testInstrumentationRunnerArguments.transportCertificate="$fixture_certificate" \
   -Pandroid.testInstrumentationRunnerArguments.requireTransportFixture=true \
   2>&1 | tee "$log_dir/gradle-tests.log" || {
@@ -1076,6 +1087,11 @@ python3 .github/scripts/verify-android-test-results.py app/build/outputs/android
   "$log_dir/consent.log" "$log_dir/results.json"
 android_failure_phase=post-verification
 timeout 10s "$adb" -s "$serial" logcat -d -t 5000 -v brief TunTransportTest:I AppTransportTest:I AdaptiveTun:I KernelCaps:I '*:S' || true
+# Set the operation before each standalone command so errexit preserves its status.
+basic_failure_operation=first-anr-check
 check_app_anr
+basic_failure_operation=process-recovery
 bash .github/scripts/test-vpn-process-recovery.sh "$serial" "$log_dir/process-recovery"
+basic_failure_operation=second-anr-check
 check_app_anr
+basic_failure_operation=

@@ -40,6 +40,21 @@ fi
 stage=verification
 [[ "$result" == COMPOSE_LARGE_TEXT_CHOOSER_READ_DOWNLOADS_SAVE_CANCEL ]]
 
+# The ordinary target-APK instrumentation has finished. The second runner
+# lives under the test UID so that the original MainActivity can actually die.
+stage=unknown
+[[ "$user" == 0 ]]
+observer=org.adaptivedpi.android.HostedSafObserverRunner
+registered=$(timeout 10s "$adb" -s "$serial" shell pm list instrumentation | tr -d '\r')
+grep -Fxq "instrumentation:$test_app/$observer (target=$test_app)" <<<"$registered"
+timeout 10s "$adb" -s "$serial" shell am force-stop --user "$user" "$app"
+saf_capture="$private/saf-process.instrumentation"
+timeout -k 3s 150s "$adb" -s "$serial" shell am instrument --user "$user" -w -r \
+  -e class 'org.adaptivedpi.android.HostedSafProcessInstrumentedTest#returnsFromOpenTransportPickerAfterProcessDeath' \
+  "$test_app/$observer" 2>"$private/saf-process.stderr" | head -c 65537 >"$saf_capture"
+stage=verification
+[[ "$(python3 -B "$verifier" --saf-process "$saf_capture")" == RETURNED_TO_NEW_PROCESS_OLD_SNAPSHOT_UNAVAILABLE_FRESH_SAVE ]]
+
 check_installed "$app" "$QUALIFIED_APP_SHA256"
 check_installed "$test_app" "$QUALIFIED_TEST_SHA256"
-printf 'HostedExport %s api=%s abi=%s font=%s\n' "$result" "$api" "$abi" "$scale" >"$private/qualification-result"
+printf 'HostedExport %s api=%s abi=%s font=%s saf-process=pass\n' "$result" "$api" "$abi" "$scale" >"$private/qualification-result"

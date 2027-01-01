@@ -200,7 +200,11 @@ jobs:
                   steps.device_tests.outputs.basic_failure_operation == 'tee' && '-operation-tee' || ''
                 ) ||
                 steps.device_tests.outputs.basic_failure_phase == 'verification' && '-phase-verification' ||
-                steps.device_tests.outputs.basic_failure_phase == 'post-verification' && '-phase-post-verification' ||
+                steps.device_tests.outputs.basic_failure_phase == 'post-verification' && format('-phase-post-verification{0}',
+                  steps.device_tests.outputs.basic_failure_operation == 'first-anr-check' && '-operation-first-anr-check' ||
+                  steps.device_tests.outputs.basic_failure_operation == 'process-recovery' && '-operation-process-recovery' ||
+                  steps.device_tests.outputs.basic_failure_operation == 'second-anr-check' && '-operation-second-anr-check' || ''
+                ) ||
                 steps.device_tests.outputs.basic_failure_phase == 'resource-release' && '-phase-resource-release' || ''
                 ) || ''
               }}${{
@@ -324,7 +328,7 @@ jobs:
             printf '::error title=D01::gate=handoff stage=%s\n' "$stage" || true
             exit "$status"
           }
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA" || d01_handoff_failure "$?" head-check
           current_tree=$(git rev-parse HEAD^{tree}) || d01_handoff_failure 1 unavailable
           [[ "$current_tree" =~ ^[0-9a-f]{40}$ ]] || d01_handoff_failure 1 unavailable
           cmp -s "$D01_HANDOFF/checkout" <(printf '%s\n' "$GITHUB_SHA" "$current_tree" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT") || {
@@ -373,7 +377,7 @@ jobs:
             echo '::error title=D01::Точный Android Stop → Start не подтверждён.'
             exit 1
           fi
-          check_pair
+          check_pair || d01_handoff_failure "$?" late-apk-pair
           printf 'D01 PASS checkout=%s tree=%s run=%s attempt=%s\n' \
             "$GITHUB_SHA" "$(git rev-parse HEAD^{tree})" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
           cat "$D01_HANDOFF/apks.sha256"
@@ -540,6 +544,7 @@ jobs:
         if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
         timeout-minutes: 12
         env:
+          ADAPTIVE_HOSTED_EXPORT_SCENARIO: diagnostics
           ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
           BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
           EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
@@ -553,3 +558,23 @@ jobs:
           QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
           QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
         run: bash .github/scripts/qualify-hosted-export.sh
+
+      - name: Проверить Echo, завершение VPN и системный экспорт TXT
+        id: hosted_session_export
+        if: ${{ !cancelled() && steps.d01_pair.outcome == 'success' && steps.android_qualification_node.outcome == 'success' }}
+        timeout-minutes: 12
+        env:
+          ADAPTIVE_HOSTED_EXPORT_SCENARIO: session
+          ANDROID_CI_DEBUG_CERT_SHA256: ${{ vars.ANDROID_CI_DEBUG_CERT_SHA256 }}
+          BASIC_OUTCOME: ${{ steps.device_tests.outcome }}
+          EXTENDED_OUTCOME: ${{ steps.extended_transport_tests.outcome }}
+          D01_OUTCOME: ${{ steps.d01_stop_start.outcome }}
+          HANDOFF_CLEANUP_OUTCOME: ${{ steps.d01_handoff_cleanup.outcome }}
+          KEYSTORE_CLEANUP_OUTCOME: ${{ steps.debug_keystore_cleanup.outcome }}
+          APK_OUTCOME: ${{ steps.apk.outcome }}
+          D01_HANDOFF: ${{ steps.d01_pair.outputs.directory }}
+          QUALIFIED_DEBUG_DIR: ${{ steps.apk.outputs.directory }}
+          QUALIFIED_TREE: ${{ steps.d01_pair.outputs.tree }}
+          QUALIFIED_APP_SHA256: ${{ steps.d01_pair.outputs.app_sha256 }}
+          QUALIFIED_TEST_SHA256: ${{ steps.d01_pair.outputs.test_sha256 }}
+        run: bash .github/scripts/qualify-hosted-session-export.sh

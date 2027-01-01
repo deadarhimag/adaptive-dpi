@@ -58,6 +58,7 @@ class HostedExportInstrumentedTest {
         val events = mutableListOf<DiagnosticEvent>()
         var checkpoint = "compose"
         var primary: Throwable? = null
+        var acceptedWrite: SafFixture? = null
         try {
             assertLargeFont()
             val report = record(DiagnosticCode.SaveFailed).also(events::add)
@@ -114,6 +115,13 @@ class HostedExportInstrumentedTest {
             assertReport(report)
             assertTrue("Cancel created a second file", documents.readDownload(canceledName) == null)
             assertTrue("Cancel changed the saved file", documents.readDownload(savedName)?.contentEquals(payload) == true)
+
+            checkpoint = "save"
+            val closeReport = hasText(string(R.string.diagnostic_close)) and hasClickAction() and hasAnyAncestor(reportDialog())
+            compose.onNode(closeReport).assertIsDisplayed().performClick()
+            compose.waitUntil(5_000) { compose.onAllNodes(reportDialog()).fetchSemanticsNodes().isEmpty() }
+            val fixture = SafFixture(context).also { acceptedWrite = it }
+            clearDuringAcceptedTransportWrite(context, fixture)
         } catch (failure: Throwable) {
             primary = failure
             throw failure
@@ -130,6 +138,7 @@ class HostedExportInstrumentedTest {
                     else if (previous !== cleanup) previous.addSuppressed(cleanup)
                 }
             }
+            clean { acceptedWrite?.release() }
             clean { context.unregisterReceiver(receiver) }
             clean { documents.deleteDownload(savedName) }
             clean { documents.deleteDownload(canceledName) }
@@ -157,6 +166,49 @@ class HostedExportInstrumentedTest {
         instrumentation.sendStatus(2, Bundle().apply {
             putString("hostedExportEvidence", "COMPOSE_LARGE_TEXT_CHOOSER_READ_DOWNLOADS_SAVE_CANCEL")
         })
+    }
+
+    private fun clearDuringAcceptedTransportWrite(context: Context, fixture: SafFixture) {
+        // Controlled provider URI from the addressed fixture; the real DocumentsUI path ran above.
+        val snapshot = List(12_000) { "Hosted transport journal accepted write\n" }
+        val expected = snapshot.joinToString("").toByteArray(Charsets.UTF_8)
+        SafFixture.assertHealthy(checkNotNull(fixture.reset("success", expected.size).getBundle("previous")))
+        val epoch = DiagnosticExports.epoch
+        val operation = compose.runOnIdle {
+            val owner = ViewModelProvider(compose.activity)[DiagnosticSnapshotPreparation::class.java]
+            val key = owner.startPicker("transport", snapshot)
+            checkNotNull(owner.finishPicker(context, fixture.uri, key, { null }, "transport"))
+        }
+        val pending = fixture.awaitState { it.getBoolean("writing") }
+        SafFixture.assertHealthy(pending)
+        assertEquals(1, pending.getInt("opened"))
+        val testPackage = InstrumentationRegistry.getInstrumentation().context.packageName
+        val providerUid = context.packageManager.getApplicationInfo(testPackage, 0).uid
+        assertTrue("The provider must run under a separate UID", providerUid != context.applicationInfo.uid)
+        assertEquals(providerUid, pending.getInt("uid"))
+        assertTrue("The accepted provider write must still be active", operation.isActive && !pending.getBoolean("finished"))
+
+        compose.onNode(hasText(string(R.string.settings)) and hasClickAction()).performClick()
+        val clear = hasText(string(R.string.logs_clear)) and hasClickAction() and isEnabled()
+        compose.onNode(clear and !hasAnyAncestor(isDialog())).performScrollTo().assertIsDisplayed().performClick()
+        val confirmation = isDialog() and hasAnyDescendant(hasText(string(R.string.logs_clear_title)))
+        compose.onNode(clear and hasAnyAncestor(confirmation)).assertIsDisplayed().performClick()
+        compose.waitUntil(12_000) { DiagnosticExports.epoch == epoch + 1 && !snapshotBusy() }
+
+        val blocked = fixture.healthyState()
+        assertEquals(1, blocked.getInt("opened"))
+        assertTrue("Clear must leave the accepted write pending until provider release",
+            operation.isActive && blocked.getBoolean("writing") && !blocked.getBoolean("finished"))
+        assertTrue("A stale transport snapshot must not open another output",
+            !DiagnosticExports.saveTransportJournal(context, fixture.uri, snapshot, epoch))
+        fixture.release()
+        val complete = fixture.awaitState { it.getBoolean("finished") }
+        SafFixture.assertHealthy(complete)
+        assertEquals("success", complete.getString("outcome"))
+        assertEquals(1, complete.getInt("opened"))
+        assertEquals(expected.size, complete.getInt("bytes"))
+        assertEquals(HostedDiagnosticShareActivity.reportDigest(expected), complete.getString("digest"))
+        compose.waitUntil(12_000) { operation.isCompleted && !snapshotBusy() }
     }
 
     private fun record(code: DiagnosticCode): DiagnosticEvent {

@@ -23,6 +23,9 @@ import org.adaptivedpi.android.engine.flow.FlowRecord
 import org.adaptivedpi.android.engine.flow.UdpRecord
 import org.adaptivedpi.android.vpn.HevBridge
 import org.adaptivedpi.android.vpn.VpnState
+import org.adaptivedpi.android.vpn.VpnBaselineFailureAccounting
+import org.adaptivedpi.android.vpn.VpnBaselineFailures
+import org.adaptivedpi.android.vpn.VpnDiagnosticCoverage
 import java.io.File
 import java.io.Writer
 import java.time.Instant
@@ -65,6 +68,7 @@ object TransportDiagnostics {
 
 internal class TransportSessionDiagnostics(val id: UUID, private val journal: TransportJournal?) {
     private val countsLock = Any()
+    private val baseline = VpnBaselineFailureAccounting(id, sourceAvailable = journal != null)
     private val counts = AtomicLongArray(TransportCategory.entries.size)
     private val operations = AtomicLong()
     // Неожиданные и неизвестные отказы: штатные тайм-ауты и отмены в предупреждение о проблеме не идут.
@@ -75,7 +79,8 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     private val finished = AtomicBoolean()
     private val flowText = AtomicReference<String?>()
     private var flowRecorder = FlowOutcomeRecorder()
-    private var version = 0L
+    private val sessionStartVersion = journal?.version ?: 0L
+    private var version = sessionStartVersion
     private val vpnState = AtomicReference(VpnState.Starting)
     val total get() = operations.get()
     val problems get() = synchronized(countsLock) {
@@ -96,6 +101,7 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
             if (nativeEpoch != null && journal != null && nativeEpoch != journal.nativeEpoch) return
             refresh()
             incrementCounts(failure.category, end, count)
+            baseline.record(failure, count)
             journal?.let {
                 merge(count - 1)
                 it.offer(this, state, failure, first, end, count, version)
@@ -108,6 +114,7 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
         if (nativeEpoch != null && journal != null && nativeEpoch != journal.nativeEpoch) return@synchronized
         refresh()
         incrementCounts(category, end, count)
+        baseline.recordNativeLoss(category, count)
         drop(TransportDropSource.NATIVE, count)
         journal?.requestFlush()
     }
@@ -131,6 +138,8 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
         val current = journal?.version ?: return
         if (version == current) return
         version = current
+        // The lifetime total remains valid. Cleared detail can no longer cover the whole session.
+        baseline.finish()
         for (i in TransportCategory.entries.indices) counts.set(i, 0)
         for (i in TransportDropSource.entries.indices) dropped.set(i, 0)
         merged.set(0)
@@ -172,7 +181,27 @@ internal class TransportSessionDiagnostics(val id: UUID, private val journal: Tr
     }
 
     fun finish() {
-        if (finished.compareAndSet(false, true)) journal?.completed(this)
+        if (finished.compareAndSet(false, true)) {
+            synchronized(countsLock) { baseline.finish() }
+            journal?.completed(this)
+        }
+    }
+
+    fun baselineFailures(): VpnBaselineFailures = synchronized(countsLock) {
+        refresh()
+        baseline.snapshot(operations.get())
+    }
+
+    fun coverage(): VpnDiagnosticCoverage? = synchronized(countsLock) {
+        if (journal == null) return@synchronized null
+        refresh()
+        VpnDiagnosticCoverage(
+            sinceSessionStart = version == sessionStartVersion,
+            native = dropped.get(TransportDropSource.NATIVE.ordinal),
+            busy = dropped.get(TransportDropSource.BUSY.ordinal),
+            limit = dropped.get(TransportDropSource.LIMIT.ordinal),
+            storage = dropped.get(TransportDropSource.STORAGE.ordinal),
+        )
     }
 
     fun summary(): TransportSessionSummary = synchronized(countsLock) {

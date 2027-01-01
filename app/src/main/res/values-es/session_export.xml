@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_export_title">Exportar sesión de VPN</string>
+    <string name="session_export_help">Registra los valores iniciales cuando la VPN esté lista. Vuelve a registrarlos después del eco y antes de detener la VPN.</string>
+    <string name="session_export_wait">Esperando la siguiente medición del transporte…</string>
+    <string name="session_export_baseline">Registrar valores iniciales</string>
+    <string name="session_export_after_echo">Registrar valores después del eco</string>
+    <string name="session_export_captured">%1$s · registrado</string>
+    <string name="session_export_capture_missing">%1$s · medición no disponible</string>
+    <string name="session_export_no_terminal">Aún no se ha observado el final de la sesión.</string>
+    <string name="session_export_terminal">Se ha registrado el final de la sesión.</string>
+    <string name="session_export_reset">Volver a seleccionar la sesión actual</string>
+</resources>

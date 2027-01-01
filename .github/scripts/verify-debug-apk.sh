@@ -53,10 +53,26 @@ case "$test_info" in
   *) echo "Неожиданный package name инструментальных тестов." >&2; exit 1 ;;
 esac
 test_manifest=$("$tools/aapt2" dump xmltree --file AndroidManifest.xml "$test_apk")
-instrumentation=$(awk '/E: instrumentation / {inside=1; next} /E: / {inside=0} inside' <<< "$test_manifest")
-if ! grep -Eq 'android:targetPackage\([^)]*\)="org\.adaptivedpi\.android"' <<< "$instrumentation" ||
-   ! grep -Eq 'android:name\([^)]*\)="androidx\.test\.runner\.AndroidJUnitRunner"' <<< "$instrumentation"; then
-  echo "Неверная цель или runner инструментальных тестов." >&2
+if ! awk '
+  function count_runner() {
+    if (!inside) return
+    total++
+    if (target && runner && !observer && !self) ordinary++
+    if (self && observer && !runner && !target) hosted++
+  }
+  /^[[:space:]]*E:/ {
+    count_runner()
+    inside = ($0 ~ /^[[:space:]]*E: instrumentation /)
+    target = runner = observer = self = 0
+    next
+  }
+  inside && /android:targetPackage\([^)]*\)="org\.adaptivedpi\.android"/ { target=1 }
+  inside && /android:name\([^)]*\)="androidx\.test\.runner\.AndroidJUnitRunner"/ { runner=1 }
+  inside && /android:targetPackage\([^)]*\)="org\.adaptivedpi\.android\.test"/ { self=1 }
+  inside && /android:name\([^)]*\)="org\.adaptivedpi\.android\.HostedSafObserverRunner"/ { observer=1 }
+  END { count_runner(); exit(total != 2 || ordinary != 1 || hosted != 1) }
+' <<< "$test_manifest"; then
+  echo "AndroidTest APK должен содержать два runner с отдельными целевыми пакетами." >&2
   exit 1
 fi
 

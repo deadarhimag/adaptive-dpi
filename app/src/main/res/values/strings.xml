@@ -135,6 +135,16 @@
     <string name="developer_unavailable">Запуск проверочного транспорта недоступен, пока VPN работает или остановка не завершена.</string>
     <string name="about_symbols">Значки Material Symbols — Apache 2.0</string>
     <string name="about_link_unavailable">Не удалось открыть ссылку</string>
+    <string name="session_export_title">Экспорт сеанса VPN</string>
+    <string name="session_export_help">Снимите исходные показатели после готовности VPN. Сделайте второй снимок после эха до остановки VPN.</string>
+    <string name="session_export_wait">Ожидание следующего замера транспорта…</string>
+    <string name="session_export_baseline">Снять исходные показатели</string>
+    <string name="session_export_after_echo">Снять показатели после эха</string>
+    <string name="session_export_captured">%1$s · записано</string>
+    <string name="session_export_capture_missing">%1$s · снимок недоступен</string>
+    <string name="session_export_no_terminal">Завершение сеанса ещё не наблюдалось.</string>
+    <string name="session_export_terminal">Завершение сеанса зафиксировано.</string>
+    <string name="session_export_reset">Заново выбрать текущий сеанс</string>
     <string name="logs_clear">Очистить все журналы</string>
     <string name="logs_clear_title">Очистить все журналы?</string>
     <string name="logs_clear_message">Записи журналов приложения и подготовленные внутри приложения отчёты будут удалены без возможности восстановления. Уже переданные файлы и начатый системный вывод подчиняются правилам приложения-получателя.</string>
