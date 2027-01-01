@@ -323,7 +323,9 @@ write_basic_release() {
             (0, 0, 0, 31, 0, sha, True, 31, "verification", "", "no-junit", 0),
             (0, 0, 0, 0, 41, sha, True, 41, "resource-release", "", "no-junit", 0),
             (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle", "junit-test-failed", 0),
+            (0, 23, 0, 0, 41, sha, True, 23, "instrumentation", "gradle", "junit-test-failed-both-mixed", 0),
             (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "other", 0),
+            (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "junit-test-failed-export-skipped", 0),
             (0, 23, 0, 0, 0, sha, True, 23, "instrumentation", "gradle", "no-junit", 42),
             (0, 23, 0, 0, 0, "b" * 40, True, 23, "", "", "no-junit", 0),
             (0, 23, 0, 0, 0, sha, False, 23, "", "", "no-junit", 0),
@@ -356,7 +358,9 @@ write_basic_release() {
                 expected = [f"basic_failure_phase={phase}"] if phase else []
                 if operation:
                     expected.append(f"basic_failure_operation={operation}")
-                if operation == "gradle" and kind in ("no-junit", "junit-test-failed") and kind_exit == 0:
+                if operation == "gradle" and kind in (
+                    "no-junit", "junit-test-failed", "junit-test-failed-both-mixed",
+                ) and kind_exit == 0:
                     expected.append(f"basic_gradle_result={kind}")
                 self.assertEqual(expected, output_file.read_text(encoding="ascii").splitlines())
                 seen = work / "operations"
@@ -633,8 +637,28 @@ class ResultValidatorTest(unittest.TestCase):
                     expected += f"extended_target_result={target}\n"
                 self.assertEqual(expected, step_output_path.read_text(encoding="ascii"))
     def test_connected_failure_kind_uses_only_complete_consistent_junit(self):
+        names = sorted(baseline.selected_methods())
+        first_export, second_export = sorted(baseline.EXPORT_CHANGE_CASES)
+        old_export = (baseline.PACKAGE + "BuildAndDiagnosticsUiTest"
+                      + "#individualErrorUsesTheSameExportActionsAndReturnsToItsReportOnCancel")
+        other = next(name for name in names if name not in baseline.EXPORT_CHANGE_CASES and name != old_export)
+        details = {
+            "first-export": {first_export: "failure"},
+            "second-export": {second_export: "failure"},
+            "export-error": {first_export: "error"},
+            "export-mixed": {first_export: "failure", second_export: "error"},
+            "other-export": {old_export: "failure"},
+            "other-mixed": {old_export: "failure", other: "error"},
+            "both-failure": {first_export: "failure", old_export: "failure"},
+            "both-error": {first_export: "error", old_export: "error"},
+            "both-mixed": {first_export: "failure", old_export: "error"},
+            "both-mixed-inverse": {first_export: "error", old_export: "failure"},
+            "export-skipped-other-error": {first_export: "skipped", old_export: "error"},
+            "other-skipped-export-failure": {first_export: "failure", old_export: "skipped"},
+        }
+
         def report(case):
-            names = sorted(baseline.selected_methods())
+            cases = list(names)
             root_case = case.startswith("root-")
             if root_case:
                 root = ET.Element("testsuites")
@@ -643,26 +667,28 @@ class ResultValidatorTest(unittest.TestCase):
             if root_case:
                 outcome = "failure"
             if case == "partial":
-                names.pop()
+                cases.pop()
             if case == "duplicate":
-                names[-1] = names[0]
-            suite = ET.Element("testsuite", tests=str(len(names)),
-                               failures=str(int(outcome == "failure" and case != "conflict")),
-                               errors=str(int(outcome == "error")), skipped=str(int(outcome == "skipped")))
-            for index, name in enumerate(names):
+                cases[-1] = cases[0]
+            statuses = details.get(case, {other: outcome} if outcome else {})
+            outcomes = list(statuses.values())
+            suite = ET.Element("testsuite", tests=str(len(cases)),
+                               failures=str(outcomes.count("failure") if case != "conflict" else 0),
+                               errors=str(outcomes.count("error")), skipped=str(outcomes.count("skipped")))
+            for name in cases:
                 klass, method = name.split("#")
                 node = ET.SubElement(suite, "testcase", classname=klass, name=method)
-                if index == 0 and outcome:
-                    ET.SubElement(node, outcome, message="synthetic-detail").text = "synthetic-trace"
+                if name in statuses:
+                    ET.SubElement(node, statuses[name], message="synthetic-detail").text = "synthetic-trace"
             if root_case:
                 second_suite = ET.SubElement(root, "testsuite", tests="1", failures="0", errors="0", skipped="0")
                 last_case = suite[-1]
                 suite.remove(last_case)
                 second_suite.append(last_case)
-                suite.set("tests", str(len(names) - 1))
+                suite.set("tests", str(len(cases) - 1))
                 root.append(suite)
                 if case != "root-absent":
-                    root.attrib.update(tests=str(len(names)), failures="1", errors="0", skipped="0")
+                    root.attrib.update(tests=str(len(cases)), failures="1", errors="0", skipped="0")
                     key = case.removeprefix("root-")
                     if key in root.attrib:
                         root.set(key, str(int(root.get(key)) + 1))
@@ -671,11 +697,23 @@ class ResultValidatorTest(unittest.TestCase):
 
         for case, expected in (
             ("absent", b"no-junit\n"), ("empty", b"no-junit\n"), ("success", b""),
-            ("failure", b"junit-test-failed\n"), ("error", b"junit-test-failed\n"), ("skipped", b""),
+            ("failure", b"junit-test-failed-other-failure\n"), ("error", b"junit-test-failed-other-error\n"), ("skipped", b""),
             ("partial", b""), ("duplicate", b""), ("conflict", b""), ("malformed", b""),
             ("oversize", b""), ("other-file", b"no-junit\n"), ("path-is-file", b""),
-            ("root-absent", b"junit-test-failed\n"), ("root-matched", b"junit-test-failed\n"),
+            ("root-absent", b"junit-test-failed-other-failure\n"), ("root-matched", b"junit-test-failed-other-failure\n"),
             ("root-tests", b""), ("root-failures", b""), ("root-errors", b""), ("root-skipped", b""),
+            ("first-export", b"junit-test-failed-export-failure\n"),
+            ("second-export", b"junit-test-failed-export-failure\n"),
+            ("export-error", b"junit-test-failed-export-error\n"),
+            ("export-mixed", b"junit-test-failed-export-mixed\n"),
+            ("other-export", b"junit-test-failed-other-failure\n"),
+            ("other-mixed", b"junit-test-failed-other-mixed\n"),
+            ("both-failure", b"junit-test-failed-both-failure\n"),
+            ("both-error", b"junit-test-failed-both-error\n"),
+            ("both-mixed", b"junit-test-failed-both-mixed\n"),
+            ("both-mixed-inverse", b"junit-test-failed-both-mixed\n"),
+            ("export-skipped-other-error", b"junit-test-failed-other-error\n"),
+            ("other-skipped-export-failure", b"junit-test-failed-export-failure\n"),
         ):
             with self.subTest(case=case), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory) / "connected"

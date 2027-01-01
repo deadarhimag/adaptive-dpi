@@ -153,6 +153,12 @@ def selected_methods():
             {**CLASSES, DIAGNOSTICS_CLASS: DIAGNOSTICS_METHODS}.items() for method in methods]
 
 
+EXPORT_CHANGE_CASES = {
+    PACKAGE + "BuildAndDiagnosticsUiTest#transportExportOffersSaveShareAndCancelFromOneButton",
+    PACKAGE + "DiagnosticsInstrumentedTest#savesAndSharesIdenticalTransportTextAndKeepsRecentAttachmentsReadable",
+}
+
+
 def connected_failure_kind(results):
     """Project current Basic JUnit evidence without emitting test names or payloads."""
     try:
@@ -169,7 +175,8 @@ def connected_failure_kind(results):
     seen = set()
     report_count = 0
     remaining = 4 * 1024 * 1024
-    test_failed = False
+    failed_groups = set()
+    failed_outcomes = set()
     directory_count = 0
     for directory, children, files in os.walk(results, onerror=unreadable):
         directory_count += 1
@@ -209,12 +216,14 @@ def connected_failure_kind(results):
                     seen.add(selector)
                     for tag in tags:
                         outcomes[tag] += 1
+                        if tag in ("failure", "error"):
+                            failed_groups.add("export" if selector in EXPORT_CHANGE_CASES else "other")
+                            failed_outcomes.add(tag)
                 totals = {"tests": len(cases), "failures": outcomes["failure"],
                           "errors": outcomes["error"], "skipped": outcomes["skipped"]}
                 if any(suite.get(key) != str(value) for key, value in totals.items()):
                     return None
                 document_totals.update(totals)
-                test_failed |= bool(outcomes["failure"] or outcomes["error"])
             if root.tag == "testsuites" and any(
                 key in root.attrib and root.get(key) != str(value)
                 for key, value in document_totals.items()
@@ -222,8 +231,12 @@ def connected_failure_kind(results):
                 return None
     if report_count == 0:
         return "no-junit"
-    if seen == expected and test_failed:
-        return "junit-test-failed"
+    if seen == expected and failed_outcomes:
+        if not EXPORT_CHANGE_CASES <= expected:
+            return "junit-test-failed"
+        group = "both" if len(failed_groups) == 2 else failed_groups.pop()
+        outcome = "mixed" if len(failed_outcomes) == 2 else failed_outcomes.pop()
+        return f"junit-test-failed-{group}-{outcome}"
     return None
 
 

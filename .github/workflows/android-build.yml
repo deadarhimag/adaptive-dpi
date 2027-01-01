@@ -206,7 +206,16 @@ jobs:
                 steps.device_tests.outputs.basic_failure_phase == 'instrumentation' &&
                 steps.device_tests.outputs.basic_failure_operation == 'gradle' && (
                   steps.device_tests.outputs.basic_gradle_result == 'no-junit' && '-no-junit' ||
-                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed' && '-junit-test-failed' || ''
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed' && '-junit-test-failed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-failure' && '-junit-test-failed-export-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-error' && '-junit-test-failed-export-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-export-mixed' && '-junit-test-failed-export-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-failure' && '-junit-test-failed-other-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-error' && '-junit-test-failed-other-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-other-mixed' && '-junit-test-failed-other-mixed' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-failure' && '-junit-test-failed-both-failure' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-error' && '-junit-test-failed-both-error' ||
+                  steps.device_tests.outputs.basic_gradle_result == 'junit-test-failed-both-mixed' && '-junit-test-failed-both-mixed' || ''
                 ) || ''
               }}
           path: |

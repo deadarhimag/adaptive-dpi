@@ -38,11 +38,9 @@ report_android_failure_phase() {
         if [[ "$basic_failure_operation" == gradle ]] &&
             connected_kind=$(python3 -B .github/scripts/verify-android-test-results.py --connected-failure-kind \
               app/build/outputs/androidTest-results/connected 2>/dev/null); then
-          case "$connected_kind" in
-            no-junit|junit-test-failed)
-              { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
-              ;;
-          esac
+          if [[ "$connected_kind" =~ ^(no-junit|junit-test-failed(-(export|other|both)-(failure|error|mixed))?)$ ]]; then
+            { printf 'basic_gradle_result=%s\n' "$connected_kind" >> "$basic_phase_output"; } 2>/dev/null || true
+          fi
         fi
       fi
     fi
