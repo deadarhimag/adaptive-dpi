@@ -126,6 +126,7 @@ internal class ExperimentalTransport(
                 observeTcpRequest = target?.let { TransportTestHooks.tcpRequestObserver(diagnostics.id) },
                 repeatedObserver = TransportTestHooks.repeatedRelayObserver(diagnostics.id),
                 onTcpFirstRead = TransportTestHooks.tcpFirstRead(target, diagnostics.id),
+                observeTcpAdmission = target?.let { TransportTestHooks.longTcpAdmissionObserver(diagnostics.id) },
                 onListenerFailure = onFailure,
             )
             target?.let { TransportTestHooks.repeatedRelayReady(diagnostics.id, it, relay.port) }

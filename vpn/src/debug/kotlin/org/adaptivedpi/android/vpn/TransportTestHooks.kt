@@ -12,6 +12,7 @@ import org.adaptivedpi.android.engine.flow.FlowRecord
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import android.net.Network
+import org.adaptivedpi.android.engine.TcpAdmissionObservation
 import android.net.VpnService
 import android.util.Log
 import org.adaptivedpi.android.vpn.analysis.SystemDns
@@ -220,6 +221,13 @@ object TransportTestHooks {
         return ResourceProbe(route, tls.socketFactory, addressAllowed = { it == target })
             .check(uri, hash, onlyAddress = target)
     }
+
+    fun armLongTcpAdmission(
+        session: UUID, socket: Socket, target: InetAddress, unavailable: ((String) -> Unit)?,
+    ): (() -> Int)? = LongDialProbe.arm(session, socket, target, unavailable)
+
+    internal fun longTcpAdmissionObserver(session: UUID): (Socket, InetSocketAddress) -> TcpAdmissionObservation? =
+        { socket, target -> LongDialProbe.claim(session, socket, target) }
 
     private val tcpPrepareTrace = AtomicReference<TcpPrepareTrace?>()
 

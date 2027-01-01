@@ -8,10 +8,11 @@ from xml.etree import ElementTree as ET
 
 
 SUITE = "org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest"
+LONG_DIAL_METHOD = "fullyIdleTcpClosesThroughTunAndReleasesTheConnection"
 TESTS = {
     "tcpDownloadSurvivesSeventySecondsThroughTun",
     "tcpUploadSurvivesSeventySecondsThroughTun",
-    "fullyIdleTcpClosesThroughTunAndReleasesTheConnection",
+    LONG_DIAL_METHOD,
     "stopClosesTcpHeldInPrepareBeforeServerAccepts",
     "stopCancelsAnAlreadyBlockingSystemConnect",
     "delayedNativePollWarnsAndStopKeepsResourcesUntilMutexReturns",
@@ -201,16 +202,44 @@ def framed_failure(text, completed, failed_method):
         else:
             stream = r"INSTRUMENTATION_STATUS: stream=\.\n"
         parts.append(header + stream + footer + rf"{status}\n")
-    parts.append(
-        r"INSTRUMENTATION_RESULT: stream=\n{1,3}Time: [0-9]+(?:[.,][0-9]+)?\n"
-        rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n(?P<summary_trace>{TRACE})\n"
-        rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n{{2,4}}INSTRUMENTATION_CODE: -1\n"
-    )
+    parts.append(r"INSTRUMENTATION_RESULT: stream=\n{1,3}Time: [0-9]+(?:[.,][0-9]+)?\n")
+    if failed_method is None:
+        parts.append(rf"\n{{0,2}}OK \({len(TESTS)} tests\)\n")
+    else:
+        parts.append(
+            rf"There was 1 failure:\n1\) {re.escape(failed_method)}\({suite}\)\n(?P<summary_trace>{TRACE})\n"
+            rf"FAILURES!!!\nTests run: {len(TESTS)},  Failures: 1\n"
+        )
+    parts.append(r"\n{1,3}INSTRUMENTATION_CODE: -1\n")
     return re.fullmatch("".join(parts), text)
 
 
 def has_framed_failure(text, completed, failed_method):
     return framed_failure(text, completed, failed_method) is not None
+
+
+def long_dial_qualification(instrumentation, witness):
+    limit = 256 * 1024
+    with instrumentation.open("rb") as source:
+        raw = source.read(limit + 1)
+    if len(raw) > limit or re.search(rb"::|##\[|[\x00-\x08\x0b-\x1f\x7f]", raw):
+        return None
+    text = raw.decode("utf-8")
+    completed, _ = read_protocol(text)
+    if completed.get(LONG_DIAL_METHOD) != 0 or any(status not in (0, -2) for status in completed.values()):
+        return None
+    failed = [test for test, status in completed.items() if status == -2]
+    if len(failed) > 1:
+        return None
+    framed = framed_failure(text, completed, next(iter(failed), None))
+    if framed is None or (failed and framed["trace"] != framed["summary_trace"]):
+        return None
+    with witness.open("rb") as source:
+        record = source.read(64)
+    if not record:
+        return "markerMissing"
+    allowed = (b"socketCreated\n", b"bindUnavailable\n", b"armUnavailable\n", b"admissionUnconfirmed\n")
+    return record[:-1].decode("ascii") if record in allowed else None
 
 
 def marker_stage(marker, failed_method):
@@ -300,7 +329,7 @@ def tcp_connect_evidence(trace, marker):
     first_project = next((index for index, frame in enumerate(frames)
                           if frame.startswith("\tat org.adaptivedpi.android.")), 0)
     if (first_project < 1
-            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:681)"
+            or frames[first_project] != f"\tat {SUITE}.exerciseSession(ExtendedTunTransportInstrumentedTest.kt:707)"
             or not re.fullmatch(r"\tat java\.util\.concurrent\.FutureTask\.get\(FutureTask\.java:[1-9][0-9]*\)",
                                 frames[first_project - 1])):
         return None
@@ -363,10 +392,16 @@ def failure_annotation(instrumentation, filtered_log, include_connect_category=F
     return annotation
 
 
+def junit_outcome_counts(completed):
+    outcomes = [OUTCOMES[status] for status in completed.values()]
+    return {"failures": str(outcomes.count("failure")), "errors": str(outcomes.count("error")),
+            "skipped": str(outcomes.count("skipped"))}
+
+
 def write_junit(path, completed, elapsed, class_name=SUITE):
     suite = ET.Element("testsuite", name=class_name, tests=str(len(completed)))
-    for outcome, attribute in (("failure", "failures"), ("error", "errors"), ("skipped", "skipped")):
-        suite.set(attribute, str(sum(OUTCOMES[status] == outcome for status in completed.values())))
+    for attribute, value in junit_outcome_counts(completed).items():
+        suite.set(attribute, value)
     if elapsed is not None:
         suite.set("time", elapsed)
     for method, status in completed.items():
@@ -378,7 +413,21 @@ def write_junit(path, completed, elapsed, class_name=SUITE):
     ET.ElementTree(suite).write(path, encoding="utf-8", xml_declaration=True)
 
 
-def verify_junit(path, class_name=SUITE, tests=TESTS):
+class JUnitTestResultError(ValueError):
+    """The JUnit rejection agrees with an already parsed non-passing test."""
+
+
+def junit_matches_outcomes(suite, cases, completed):
+    if any(suite.get(key) != value for key, value in junit_outcome_counts(completed).items()):
+        return False
+    for case in cases:
+        outcome = OUTCOMES[completed[case.get("name")]]
+        if [child.tag for child in case] != ([outcome] if outcome else []):
+            return False
+    return True
+
+
+def verify_junit(path, class_name=SUITE, tests=TESTS, *, completed=None):
     suite = ET.parse(path).getroot()
     cases = suite.findall("testcase")
     expected = {(class_name, name) for name in tests}
@@ -386,8 +435,13 @@ def verify_junit(path, class_name=SUITE, tests=TESTS):
         raise ValueError("В JUnit XML неверный набор тестов")
     if len(cases) != len(tests) or {(case.get("classname"), case.get("name")) for case in cases} != expected:
         raise ValueError("В JUnit XML отсутствует тест или есть дубликат")
-    if any(suite.get(key) != "0" for key in ("failures", "errors", "skipped")) or any(len(case) for case in cases):
-        raise ValueError("JUnit XML содержит ошибку, отказ или пропуск")
+    inconsistent = completed is not None and not junit_matches_outcomes(suite, cases, completed)
+    has_result_errors = any(suite.get(key) != "0" for key in ("failures", "errors", "skipped"))
+    if inconsistent or has_result_errors or any(len(case) for case in cases):
+        message = "JUnit XML содержит ошибку, отказ или пропуск"
+        if completed is not None and not inconsistent:
+            raise JUnitTestResultError(message)
+        raise ValueError(message)
     return {"executed": len(cases), "failed": 0, "errors": 0, "skipped": 0, "tests": sorted(tests)}
 
 
@@ -402,12 +456,15 @@ def verify_scope_uid(path):
     return counts
 
 
-def report_extended_verifier_failure(kind):
+def report_extended_verifier_failure(kind, *, target_passed=None):
     output = os.environ.get("ADAPTIVE_EXTENDED_VERIFIER_OUTPUT")
     if output:
         try:
             with open(output, "a", encoding="ascii", newline="\n") as stream:
                 stream.write(f"extended_verifier_failure={kind}\n")
+                if target_passed is not None:
+                    outcome = "pass" if target_passed else "non-pass"
+                    stream.write(f"extended_target_result={outcome}\n")
         except OSError:
             pass
 
@@ -420,6 +477,7 @@ def main():
     mode.add_argument("--d01", action="store_true")
     mode.add_argument("--ready-run", metavar="RUN_ID")
     mode.add_argument("--failure-annotation", type=Path, metavar="FILTERED_LOG")
+    mode.add_argument("--long-dial-witness", type=Path, metavar="FILTERED_LOG")
     mode.add_argument("--scope-filter", action="store_true")
     mode.add_argument("--application-scope-fixture", type=Path, metavar="FIXTURE_LOG")
     parser.add_argument("--application-scope-uid", type=Path, metavar="TUN_LOG")
@@ -437,6 +495,16 @@ def main():
         return
     if args.instrumentation is None:
         parser.error("Укажите протокол instrumentation")
+    if args.long_dial_witness is not None:
+        if any((args.junit, args.output, args.application_scope_uid)):
+            parser.error("Для long dial нужны только протокол и отфильтрованный маркер")
+        try:
+            outcome = long_dial_qualification(args.instrumentation, args.long_dial_witness)
+            if outcome is not None:
+                print(f"Extended long dial qualification={outcome}")
+        except (OSError, ValueError):
+            pass
+        return
     if args.include_tcp_connect_category and args.failure_annotation is None:
         parser.error("--include-tcp-connect-category requires --failure-annotation")
     if args.failure_annotation is not None:
@@ -493,14 +561,20 @@ def main():
             scope_results = {"tracedExchanges": 2, "tunScopeCounts": verify_scope_uid(args.application_scope_uid)}
         failure_kind = "io"
         write_junit(args.junit, completed, elapsed, suite)
-        failure_kind = "test-result"
-        result = verify_junit(args.junit, suite, tests)
+        failure_kind = "junit-xml"
+        result = verify_junit(args.junit, suite, tests, completed=completed if suite == SUITE else None)
         result.update(scope_results)
         failure_kind = "io"
         args.output.write_text(json.dumps(result, indent=2) + "\n", encoding="utf-8")
     except (OSError, ValueError, ET.ParseError) as error:
         if suite == SUITE:
-            report_extended_verifier_failure("io" if isinstance(error, OSError) else failure_kind)
+            target_passed = None
+            if isinstance(error, OSError):
+                failure_kind = "io"
+            elif isinstance(error, JUnitTestResultError):
+                failure_kind = "test-result"
+                target_passed = completed[LONG_DIAL_METHOD] == 0
+            report_extended_verifier_failure(failure_kind, target_passed=target_passed)
         parser.exit(1, f"Android-прогон не подтверждён: {error}\n")
     print(f"{label}: выполнено {result['executed']}, ошибок 0, пропусков 0.")
 

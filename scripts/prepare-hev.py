@@ -80,6 +80,26 @@ def repeated_origin_hooks(text, pairs):
     return text
 
 
+def generate_long_dial(*, check):
+    # Debug Android.mk selects these copies; upstream cache and release sources stay pinned.
+    header = '#include "long-dial-probe.h"\n'
+    tcp = (HEV / "src/hev-socks5-session-tcp.c").read_text(encoding="utf-8")
+    tcp = replace_at(tcp, "    self->pcb = pcb;", """    self->pcb = pcb;
+#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_stamp(self, pcb);
+#endif""")
+    point = '    LOG_D ("%p socks5 session tcp destruct", self);'
+    tcp = replace_at(tcp, point, """#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_retire(self);
+#endif
+""" + point)
+    tcp = replace_at(tcp, "    self->pcb = NULL;", """#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_retire(self);
+#endif
+    self->pcb = NULL;""")
+    generated_file("hev-socks5-session-tcp-debug.c", header + tcp, check=check)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
@@ -147,8 +167,14 @@ def main():
          "    probe_connected (self, HEV_SOCKS5 (self)->fd);"),
     ):
         source = (HEV / "src" / filename).read_text(encoding="utf-8")
-        generated = repeated_origin_hooks(source, ((anchor, call),))
-        generated_file("repeated-origin-" + filename, generated, check=args.check)
+        source = repeated_origin_hooks(source, ((anchor, call),))
+        if filename == "hev-socks5-session.c":
+            source = '#include "long-dial-probe.h"\n' + replace_at(source, anchor, """#ifdef ADAPTIVE_TEST_HOOKS
+    if (HEV_SOCKS5 (self)->type == HEV_SOCKS5_TYPE_TCP && !srv->fastopen)
+        adaptive_long_dial_offer(self, HEV_SOCKS5 (self)->fd);
+#endif
+""" + anchor)
+        generated_file("repeated-origin-" + filename, source, check=args.check)
 
     # -1 — errno от read/readv. -2 возвращает yielder при остановке цикла.
     text = (HEV / "src" / "hev-tunnel-linux.c").read_text(encoding="utf-8")
@@ -176,6 +202,7 @@ def main():
                       "    if (!buf) {\n        adaptive_transport_fault (ADAPTIVE_TUN_BUFFER, -1, 0);\n"
                       "        return NULL;\n    }", count=2)
     generated_file("hev-tunnel-linux-diagnostic.c", '#include "transport-diagnostics.h"\n' + text, check=args.check)
+    generate_long_dial(check=args.check)
     print(f"HEV и четыре компонента проверены, ревизия {REVISION}.")
 
 
