@@ -120,6 +120,8 @@ private fun stopUdpJournalMarker(entries: List<String>, dropped: Boolean, storag
 
 private class PreflightReceiverWaitEvidence(message: String) : Exception(message, null, false, false)
 
+private class LongDialAdmissionEvidence(message: String) : Exception(message, null, false, false)
+
 private class PrepareWaitEvidence(message: String) : Exception(message, null, false, false)
 private class PrepareIngressEvidence(message: String) : Exception(message, null, false, false)
 
@@ -138,7 +140,7 @@ class ExtendedTunTransportInstrumentedTest {
         val progress = TcpDownloadProgress()
         try {
             // A Stop failure must not replace the download failure.
-            withSession(preservePrimary = true) {
+            withSession(cleanupFailurePolicy = CleanupFailurePolicy.SUPPRESS_CLEANUP) {
                 progress.observe {
                     val before = snapshot()
                     stage = TcpDownloadStage.connect
@@ -202,13 +204,34 @@ class ExtendedTunTransportInstrumentedTest {
 
     @Test(timeout = 120_000)
     fun fullyIdleTcpClosesThroughTunAndReleasesTheConnection() {
-        val session = withSession(fullyIdleTcp = true) { session ->
+        val qualification = InstrumentationRegistry.getArguments().getString("longDialQualification")
+            ?.takeIf { it.matches(Regex("[0-9a-f]{32}")) }
+        var finish: (() -> Int)? = null
+        var qualificationOutcome: String? = null
+        val onConnected: ((() -> Int) -> Unit)? = qualification?.let { { snapshot -> finish = snapshot } }
+        val onUnavailable: ((String) -> Unit)? = qualification?.let { { outcome -> qualificationOutcome = outcome } }
+        val session = withSession(fullyIdleTcp = true, cleanupFailurePolicy = CleanupFailurePolicy.KEEP_PRIMARY) { session ->
             val before = snapshot()
-            connect(LONG_TCP, readTimeout = 80_000, onConnectFailure = { error ->
-                recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp")
-            }).use { socket ->
-                socket.getOutputStream().write('I'.code)
-                assertEquals('I'.code, socket.getInputStream().read())
+            connect(
+                LONG_TCP, readTimeout = 80_000, longDialSession = session,
+                onLongDialConnected = onConnected,
+                onLongDialUnavailable = onUnavailable,
+                onConnectFailure = { error -> recordTcpConnectFailure(error, error, "scenario=fullyIdleTcp") },
+            ).use { socket ->
+                try {
+                    socket.getOutputStream().write('I'.code)
+                    assertEquals('I'.code, socket.getInputStream().read())
+                } finally {
+                    val snapshot = finish
+                    finish = null
+                    if (snapshot != null) {
+                        qualificationOutcome = when (runCatching(snapshot).getOrNull()) {
+                            1 -> "socketCreated"
+                            0 -> "admissionUnconfirmed"
+                            else -> "unknown"
+                        }
+                    }
+                }
                 observeSessionTimeout(null, "idleCounters", fullyIdleTcp = true) { verifyCounters(before, 1, 1) }
                 val started = SystemClock.elapsedRealtime()
                 try {
@@ -229,6 +252,9 @@ class ExtendedTunTransportInstrumentedTest {
             awaitTransportJournal(session)
         }.filter { it.contains("TIMEOUT") || it.contains("SocketTimeoutException") }
         Log.i(TAG, "Idle TCP: записей о тайм-ауте " + timeouts.size)
+        if (qualification != null) qualificationOutcome?.let { outcome ->
+            runCatching { Log.e("LongDialQual47", "longDialQualification nonce=$qualification outcome=$outcome") }
+        }
     }
 
     @Test(timeout = 55_000)
@@ -854,29 +880,34 @@ class ExtendedTunTransportInstrumentedTest {
 
     private fun <T> withSession(
         fullyIdleTcp: Boolean = false,
-        preservePrimary: Boolean = false,
+        cleanupFailurePolicy: CleanupFailurePolicy = CleanupFailurePolicy.REPLACE_PRIMARY,
         block: (UUID) -> T,
-    ): T = withActivity(fullyIdleTcp = fullyIdleTcp, preservePrimary = preservePrimary) { activity ->
+    ): T = withActivity(fullyIdleTcp = fullyIdleTcp, cleanupFailurePolicy = cleanupFailurePolicy) { activity ->
         val session = start(activity, fullyIdleTcp = fullyIdleTcp)
-        withTransportCleanup(preservePrimary, cleanup = { stop(fullyIdleTcp = fullyIdleTcp) }) { block(session) }
+        withTransportCleanup(cleanupFailurePolicy, cleanup = { stop(fullyIdleTcp = fullyIdleTcp) }) { block(session) }
     }
 
     private fun <T> withActivity(
         timeoutIteration: String? = null,
         fullyIdleTcp: Boolean = false,
-        preservePrimary: Boolean = false,
+        cleanupFailurePolicy: CleanupFailurePolicy = CleanupFailurePolicy.REPLACE_PRIMARY,
         block: (ActivityScenario<TransportTestActivity>) -> T,
     ): T {
         assertNull("CI должен пройти системное согласие в этом AVD", VpnService.prepare(instrumentation.targetContext))
-        return ActivityScenario.launch(TransportTestActivity::class.java).use { activity ->
-            withTransportCleanup(preservePrimary, cleanup = {
+        val activity = ActivityScenario.launch(TransportTestActivity::class.java)
+        val runActivity: (ActivityScenario<TransportTestActivity>) -> T = {
+            withTransportCleanup(cleanupFailurePolicy, cleanup = {
                 if (VpnController.currentSessionId != null && VpnController.state.value != VpnState.Idle) {
                     requestStop()
                     observeSessionTimeout(timeoutIteration, "activityCleanupIdle", fullyIdleTcp) {
                         awaitState(VpnState.Idle)
                     }
                 }
-            }) { block(activity) }
+            }) { block(it) }
+        }
+        if (cleanupFailurePolicy != CleanupFailurePolicy.KEEP_PRIMARY) return activity.use(runActivity)
+        return withTransportCleanup(cleanupFailurePolicy, cleanup = { activity.close() }) {
+            runActivity(activity)
         }
     }
 
@@ -1024,20 +1055,57 @@ class ExtendedTunTransportInstrumentedTest {
     private fun connect(
         port: Int,
         readTimeout: Int = 8_000,
+        longDialSession: UUID? = null,
+        onLongDialConnected: ((() -> Int) -> Unit)? = null,
+        onLongDialUnavailable: ((String) -> Unit)? = null,
         onConnectFailure: ((IOException) -> Unit)? = null,
-    ) = Socket(Proxy.NO_PROXY).apply {
-        try {
-            soTimeout = readTimeout
-            val address = InetSocketAddress(ip, port)
-            try {
-                connect(address, 5_000)
-            } catch (error: IOException) {
-                onConnectFailure?.invoke(error)
-                throw error
+    ): Socket {
+        var finish: (() -> Int)? = null
+        val scopedSocket = longDialSession?.let { session ->
+            runCatching { Socket(Proxy.NO_PROXY) }.getOrNull()?.let { candidate ->
+                finish = runCatching { TransportTestHooks.armLongTcpAdmission(session, candidate, ip, onLongDialUnavailable) }.getOrNull()
+                if (finish != null) candidate else {
+                    runCatching { candidate.close() }
+                    null
+                }
             }
-        } catch (error: IOException) {
-            runCatching { close() }
-            throw error
+        }
+        val socket = scopedSocket ?: Socket(Proxy.NO_PROXY)
+        return socket.apply {
+            try {
+                soTimeout = readTimeout
+                val address = InetSocketAddress(ip, port)
+                try {
+                    connect(address, 5_000)
+                } catch (error: IOException) {
+                    onConnectFailure?.invoke(error)
+                    if (longDialSession != null) {
+                        runCatching {
+                            val snapshot = finish
+                            finish = null
+                            val outcome = when (snapshot?.invoke()) {
+                                1 -> "socketCreated"
+                                2 -> "socketLimit"
+                                3 -> "ambiguous"
+                                else -> "unknown"
+                            }
+                            error.addSuppressed(LongDialAdmissionEvidence("outcome=$outcome"))
+                        }
+                    }
+                    throw error
+                }
+                finish?.let { snapshot ->
+                    if (onLongDialConnected != null) {
+                        onLongDialConnected(snapshot)
+                        finish = null
+                    }
+                }
+            } catch (error: IOException) {
+                runCatching { close() }
+                throw error
+            } finally {
+                finish?.let { runCatching(it) }
+            }
         }
     }
 
@@ -1169,8 +1237,14 @@ private fun recordTcpDownloadPhase(error: IOException, phase: TcpDownloadPhase) 
 
 private class TcpDownloadPhaseEvidence(message: String) : Exception(message, null, false, false)
 
+private enum class CleanupFailurePolicy {
+    REPLACE_PRIMARY,
+    SUPPRESS_CLEANUP,
+    KEEP_PRIMARY,
+}
+
 private inline fun <T> withTransportCleanup(
-    preservePrimary: Boolean,
+    failurePolicy: CleanupFailurePolicy,
     cleanup: () -> Unit,
     block: () -> T,
 ): T {
@@ -1178,15 +1252,16 @@ private inline fun <T> withTransportCleanup(
     try {
         return block()
     } catch (failure: Throwable) {
-        if (preservePrimary) primary = failure
+        if (failurePolicy != CleanupFailurePolicy.REPLACE_PRIMARY) primary = failure
         throw failure
     } finally {
         if (primary == null) {
             cleanup()
         } else {
-            runCatching(cleanup).exceptionOrNull()?.let { cleanupFailure ->
-                if (cleanupFailure !== primary) primary.addSuppressed(cleanupFailure)
-            }
+            val cleanupFailure = runCatching(cleanup).exceptionOrNull()
+            if (failurePolicy == CleanupFailurePolicy.SUPPRESS_CLEANUP &&
+                cleanupFailure != null && cleanupFailure !== primary
+            ) primary.addSuppressed(cleanupFailure)
         }
     }
 }

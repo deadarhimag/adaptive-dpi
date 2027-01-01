@@ -4,6 +4,7 @@ import org.adaptivedpi.android.engine.TransportFailure
 import org.adaptivedpi.android.engine.flow.FlowObserver
 import java.net.InetAddress
 import android.net.Network
+import org.adaptivedpi.android.engine.TcpAdmissionObservation
 import android.net.VpnService
 import org.adaptivedpi.android.vpn.diagnostics.VpnCleanupDetails
 import java.io.Closeable
@@ -23,6 +24,7 @@ internal object TransportTestHooks {
     inline fun outboundSocketClose(): (Closeable) -> Unit = Closeable::close
     inline fun outboundTcpWriteObserver(session: UUID): ((InetSocketAddress, Socket) -> ((ByteArray, Int, Int) -> Unit)?)? = null
     inline fun recordS1TerminalCleanup(owner: String, cleanup: VpnCleanupDetails) = Unit
+    inline fun longTcpAdmissionObserver(session: UUID): ((Socket, InetSocketAddress) -> TcpAdmissionObservation?)? = null
 
     inline fun failureRecorded(sessionId: UUID, state: VpnState, failure: TransportFailure) = Unit
 
