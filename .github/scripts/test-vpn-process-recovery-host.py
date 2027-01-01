@@ -470,24 +470,29 @@ class ResultValidatorTest(unittest.TestCase):
     def test_extended_verifier_distinguishes_junit_from_test_result(self):
         write = results.write_junit
         normal = protocol(results.SUITE, results.TESTS)
-        for status, operation, kind in (
-            (-2, "unchanged", "test-result"),
-            (-3, "unchanged", "test-result"),
-            (0, "malformed-xml", "junit-xml"),
-            (0, "wrong-test-catalog", "junit-xml"),
-            (-2, "wrong-test-catalog", "junit-xml"),
-            (-2, "wrong-outcome-counts", "junit-xml"),
-            (-2, "wrong-case-outcome", "junit-xml"),
-            (-2, "cleared-outcomes", "junit-xml"),
-            (0, "missing-junit", "io"),
+        for status, operation, kind, target in (
+            (-2, "unchanged", "test-result", "pass"),
+            (-3, "unchanged", "test-result", "pass"),
+            (-2, "unchanged", "test-result", "non-pass"),
+            (-3, "unchanged", "test-result", "non-pass"),
+            (0, "malformed-xml", "junit-xml", None),
+            (0, "wrong-test-catalog", "junit-xml", None),
+            (-2, "wrong-test-catalog", "junit-xml", None),
+            (-2, "wrong-outcome-counts", "junit-xml", None),
+            (-2, "wrong-case-outcome", "junit-xml", None),
+            (-2, "cleared-outcomes", "junit-xml", None),
+            (0, "missing-junit", "io", None),
         ):
-            with self.subTest(status=status, operation=operation), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(status=status, operation=operation, target=target), tempfile.TemporaryDirectory() as directory:
                 work = Path(directory)
                 stream = work / "instrumentation"
                 text = normal
                 if status:
-                    text = text.replace("INSTRUMENTATION_STATUS_CODE: 0\n",
-                                        f"INSTRUMENTATION_STATUS_CODE: {status}\n", 1)
+                    method = results.LONG_DIAL_METHOD if target == "non-pass" else min(results.TESTS)
+                    success = f"INSTRUMENTATION_STATUS: test={method}\nINSTRUMENTATION_STATUS_CODE: 0\n"
+                    rejected = f"INSTRUMENTATION_STATUS: test={method}\nINSTRUMENTATION_STATUS_CODE: {status}\n"
+                    text = text.replace(success, rejected, 1)
+                    self.assertNotEqual(normal, text)
                 if status == -2:
                     text = text.replace("OK (8 tests)", "FAILURES!!!")
                 stream.write_text(text, encoding="utf-8")
@@ -531,7 +536,10 @@ class ResultValidatorTest(unittest.TestCase):
                     results.main()
                 self.assertEqual(1, failure.exception.code)
                 self.assertFalse(result.exists())
-                self.assertEqual(f"extended_verifier_failure={kind}\n", step_output_path.read_text(encoding="ascii"))
+                expected = f"extended_verifier_failure={kind}\n"
+                if target is not None:
+                    expected += f"extended_target_result={target}\n"
+                self.assertEqual(expected, step_output_path.read_text(encoding="ascii"))
 
     def test_extended_verifier_projects_only_the_failed_stage(self):
         def rejects_case(text):
@@ -574,6 +582,8 @@ class ResultValidatorTest(unittest.TestCase):
                 )
                 self.assertEqual(expected_status, output.returncode, output.stderr)
                 expected = f"extended_verifier_failure={expected_kind}\n".encode() if expected_kind else b""
+                if expected_kind == "test-result":
+                    expected += b"extended_target_result=pass\n"
                 self.assertEqual(expected, step_output_path.read_bytes())
 
     def test_invalid_experiment_id_and_log_pid_are_rejected(self):

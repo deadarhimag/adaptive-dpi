@@ -80,6 +80,8 @@ emulator_log="$log_dir/emulator.log"
 emulator_pid=
 fixture_pid=
 extended_log_pid=
+long_dial_dir=
+long_dial_pipeline_completed=false
 tcp_read_pair_dir=
 tcp_read_pair_enabled=false
 extended_filter_pid=
@@ -340,6 +342,24 @@ cleanup() {
         fi
       fi
     fi
+  fi
+  if [[ -n "$long_dial_dir" ]]; then
+    local long_dial_head long_dial_result
+    if $long_dial_pipeline_completed &&
+        [[ "$mode" == --extended && "${GITHUB_ACTIONS:-}" == true && "${GITHUB_SHA:-}" =~ ^[0-9a-f]{40}$ &&
+          "$log_stop" == requested && "$filter_status" == 0 && ( "$log_status" == 0 || "$log_status" == 143 ) ]] &&
+        long_dial_head=$(git rev-parse HEAD 2>/dev/null) && [[ "$long_dial_head" == "$GITHUB_SHA" ]] &&
+        long_dial_result=$(python3 .github/scripts/verify-extended-transport-results.py \
+          --long-dial-witness "$long_dial_dir/witness" "$log_dir/extended-instrumentation.log" 2>/dev/null) &&
+        [[ "$long_dial_result" =~ ^Extended\ long\ dial\ qualification=(socketCreated|bindUnavailable|armUnavailable|admissionUnconfirmed|markerMissing)$ ]]; then
+      printf '%s\n' "$long_dial_result" || true
+      if (( status == 0 )) && [[ -n "$extended_phase_output" &&
+          "$long_dial_result" == 'Extended long dial qualification=socketCreated' ]]; then
+        { printf '%s\n' 'extended_long_dial=socketCreated' >> "$extended_phase_output"; } 2>/dev/null || true
+      fi
+    fi
+    rm -f -- "$long_dial_dir/witness" || true
+    rmdir -- "$long_dial_dir" || true
   fi
   if [[ -z "$annotation" ]] && (( status != 0 )) && extended_annotation_checkout_matches; then
     if ! $extended_invocation_started && [[ -z "$extended_log_pid" && ! -e "$log_dir/extended-instrumentation.log" ]]; then
@@ -794,10 +814,25 @@ if [[ "$mode" == --extended ]]; then
     extended_new_projection_ready=true
   fi
   # Сохраняем только структурированные маркеры отказа. Raw logcat и stderr не выгружаются.
+  long_dial_nonce=
+  long_dial_args=()
+  long_dial_file=
+  if [[ "${GITHUB_ACTIONS:-}" == true ]] &&
+      long_dial_nonce=$(python3 -c 'import secrets; print(secrets.token_hex(16))' 2>/dev/null) &&
+      [[ "$long_dial_nonce" =~ ^[0-9a-f]{32}$ ]] &&
+      long_dial_dir=$(mktemp -d "$RUNNER_TEMP/long-dial.XXXXXXXX"); then
+    long_dial_args=(-e longDialQualification "$long_dial_nonce")
+    long_dial_file="$long_dial_dir/witness"
+  fi
   tcp_read_client_log=
   if $tcp_read_pair_enabled; then tcp_read_client_log="$tcp_read_pair_dir/client.log"; fi
-  exec {extended_log_fd}> >(LC_ALL=C awk -v tcp_client="$tcp_read_client_log" -v session_timeout_log="$log_dir/repeated-session-timeouts.log" -v worker_failure_log="$log_dir/repeated-worker-failure.log" '
+  exec {extended_log_fd}> >(LC_ALL=C awk -v long_dial_nonce="$long_dial_nonce" -v long_dial_file="$long_dial_file" \
+      -v tcp_client="$tcp_read_client_log" -v session_timeout_log="$log_dir/repeated-session-timeouts.log" -v worker_failure_log="$log_dir/repeated-worker-failure.log" '
     BEGIN {
+      if (length(long_dial_file)) {
+        printf "%s", "" > long_dial_file
+        if (fflush(long_dial_file) != 0) exit 3
+      }
       n = "[0-9]{1,19}"
       b = "(true|false)"
       ordinal = "([0-9]|[1-9][0-9]|1[01][0-9]|12[0-7])"
@@ -821,6 +856,25 @@ if [[ "$mode" == --extended ]]; then
         " tunSent=" n ">" n ":" b " tunReceived=" n ">" n ":" b \
         " payloadSent=" n "==" n ":" b " payloadReceived=" n "==" n ":" b "$"
     }
+    /^longDialQualification([[:space:]]|$)/ {
+      if (!length(long_dial_file)) next
+      observed_nonce = substr($2, 7)
+      if ($2 ~ /^nonce=[0-9a-f]+$/ && length(observed_nonce) == 32 && observed_nonce != long_dial_nonce) {
+        long_dial_foreign = 1
+        next
+      }
+      if (++long_dial_count <= 2) {
+        result = "invalid"
+        if ($2 == "nonce=" long_dial_nonce && NF == 3 &&
+            $3 ~ /^outcome=(socketCreated|bindUnavailable|armUnavailable|admissionUnconfirmed)$/) {
+          outcome = substr($3, 9)
+          if ($0 == "longDialQualification nonce=" long_dial_nonce " outcome=" outcome) result = outcome
+        }
+        print result > long_dial_file
+        if (fflush(long_dial_file) != 0) exit 3
+      }
+      next
+    }
     $0 ~ tcp_read {
       if (!length(tcp_client)) next
       if (++paired <= 128) print > tcp_client
@@ -835,11 +889,17 @@ if [[ "$mode" == --extended ]]; then
         else { print; fflush() }
       }
     }
-    END { if (accepted > 1024) exit 3 }
+    END {
+      if (accepted > 1024) exit 3
+      if (long_dial_foreign && !long_dial_count) {
+        print "invalid" > long_dial_file
+        if (fflush(long_dial_file) != 0) exit 3
+      }
+    }
   ' > "$log_dir/extended-live.log" 2>/dev/null)
   extended_filter_pid=$!
   timeout -k 3s 550s "$adb" -s "$serial" logcat -b main -T 200 -v raw \
-    ExtendedTunTest:E '*:S' >&"$extended_log_fd" 2>/dev/null &
+    ExtendedTunTest:E LongDialQual47:E '*:S' >&"$extended_log_fd" 2>/dev/null &
   extended_log_pid=$!
   exec {extended_log_fd}>&-
   extended_invocation_started=true
@@ -848,10 +908,12 @@ if [[ "$mode" == --extended ]]; then
     -e class org.adaptivedpi.android.ExtendedTunTransportInstrumentedTest \
     -e pairTcpRead "$tcp_read_pair_enabled" \
     "${repeated_origin_args[@]}" \
+    "${long_dial_args[@]}" \
     -e heldTcpPort "$held_tcp_port" -e fixtureCounterPort "$counter_port" \
     -e transportTarget 10.0.2.2 \
     org.adaptivedpi.android.test/androidx.test.runner.AndroidJUnitRunner \
     | tr -d '\r' | tee "$log_dir/extended-instrumentation.log"
+  long_dial_pipeline_completed=true
   android_failure_phase=verification
   ADAPTIVE_EXTENDED_VERIFIER_OUTPUT="$extended_phase_output" \
     python3 .github/scripts/verify-extended-transport-results.py \

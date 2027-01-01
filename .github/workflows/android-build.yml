@@ -227,6 +227,10 @@ jobs:
         with:
           name: >-
             extended-transport-results-${{ github.run_number }}.${{ github.run_attempt }}${{
+              steps.extended_transport_tests.outcome == 'success' &&
+              steps.extended_transport_tests.outputs.extended_long_dial == 'socketCreated' &&
+              '-same-dial-socketCreated' || ''
+            }}${{
               steps.extended_transport_tests.outcome == 'failure' && (
               steps.extended_transport_tests.outputs.extended_failure_phase == 'setup' && '-phase-setup' ||
               steps.extended_transport_tests.outputs.extended_failure_phase == 'saf-preflight' && '-phase-saf-preflight' ||
@@ -243,6 +247,13 @@ jobs:
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'protocol' && '-verifier-protocol' ||
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && '-verifier-test-result' ||
                 steps.extended_transport_tests.outputs.extended_verifier_failure == 'junit-xml' && '-verifier-junit-xml' || ''
+              ) || ''
+            }}${{
+              steps.extended_transport_tests.outcome == 'failure' &&
+              steps.extended_transport_tests.outputs.extended_failure_phase == 'verification' &&
+              steps.extended_transport_tests.outputs.extended_verifier_failure == 'test-result' && (
+                steps.extended_transport_tests.outputs.extended_target_result == 'pass' && '-target-pass' ||
+                steps.extended_transport_tests.outputs.extended_target_result == 'non-pass' && '-target-non-pass' || ''
               ) || ''
             }}
           path: ${{ runner.temp }}/tun-ci-extended/
