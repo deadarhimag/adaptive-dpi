@@ -35,25 +35,31 @@ internal class FlowPipeline(
     private val salt = ByteArray(16).also(SecureRandom()::nextBytes)
     private val active = AtomicInteger()
 
-    fun observationEpoch(): Long = try {
-        observer.epoch
+    // Наблюдатели без поколения сохраняют вызовы без epoch, в том числе при делегировании.
+    fun observationEpoch(): Long? = try {
+        if (observer.generation == null) null else observer.epoch
     } catch (error: Exception) {
         reportSafely(error)
         0
     }
 
-    fun begin(key: FlowKey, connectNanos: Long, epoch: Long = observationEpoch()): FlowTracker {
+    fun begin(key: FlowKey, connectNanos: Long, epoch: Long? = observationEpoch()): FlowTracker {
         val tracker = FlowTracker(this, hash(key), key.port, connectNanos, epoch)
         var generation: FlowObservationGeneration? = null
         safely { generation = observer.generation }
-        val measured = generation?.incrementActive(active) ?: ActiveFlowMeasurement(active.incrementAndGet(), 0)
-        safely { observer.onActive(measured.count, measured.epoch) }
+        if (generation == null) {
+            val count = active.incrementAndGet()
+            safely { observer.onActive(count) }
+        } else {
+            val measured = generation.incrementActive(active)
+            safely { observer.onActive(measured.count, measured.epoch) }
+        }
         return tracker
     }
 
-    fun connectFailed(key: FlowKey, connectNanos: Long, failure: FlowFailure, epoch: Long = observationEpoch()) {
+    fun connectFailed(key: FlowKey, connectNanos: Long, failure: FlowFailure, epoch: Long? = observationEpoch()) {
         safely {
-            observer.onOutcome(
+            deliverOutcome(
                 FlowRecord(
                     hash(key), key.port, FlowKind.OTHER, null, FlowStage.CONNECT, failure, nanosToMillis(connectNanos), null,
                     0, 0, clientAbandoned = false, receiveBytesPerSecond = null,
@@ -63,7 +69,9 @@ internal class FlowPipeline(
         }
     }
 
-    fun udpEnded(record: UdpRecord, epoch: Long) = safely { observer.onUdp(record, epoch) }
+    fun udpEnded(record: UdpRecord, epoch: Long?) = safely {
+        if (epoch == null) observer.onUdp(record) else observer.onUdp(record, epoch)
+    }
 
     fun internalRefusal(code: TransportCode) = safely { observer.onInternalRefusal(code) }
 
@@ -111,7 +119,11 @@ internal class FlowPipeline(
 
     internal fun finished() = active.decrementAndGet()
 
-    internal fun emit(record: FlowRecord, epoch: Long) = safely { observer.onOutcome(record, epoch) }
+    internal fun emit(record: FlowRecord, epoch: Long?) = safely { deliverOutcome(record, epoch) }
+
+    private fun deliverOutcome(record: FlowRecord, epoch: Long?) {
+        if (epoch == null) observer.onOutcome(record) else observer.onOutcome(record, epoch)
+    }
 
     internal fun nanosToMillis(nanos: Long) = TimeUnit.NANOSECONDS.toMillis(nanos)
 
@@ -173,7 +185,7 @@ internal class FlowTracker(
     private val keyHash: Int,
     private val port: Int,
     private val connectNanos: Long,
-    private val epoch: Long,
+    private val epoch: Long?,
 ) {
     @Volatile var kind = FlowKind.OTHER
     @Volatile var hello: FlowHello? = null
