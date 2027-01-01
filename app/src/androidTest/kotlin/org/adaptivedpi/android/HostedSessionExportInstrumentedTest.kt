@@ -57,6 +57,7 @@ class HostedSessionExportInstrumentedTest {
         val saved = HostedDocumentsUi.uniqueName()
         val canceled = HostedDocumentsUi.uniqueName()
         var primary: Throwable? = null
+        var failureStage = "unknown"
         try {
             val downloadsBefore = downloads(automation)
             check(VpnController.state.value == VpnState.Idle)
@@ -79,6 +80,7 @@ class HostedSessionExportInstrumentedTest {
             val baseline = checkNotNull(selectedReport(session).baseline?.sample).snapshot
             click(R.string.cancel, inDialog = true)
 
+            failureStage = "echo"
             val activity = "org.adaptivedpi.android.HostedSessionEchoActivity"
             val echo = application.packageManager.getActivityInfo(ComponentName(testApp, activity), 0)
             check(echo.exported && echo.permission == Manifest.permission.DUMP)
@@ -99,16 +101,19 @@ class HostedSessionExportInstrumentedTest {
                     echoConnectionReleased(session, baseline, VpnController.transport.value)
                 }
             }
+            failureStage = "after-echo"
             openSession(session)
             expectCapture(R.string.session_export_baseline)
             click(R.string.session_export_after_echo, inDialog = true)
             expectCapture(R.string.session_export_after_echo)
             click(R.string.cancel, inDialog = true)
 
+            failureStage = "stop"
             click(R.string.nav_home)
             click(R.string.vpn_stop)
             compose.waitUntil(20_000) { VpnController.state.value == VpnState.Idle }
             compose.onNode(action(R.string.vpn_start)).assertExists()
+            failureStage = "save"
             click(R.string.diagnostics)
             val expected = openPicker(session)
             documents.prepare(SUGGESTED, saved)
@@ -127,6 +132,7 @@ class HostedSessionExportInstrumentedTest {
             }
             val stat = downloadMetadata(automation, saved)
 
+            failureStage = "cancel"
             check(openPicker(session).contentEquals(expected)) { "The second export selected different report bytes" }
             documents.prepare(SUGGESTED, canceled)
             documents.cancel()
@@ -144,11 +150,22 @@ class HostedSessionExportInstrumentedTest {
             throw failure
         } finally {
             var failure = primary
+            var cleanupFailed = false
             for (file in listOf(saved, canceled)) {
                 try {
                     documents.deleteDownload(file)
                 } catch (cleanup: Throwable) {
+                    cleanupFailed = true
                     if (failure == null) failure = cleanup else failure.addSuppressed(cleanup)
+                }
+            }
+            if (failure != null && (cleanupFailed || failureStage != "unknown")) {
+                try {
+                    instrumentation.sendStatus(2, Bundle().apply {
+                        putString("hostedSessionFailure", if (cleanupFailed) "cleanup" else failureStage)
+                    })
+                } catch (reportingFailure: Throwable) {
+                    if (reportingFailure !== failure) failure.addSuppressed(reportingFailure)
                 }
             }
             if (primary == null && failure != null) throw failure
