@@ -16,6 +16,7 @@
 #include "hev-logger.h"
 #include "hev-socks5-logger.h"
 #include "transport-diagnostics.h"
+#include "long-dial-probe.h"
 
 static pthread_mutex_t lock = PTHREAD_MUTEX_INITIALIZER;
 static jlong owner;
@@ -392,7 +393,13 @@ Java_org_adaptivedpi_android_vpn_HevBridge_run(JNIEnv *env, jobject instance, jl
     if (!accepted)
         return 0;
 
+#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_owner(token, 1);
+#endif
     jint result = run_transport(env, token, config, fd);
+#ifdef ADAPTIVE_TEST_HOOKS
+    adaptive_long_dial_owner(token, 0);
+#endif
     pthread_mutex_lock(&lock);
     running = false;
     pthread_mutex_unlock(&lock);
