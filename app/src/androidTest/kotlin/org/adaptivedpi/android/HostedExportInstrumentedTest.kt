@@ -1,0 +1,176 @@
+package org.adaptivedpi.android
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.isEnabled
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.lifecycle.ViewModelProvider
+import androidx.test.platform.app.InstrumentationRegistry
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticCode
+import org.adaptivedpi.android.vpn.diagnostics.DiagnosticEvent
+import org.adaptivedpi.android.vpn.diagnostics.VpnDiagnostics
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
+import org.junit.Rule
+import org.junit.Test
+import java.util.Locale
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit
+
+class HostedExportInstrumentedTest {
+    @get:Rule val compose = createAndroidComposeRule<MainActivity>()
+
+    @Test
+    fun restoresReportAtLargeFontAndExportsThroughSystemApps() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        assumeTrue("Requires the addressed hosted export fixture",
+            InstrumentationRegistry.getArguments().getString("hostedExport") == "true")
+        val context = instrumentation.targetContext
+        val ui = HostedSystemUi(instrumentation.uiAutomation)
+        ui.enableViewIds()
+        val documents = HostedDocumentsUi(ui, instrumentation.uiAutomation, context.packageName)
+        assertLargeFont()
+        check(Locale.getDefault().language == "en") { "Requires the English CI guest profile" }
+
+        val savedName = HostedDocumentsUi.uniqueName()
+        val canceledName = HostedDocumentsUi.uniqueName()
+        val receipts = LinkedBlockingQueue<Intent>(2)
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                check(receipts.offer(intent)) { "Duplicate share deliveries" }
+            }
+        }
+        context.registerReceiver(receiver, IntentFilter(HostedDiagnosticShareActivity.RECEIPT),
+            HostedDiagnosticShareActivity.PERMISSION, null, Context.RECEIVER_EXPORTED)
+        val events = mutableListOf<DiagnosticEvent>()
+        try {
+            val report = record(DiagnosticCode.SaveFailed).also(events::add)
+            val payload = report.report().toByteArray(Charsets.UTF_8)
+            val suggestedName = DiagnosticExports.fileName(report)
+            assertReport(report)
+            openExport()
+            val oldActivity = compose.activity
+            val newer = record(DiagnosticCode.ShareFailed).also(events::add)
+            compose.waitForIdle()
+            compose.activityRule.scenario.recreate()
+            assertTrue("The Activity was not recreated", compose.activity !== oldActivity)
+            assertLargeFont()
+            assertExportActions()
+
+            exportAction(R.string.cancel)
+            assertReport(report)
+            compose.onNode(hasText(newer.id.toString(), substring = true) and hasAnyAncestor(isDialog()))
+                .assertDoesNotExist()
+            openExport()
+            exportAction(R.string.diagnostic_share)
+            val chooser = setOf("android", "com.android.intentresolver", "com.google.android.intentresolver")
+            ui.awaitPackage(chooser)
+            ui.clickLabel(chooser, HostedDiagnosticShareActivity.LABEL)
+            val receipt = checkNotNull(receipts.poll(12, TimeUnit.SECONDS)) { "The local share recipient did not read the file" }
+            assertEquals(suggestedName, receipt.getStringExtra("name"))
+            assertTrue("The chooser delivered different report bytes", hostedReportDigest(payload) == receipt.getStringExtra("digest"))
+            assertEquals(payload.size, receipt.getIntExtra("length", -1))
+            val recipientUid = context.packageManager.getApplicationInfo(instrumentation.context.packageName, 0).uid
+            assertTrue("The recipient must run under a separate UID", recipientUid != context.applicationInfo.uid)
+            assertEquals(recipientUid, receipt.getIntExtra("readerUid", -1))
+            ui.awaitPackage(setOf(context.packageName))
+            assertTrue("The chooser delivered the report more than once", receipts.isEmpty())
+            assertReport(report)
+
+            openExport()
+            exportAction(R.string.diagnostic_save)
+            documents.prepare(suggestedName, savedName)
+            record(DiagnosticCode.ShareFailed).also(events::add)
+            documents.save()
+            compose.waitUntil(12_000) {
+                !snapshotBusy() && documents.readDownload(savedName)?.contentEquals(payload) == true
+            }
+            assertReport(report)
+
+            openExport()
+            exportAction(R.string.diagnostic_save)
+            documents.prepare(suggestedName, canceledName)
+            documents.cancel()
+            compose.waitUntil(12_000) { !snapshotBusy() }
+            assertReport(report)
+            assertTrue("Cancel created a second file", documents.readDownload(canceledName) == null)
+            assertTrue("Cancel changed the saved file", documents.readDownload(savedName)?.contentEquals(payload) == true)
+        } finally {
+            context.unregisterReceiver(receiver)
+            try {
+                documents.deleteDownload(savedName)
+            } finally {
+                try {
+                    documents.deleteDownload(canceledName)
+                } finally {
+                    events.forEach { VpnDiagnostics.acknowledge(it.id) }
+                }
+            }
+        }
+        instrumentation.sendStatus(2, Bundle().apply {
+            putString("hostedExportEvidence", "COMPOSE_LARGE_TEXT_CHOOSER_READ_DOWNLOADS_SAVE_CANCEL")
+        })
+    }
+
+    private fun record(code: DiagnosticCode): DiagnosticEvent {
+        val previous = VpnDiagnostics.events.value.map { it.id }.toSet()
+        VpnDiagnostics.record(code)
+        return HostedSystemUi.await("The synthetic diagnostic report did not appear") {
+            VpnDiagnostics.events.value.firstOrNull { it.id !in previous && it.code == code }
+        }
+    }
+
+    private fun assertLargeFont() {
+        assertTrue("The Activity did not receive Android's 200% font scale",
+            compose.activity.resources.configuration.fontScale in 1.99f..2.01f)
+    }
+
+    private fun reportDialog() =
+        isDialog() and hasAnyDescendant(hasText(string(R.string.diagnostic_error)))
+
+    private fun assertReport(event: DiagnosticEvent) {
+        val inReport = hasAnyAncestor(reportDialog())
+        compose.waitUntil(5_000) { compose.onAllNodes(reportDialog()).fetchSemanticsNodes().size == 1 }
+        val identity = inReport and hasText(event.id.toString(), substring = true)
+        if (compose.onAllNodes(identity).fetchSemanticsNodes().isEmpty()) {
+            compose.onNode(inReport and hasText(string(R.string.diagnostic_technical)) and hasClickAction())
+                .performScrollTo().performClick()
+        }
+        compose.onNode(identity).assertExists()
+    }
+
+    private fun openExport() {
+        compose.onNode(hasAnyAncestor(reportDialog()) and hasText(string(R.string.diagnostic_export_error)) and hasClickAction())
+            .performScrollTo().performClick()
+        assertExportActions()
+    }
+
+    private fun assertExportActions() {
+        for (resource in listOf(R.string.diagnostic_save, R.string.diagnostic_share, R.string.cancel)) {
+            compose.onNode(exportButton(resource)).assertIsDisplayed()
+        }
+    }
+
+    private fun exportAction(resource: Int) = compose.onNode(exportButton(resource)).performClick()
+
+    private fun exportButton(resource: Int) =
+        hasAnyAncestor(isDialog() and hasAnyDescendant(hasText(string(R.string.diagnostic_export_error)) and !hasClickAction())) and
+            hasText(string(resource)) and hasClickAction() and isEnabled()
+
+    private fun snapshotBusy(): Boolean =
+        compose.runOnIdle { ViewModelProvider(compose.activity)[DiagnosticSnapshotPreparation::class.java].busy }
+
+    private fun string(id: Int) = compose.activity.getString(id)
+}
