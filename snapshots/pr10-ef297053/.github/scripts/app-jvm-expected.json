@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "sourceTree": "65fcd8268c9f6e78e91890dc3d0b0f4915912d3a",
+  "task": ":app:testDebugUnitTest",
+  "junitDirectory": "app/build/test-results/testDebugUnitTest",
+  "classes": {
+    "org.adaptivedpi.android.VpnSessionExportReportTest": [
+      "absentReadinessStalePollAndStoppedSnapshotRemainExplicitGaps",
+      "cleanTerminalNeedsAnAcceptedUserStop",
+      "longValuesAndPerSourceDropsSurviveWithoutCoercion",
+      "orderAndTerminalUncertaintyArePreserved",
+      "terminalWithoutNativeFinalReadDoesNotExportFallbackPacketCounters",
+      "twoSessionsDoNotMixAndAfterEchoPrecedesShutdown"
+    ],
+    "org.adaptivedpi.android.ui.PhoneLanguagePolicyTest": [
+      "supportedPrimaryKeepsItsRegionAndFollowsChanges",
+      "unsupportedPrimarySkipsSupportedSecondaryLanguages"
+    ],
+    "org.adaptivedpi.android.ui.DiagnosticNoticeTest": [
+      "confirmedStopLeavesOlderCrashAsFallback",
+      "crashBannerSkipsAcknowledgedFirstRecordAfterReopeningJournal",
+      "currentCrashExplainsVpnStopOnlyWithCompleteAuditAndStartAllowed"
+    ]
+  }
+}

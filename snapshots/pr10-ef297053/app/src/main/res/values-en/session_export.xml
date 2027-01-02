@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_export_title">Export VPN session</string>
+    <string name="session_export_help">Capture the baseline when the VPN is ready. Capture again after the echo and before stopping the VPN.</string>
+    <string name="session_export_wait">Waiting for the next transport sample…</string>
+    <string name="session_export_baseline">Capture baseline</string>
+    <string name="session_export_after_echo">Capture after echo</string>
+    <string name="session_export_captured">%1$s · recorded</string>
+    <string name="session_export_capture_missing">%1$s · capture unavailable</string>
+    <string name="session_export_no_terminal">The end of the session has not been observed yet.</string>
+    <string name="session_export_terminal">The end of the session was recorded.</string>
+    <string name="session_export_reset">Select the current session again</string>
+</resources>

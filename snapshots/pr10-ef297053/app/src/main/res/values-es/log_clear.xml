@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="logs_clear">Borrar todos los registros</string>
+    <string name="logs_clear_title">¿Borrar todos los registros?</string>
+    <string name="logs_clear_message">Las entradas de los registros y los informes preparados dentro de la aplicación se eliminarán de forma irreversible. Los archivos ya transferidos y las operaciones de salida ya iniciadas a través del sistema se rigen por las reglas de la aplicación receptora.</string>
+    <string name="logs_clearing">Borrando los registros…</string>
+    <string name="logs_clear_done">Registros borrados</string>
+    <string name="logs_clear_partial">No se confirmó el borrado de los siguientes datos: %1$s.</string>
+    <string name="logs_clear_errors">registro de errores</string>
+    <string name="logs_clear_reports">informes preparados</string>
+    <string name="logs_clear_reports_restart">los informes preparados podrían volver a estar disponibles después de reiniciar</string>
+    <string name="logs_clear_document_unknown">guardado de un documento externo autorizado anteriormente (resultado desconocido)</string>
+</resources>

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostic_code_consent_failed">Не удалось запросить согласие VPN.</string>
+    <string name="diagnostic_code_vpn_start_failed">Не удалось запустить VPN-службу.</string>
+    <string name="diagnostic_code_foreground_failed">Не удалось перевести VPN в foreground-режим.</string>
+    <string name="diagnostic_code_tunnel_failed">Не удалось создать интерфейс VPN.</string>
+    <string name="diagnostic_code_transport_application_unavailable">Выбранное приложение недоступно для VPN.</string>
+    <string name="diagnostic_code_transport_ipv4_unavailable">Для транспорта нужна сеть с IPv4 и DNS по IPv4.</string>
+    <string name="diagnostic_code_vpn_cleanup_failed">Возникла ошибка при освобождении ресурсов VPN.</string>
+    <string name="diagnostic_code_vpn_cleanup_delayed">Остановка VPN заняла больше ожидаемого.</string>
+    <string name="diagnostic_code_vpn_unexpected_stop">Служба VPN завершилась неожиданно.</string>
+    <string name="diagnostic_code_vpn_interrupted">Предыдущий сеанс VPN прервался.</string>
+    <string name="diagnostic_code_engine_failed">Сетевой движок сообщил о критической ошибке.</string>
+    <string name="diagnostic_code_engine_hung">Сетевой движок перестал отвечать.</string>
+    <string name="diagnostic_code_app_crash">Приложение завершилось с ошибкой.</string>
+    <string name="diagnostic_code_process_exit_native">Процесс приложения завершился из-за сбоя в нативном коде.</string>
+    <string name="diagnostic_code_process_exit_anr">Процесс приложения завершён из-за отсутствия ответа.</string>
+    <string name="diagnostic_code_process_exit_low_memory">Система завершила процесс приложения из-за нехватки памяти.</string>
+    <string name="diagnostic_code_process_exit_resources">Система завершила процесс приложения из-за чрезмерного расхода ресурсов.</string>
+    <string name="diagnostic_code_process_exit_signaled">Процесс приложения завершён сигналом.</string>
+    <string name="diagnostic_code_notification_settings_failed">Не удалось открыть системные настройки уведомлений.</string>
+    <string name="diagnostic_code_save_failed">Не удалось сохранить отчёт.</string>
+    <string name="diagnostic_code_share_failed">Не удалось подготовить отчёт для отправки.</string>
+</resources>

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="session_export_title">VPN-Sitzung exportieren</string>
+    <string name="session_export_help">Erfassen Sie die Ausgangswerte, sobald das VPN bereit ist. Erfassen Sie die Werte nach dem Echo erneut, bevor Sie das VPN beenden.</string>
+    <string name="session_export_wait">Warten auf die nächste Transportmessung…</string>
+    <string name="session_export_baseline">Ausgangswerte erfassen</string>
+    <string name="session_export_after_echo">Werte nach dem Echo erfassen</string>
+    <string name="session_export_captured">%1$s · erfasst</string>
+    <string name="session_export_capture_missing">%1$s · Messung nicht verfügbar</string>
+    <string name="session_export_no_terminal">Das Ende der Sitzung wurde noch nicht beobachtet.</string>
+    <string name="session_export_terminal">Das Ende der Sitzung wurde erfasst.</string>
+    <string name="session_export_reset">Aktuelle Sitzung erneut auswählen</string>
+</resources>
