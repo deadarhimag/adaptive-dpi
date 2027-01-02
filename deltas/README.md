@@ -21,3 +21,7 @@ These are reporting changes. The recovery round trip does not record a build or 
 ## Startup guest-stage reporting
 
 [Startup guest-stage R2](startup-reporting/guest-stage-r2.patch) targets `a5307e4dc13f432f34d3991beb65b4af9cfaa27c`, with intended result `0eb6e69898bec78a8aa142a5e203670915b90424`. The four exact [input files](startup-reporting/preimage/scripts) are included for a focused patch round trip. Their Git blobs match the patch's full `index` lines. They are inputs for this variant, separate from the diagnostic reporting series. The four-file capsule does not supply the unchanged files of the historical base tree.
+
+## Startup direct-frame observation
+
+[Startup display R2](startup-display/README.md) is a separate AndroidTest source delta against 599a. Its original source tree and reverse round trip were reproduced from the recovery snapshot.

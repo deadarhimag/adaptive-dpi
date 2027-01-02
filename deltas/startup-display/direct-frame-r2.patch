@@ -1,0 +1,986 @@
+diff --git a/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDirectFrameView.java b/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDirectFrameView.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..3233df958cfaa4f2a4f7cb3355710719ad8d7020
+--- /dev/null
++++ b/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDirectFrameView.java
+@@ -0,0 +1,174 @@
++package org.adaptivedpi.android;
++
++import android.graphics.Canvas;
++import android.graphics.Paint;
++import android.os.IBinder;
++import android.view.View;
++import android.view.Window;
++import android.widget.FrameLayout;
++
++import java.security.SecureRandom;
++
++import static org.adaptivedpi.android.AppearanceDisplayPixels.*;
++
++/** Two markers drawn as ordinary content of the same, already owned test window. */
++final class AppearanceDirectFrameView extends View {
++    private static final SecureRandom RANDOM = new SecureRandom();
++    private static final int HALO = AppearanceDisplayMarkerControl.SEARCH_RADIUS;
++
++    record Regions(Area first, Area second) {
++        static Regions of(int firstX, int firstY, int secondX, int secondY) {
++            return new Regions(new Area(firstX, firstY, SIDE, SIDE), new Area(secondX, secondY, SIDE, SIDE));
++        }
++
++        boolean fits(int left, int top, int right, int bottom, Area overlay) {
++            Area a = expanded(first);
++            Area b = expanded(second);
++            Area c = expanded(overlay);
++            return inside(a, left, top, right, bottom) && inside(b, left, top, right, bottom) &&
++                    inside(c, left, top, right, bottom) && !a.intersects(b) && !a.intersects(c) && !b.intersects(c);
++        }
++
++        boolean outsideMarkers(Area area, Area overlay) {
++            return !area.intersects(expanded(first)) && !area.intersects(expanded(second)) &&
++                    !area.intersects(expanded(overlay));
++        }
++
++        private static Area expanded(Area area) {
++            return new Area(area.left() - HALO, area.top() - HALO, area.width() + 2 * HALO, area.height() + 2 * HALO);
++        }
++
++        private static boolean inside(Area area, int left, int top, int right, int bottom) {
++            return area.left() >= left && area.top() >= top && area.fits(right, bottom);
++        }
++    }
++
++    private record Colors(long first, long second) {}
++    private record Draw(long vsyncNs, boolean target) {}
++
++    private final FrameLayout content;
++    private final IBinder windowToken;
++    private final Regions regions;
++    private final Colors prior;
++    private final Colors current;
++    private final Paint paint = new Paint();
++    private Draw accepted;
++    private boolean painted;
++    private boolean cancelled;
++    private long priorVsyncNs;
++
++    static AppearanceDirectFrameView create(Window window, IBinder token, Regions regions, long overlayToken) {
++        if (!(window.findViewById(android.R.id.content) instanceof FrameLayout content) ||
++                content.getWindowToken() != token || !content.isAttachedToWindow() || !content.isShown()) return null;
++        return new AppearanceDirectFrameView(content, token, regions, overlayToken);
++    }
++
++    void attach() {
++        content.addView(this, new FrameLayout.LayoutParams(
++                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
++    }
++
++    private AppearanceDirectFrameView(FrameLayout content, IBinder windowToken, Regions regions, long overlayToken) {
++        super(content.getContext());
++        this.content = content;
++        this.windowToken = windowToken;
++        this.regions = regions;
++        long a = nextExcept(overlayToken);
++        long b = nextExcept(overlayToken, a);
++        long c = nextExcept(overlayToken, a, b);
++        long d = nextExcept(overlayToken, a, b, c);
++        prior = new Colors(a, b);
++        current = new Colors(c, d);
++        setWillNotDraw(false);
++        setFocusable(false);
++        setClickable(false);
++        setLongClickable(false);
++        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
++    }
++
++    private static long nextExcept(long... excluded) {
++        long token = RANDOM.nextLong();
++        for (long existing : excluded) {
++            if (token == existing) token ^= 1;
++        }
++        for (long existing : excluded) {
++            if (token == existing) throw new IllegalStateException("Frame marker tokens collided");
++        }
++        return token;
++    }
++
++    boolean stillOwned(Window window, Area overlay, int left, int top, int right, int bottom) {
++        if (window.findViewById(android.R.id.content) != content || getParent() != content ||
++                content.getChildAt(content.getChildCount() - 1) != this || !isAttachedToWindow() ||
++                getWindowToken() != windowToken || !isShown() || !getMatrix().isIdentity()) return false;
++        int[] location = new int[2];
++        getLocationOnScreen(location);
++        return regions.fits(Math.max(left, location[0]), Math.max(top, location[1]),
++                Math.min(right, location[0] + getWidth()), Math.min(bottom, location[1] + getHeight()), overlay);
++    }
++
++    boolean acceptDraw(long vsyncNs) {
++        if (cancelled || accepted != null || vsyncNs <= priorVsyncNs) return false;
++        accepted = new Draw(vsyncNs, priorVsyncNs > 0);
++        return true;
++    }
++
++    boolean hasPainted(long vsyncNs) {
++        return accepted != null && accepted.vsyncNs == vsyncNs && painted;
++    }
++
++    boolean target() {
++        return priorVsyncNs > 0;
++    }
++
++    boolean confirmPrior(long vsyncNs) {
++        if (target() || !hasPainted(vsyncNs)) return false;
++        priorVsyncNs = vsyncNs;
++        accepted = null;
++        painted = false;
++        return true;
++    }
++
++    AppearanceDisplayMarkerControl.Anchors anchors() {
++        return new AppearanceDisplayMarkerControl.Anchors(regions.first, regions.second,
++                prior.first, prior.second, current.first, current.second);
++    }
++
++    void detach() {
++        if (getParent() == content) content.removeView(this);
++    }
++
++    void cancel() {
++        cancelled = true;
++        accepted = null;
++        painted = false;
++    }
++
++    @Override protected void onDraw(Canvas canvas) {
++        try {
++            super.onDraw(canvas);
++            if (cancelled || accepted == null || !canvas.isHardwareAccelerated()) return;
++            int[] location = new int[2];
++            getLocationOnScreen(location);
++            Colors colors = accepted.target ? current : prior;
++            drawMarker(canvas, regions.first, colors.first, location);
++            drawMarker(canvas, regions.second, colors.second, location);
++            painted = true;
++        } catch (RuntimeException unavailable) {
++            painted = false;
++        }
++    }
++
++    private void drawMarker(Canvas canvas, Area area, long marker, int[] location) {
++        int left = area.left() - location[0];
++        int top = area.top() - location[1];
++        for (int y = 0; y < GRID; y++) {
++            for (int x = 0; x < GRID; x++) {
++                paint.setColor(cell(marker, x, y));
++                int x0 = left + x * CELL;
++                int y0 = top + y * CELL;
++                canvas.drawRect(x0, y0, x0 + CELL, y0 + CELL, paint);
++            }
++        }
++    }
++}
+diff --git a/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDisplayBarPixels.java b/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDisplayBarPixels.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d25653f94ded71e0503927bab2ef811d362ecc4
+--- /dev/null
++++ b/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDisplayBarPixels.java
+@@ -0,0 +1,74 @@
++package org.adaptivedpi.android;
++
++import java.util.HashSet;
++import java.util.Set;
++
++import org.adaptivedpi.android.AppearanceDisplayPixels.Area;
++import org.adaptivedpi.android.AppearanceDisplayPixels.Rows;
++import org.adaptivedpi.android.AppearanceDisplayPixels.Visibility;
++
++/** Observations about calibrated system UI in a single captured raster. */
++final class AppearanceDisplayBarPixels {
++    private static final long MAX_REFERENCE_PIXELS = 1_048_576L;
++
++    enum Raster { COMPLETE, SIZE_MISMATCH, UNAVAILABLE }
++    enum Readability { READABLE, UNREADABLE, UNKNOWN }
++
++    record Bar(Visibility visibility, Readability readability) {}
++    record Observation(Raster raster, Bar status, Bar navigation) {}
++
++    /** Supplied only by a calibration for the exact authorized render profile. */
++    record Calibration(References status, References navigation) {}
++
++    record References(Area area, String readableRgbSha256, String unreadableRgbSha256,
++                      String hiddenRgbSha256, String visibleRgbSha256) {
++        private boolean valid(int width, int height) {
++            if (area == null || !area.fits(width, height)
++                    || (long) area.width() * area.height() > MAX_REFERENCE_PIXELS) return false;
++            Set<String> digests = new HashSet<>();
++            for (String digest : new String[]{readableRgbSha256, unreadableRgbSha256, hiddenRgbSha256, visibleRgbSha256}) {
++                if (digest != null && (!digest.matches("[0-9a-f]{64}") || !digests.add(digest))) return false;
++            }
++            return !digests.isEmpty();
++        }
++    }
++
++    private static final Bar UNKNOWN = new Bar(Visibility.UNKNOWN, Readability.UNKNOWN);
++
++    private AppearanceDisplayBarPixels() {}
++
++    static Observation evaluate(Rows rows, int width, int height, int expectedWidth, int expectedHeight,
++                                Calibration calibration) {
++        if (width <= 0 || height <= 0 || expectedWidth <= 0 || expectedHeight <= 0 || rows == null) {
++            return new Observation(Raster.UNAVAILABLE, UNKNOWN, UNKNOWN);
++        }
++        if (width != expectedWidth || height != expectedHeight) {
++            return new Observation(Raster.SIZE_MISMATCH, UNKNOWN, UNKNOWN);
++        }
++        if (calibration == null) return new Observation(Raster.COMPLETE, UNKNOWN, UNKNOWN);
++        References status = calibration.status;
++        References navigation = calibration.navigation;
++        if (status != null && status.area != null && navigation != null && navigation.area != null
++                && status.area.intersects(navigation.area)) {
++            return new Observation(Raster.COMPLETE, UNKNOWN, UNKNOWN);
++        }
++        return new Observation(Raster.COMPLETE, classify(rows, width, height, status),
++                classify(rows, width, height, navigation));
++    }
++
++    private static Bar classify(Rows rows, int width, int height, References references) {
++        if (references == null || !references.valid(width, height)) return UNKNOWN;
++        String observed;
++        try {
++            observed = AppearanceDisplayPixels.rgbDigest(rows, references.area);
++        } catch (RuntimeException unreadableArea) {
++            return UNKNOWN;
++        }
++        if (observed == null) return UNKNOWN;
++        if (observed.equals(references.readableRgbSha256)) return new Bar(Visibility.VISIBLE, Readability.READABLE);
++        if (observed.equals(references.unreadableRgbSha256)) return new Bar(Visibility.VISIBLE, Readability.UNREADABLE);
++        if (observed.equals(references.hiddenRgbSha256)) return new Bar(Visibility.HIDDEN, Readability.UNKNOWN);
++        if (observed.equals(references.visibleRgbSha256)) return new Bar(Visibility.VISIBLE, Readability.UNKNOWN);
++        return UNKNOWN;
++    }
++}
+diff --git a/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDisplayMarkerControl.java b/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDisplayMarkerControl.java
+new file mode 100644
+index 0000000000000000000000000000000000000000..9da7ea5932fb56c41d748f34b55b164c583268e6
+--- /dev/null
++++ b/app/src/androidTest/java/org/adaptivedpi/android/AppearanceDisplayMarkerControl.java
+@@ -0,0 +1,151 @@
++package org.adaptivedpi.android;
++
++import static org.adaptivedpi.android.AppearanceDisplayPixels.CELL;
++import static org.adaptivedpi.android.AppearanceDisplayPixels.SIDE;
++import static org.adaptivedpi.android.AppearanceDisplayPixels.cell;
++
++import java.util.HashSet;
++import java.util.Set;
++import org.adaptivedpi.android.AppearanceDisplayPixels.Area;
++import org.adaptivedpi.android.AppearanceDisplayPixels.Rows;
++
++/** Reduce one owned, unscaled display raster to private marker control facts. */
++final class AppearanceDisplayMarkerControl {
++    static final int SEARCH_RADIUS = 48;
++    private static final long MAX_DISPLAY_PIXELS = 4_194_304L;
++
++    record Anchors(Area first, Area second, long priorFirst, long priorSecond,
++                   long currentFirst, long currentSecond) {}
++    record Overlay(Area area, long token, boolean drawnInTarget) {}
++
++    enum Geometry { EXPECTED, TRANSLATED, SIZE_MISMATCH, UNKNOWN }
++    enum Frame { TARGET, PREDECESSOR, UNKNOWN }
++    enum OverlayResult { MATCHED, TRANSLATED, NOT_DRAWN, UNMATCHED, UNKNOWN }
++
++    record Observation(Geometry geometry, Frame frame, OverlayResult overlay) {}
++
++    private record Offset(int horizontal, int vertical) {
++        boolean atExpectedPosition() { return horizontal == 0 && vertical == 0; }
++    }
++
++    private record Match(Offset offset, boolean ambiguous) {}
++
++    private static final Observation UNKNOWN =
++            new Observation(Geometry.UNKNOWN, Frame.UNKNOWN, OverlayResult.UNKNOWN);
++
++    private AppearanceDisplayMarkerControl() {}
++
++    static Observation evaluate(Rows rows, int width, int height, int expectedWidth, int expectedHeight,
++                                Anchors anchors, Overlay overlay) {
++        if (width <= 0 || height <= 0 || expectedWidth <= 0 || expectedHeight <= 0
++                || (long) expectedWidth * expectedHeight > MAX_DISPLAY_PIXELS || anchors == null || overlay == null) {
++            return UNKNOWN;
++        }
++        Area first = neighborhood(anchors.first);
++        Area second = neighborhood(anchors.second);
++        Area overlayArea = neighborhood(overlay.area);
++        if (first == null || second == null || overlayArea == null || !first.fits(expectedWidth, expectedHeight)
++                || !second.fits(expectedWidth, expectedHeight) || !overlayArea.fits(expectedWidth, expectedHeight)
++                || first.intersects(second) || first.intersects(overlayArea) || second.intersects(overlayArea)
++                || !distinctTokens(anchors, overlay)) {
++            return UNKNOWN;
++        }
++        if (width != expectedWidth || height != expectedHeight) {
++            return new Observation(Geometry.SIZE_MISMATCH, Frame.UNKNOWN, OverlayResult.UNKNOWN);
++        }
++        if (rows == null) return UNKNOWN;
++
++        Patch firstPixels = new Patch(rows, first);
++        Patch secondPixels = new Patch(rows, second);
++        Match targetFirst = locate(firstPixels, anchors.currentFirst);
++        Match targetSecond = locate(secondPixels, anchors.currentSecond);
++        Match priorFirst = locate(firstPixels, anchors.priorFirst);
++        Match priorSecond = locate(secondPixels, anchors.priorSecond);
++        if (targetFirst.ambiguous || targetSecond.ambiguous || priorFirst.ambiguous || priorSecond.ambiguous) return UNKNOWN;
++        if (targetFirst.offset == null && targetSecond.offset == null && sameOffset(priorFirst, priorSecond)) {
++            return new Observation(Geometry.UNKNOWN, Frame.PREDECESSOR, OverlayResult.UNKNOWN);
++        }
++        if (priorFirst.offset != null || priorSecond.offset != null || !sameOffset(targetFirst, targetSecond)) return UNKNOWN;
++        if (!targetFirst.offset.atExpectedPosition()) {
++            return new Observation(Geometry.TRANSLATED, Frame.TARGET, OverlayResult.UNKNOWN);
++        }
++
++        Match widget = locate(new Patch(rows, overlayArea), overlay.token);
++        OverlayResult overlayResult;
++        if (widget.ambiguous || (!overlay.drawnInTarget && widget.offset != null)) overlayResult = OverlayResult.UNKNOWN;
++        else if (!overlay.drawnInTarget) overlayResult = OverlayResult.NOT_DRAWN;
++        else if (widget.offset == null) overlayResult = OverlayResult.UNMATCHED;
++        else overlayResult = widget.offset.atExpectedPosition() ? OverlayResult.MATCHED : OverlayResult.TRANSLATED;
++        return new Observation(Geometry.EXPECTED, Frame.TARGET, overlayResult);
++    }
++
++    private static Area neighborhood(Area marker) {
++        if (marker == null || marker.width() != SIDE || marker.height() != SIDE
++                || marker.left() < SEARCH_RADIUS || marker.top() < SEARCH_RADIUS) return null;
++        return new Area(marker.left() - SEARCH_RADIUS, marker.top() - SEARCH_RADIUS,
++                SIDE + 2 * SEARCH_RADIUS, SIDE + 2 * SEARCH_RADIUS);
++    }
++
++    private static boolean distinctTokens(Anchors anchors, Overlay overlay) {
++        Set<Long> tokens = new HashSet<>();
++        tokens.add(anchors.priorFirst);
++        tokens.add(anchors.priorSecond);
++        tokens.add(anchors.currentFirst);
++        tokens.add(anchors.currentSecond);
++        tokens.add(overlay.token);
++        return tokens.size() == 5;
++    }
++
++    private static boolean sameOffset(Match first, Match second) {
++        return first.offset != null && first.offset.equals(second.offset);
++    }
++
++    private static Match locate(Patch pixels, long token) {
++        int[] pattern = pattern(token);
++        Offset match = null;
++        for (int y = 0; y <= 2 * SEARCH_RADIUS; y++) {
++            for (int x = 0; x <= 2 * SEARCH_RADIUS; x++) {
++                if (!pixels.matches(pattern, x, y)) continue;
++                if (match != null) return new Match(null, true);
++                match = new Offset(x - SEARCH_RADIUS, y - SEARCH_RADIUS);
++            }
++        }
++        return new Match(match, false);
++    }
++
++    private static int[] pattern(long token) {
++        int[] pixels = new int[SIDE * SIDE];
++        for (int y = 0; y < SIDE; y++) {
++            for (int x = 0; x < SIDE; x++) {
++                pixels[y * SIDE + x] = cell(token, x / CELL, y / CELL);
++            }
++        }
++        return pixels;
++    }
++
++    private static final class Patch {
++        private final int width;
++        private final int[] pixels;
++
++        Patch(Rows rows, Area area) {
++            width = area.width();
++            pixels = new int[width * area.height()];
++            int[] row = new int[width];
++            for (int y = 0; y < area.height(); y++) {
++                rows.read(row, area.left(), area.top() + y, width);
++                System.arraycopy(row, 0, pixels, y * width, width);
++            }
++        }
++
++        boolean matches(int[] pattern, int left, int top) {
++            for (int y = 0; y < SIDE; y++) {
++                int row = (top + y) * width + left;
++                int expected = y * SIDE;
++                for (int x = 0; x < SIDE; x++) {
++                    if (pixels[row + x] != pattern[expected + x]) return false;
++                }
++            }
++            return true;
++        }
++    }
++}
+diff --git a/app/src/androidTest/java/org/adaptivedpi/android/HostedAppearanceDisplaySample.java b/app/src/androidTest/java/org/adaptivedpi/android/HostedAppearanceDisplaySample.java
+index 890ce305bd4998496d8fb7c88cf8e4564f9a46ed..a80aff04e289f487e6a97fc4e5b78abb49b29c7a 100644
+--- a/app/src/androidTest/java/org/adaptivedpi/android/HostedAppearanceDisplaySample.java
++++ b/app/src/androidTest/java/org/adaptivedpi/android/HostedAppearanceDisplaySample.java
+@@ -44,9 +44,17 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         private final long deadlineNs;
+         private final References status;
+         private final References navigation;
++        private final AppearanceDirectFrameView.Regions directRegions;
++        private final AppearanceDisplayBarPixels.Calibration barCalibration;
+ 
+         Scope(int width, int height, int rotation, int markerX, int markerY, long deadlineNs,
+               References status, References navigation) {
++            this(width, height, rotation, markerX, markerY, deadlineNs, status, navigation, null, null);
++        }
++
++        Scope(int width, int height, int rotation, int markerX, int markerY, long deadlineNs,
++              References status, References navigation, AppearanceDirectFrameView.Regions directRegions,
++              AppearanceDisplayBarPixels.Calibration barCalibration) {
+             this.width = width;
+             this.height = height;
+             this.rotation = rotation;
+@@ -55,6 +63,8 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+             this.deadlineNs = deadlineNs;
+             this.status = status;
+             this.navigation = navigation;
++            this.directRegions = directRegions;
++            this.barCalibration = directRegions == null ? null : barCalibration;
+         }
+ 
+         private boolean claim() {
+@@ -90,9 +100,16 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+                       RawBar status, RawBar navigation) {}
+     record Bar(Visibility pixels, Agreement agreement) {}
+     record Observation(DrawSample draw, long captureStartedNs, long captureFinishedNs,
+-                       Bar status, Bar navigation) {}
++                       Bar status, Bar navigation, AppearanceDisplayMarkerControl.Observation markerControl,
++                       AppearanceDisplayBarPixels.Observation visualBars) {
++        Observation(DrawSample draw, long captureStartedNs, long captureFinishedNs, Bar status, Bar navigation) {
++            this(draw, captureStartedNs, captureFinishedNs, status, navigation, null, null);
++        }
++    }
+ 
+-    private record Raster(long startedNs, long finishedNs, Visibility status, Visibility navigation) {}
++    private record Raster(long startedNs, long finishedNs, Visibility status, Visibility navigation,
++                          AppearanceDisplayMarkerControl.Observation markerControl,
++                          AppearanceDisplayBarPixels.Observation visualBars) {}
+ 
+     private final Window window;
+     private final View decor;
+@@ -129,6 +146,7 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+     private boolean redrawInstalled;
+     private boolean metricsInstalled;
+     private boolean overlayInstalled;
++    private AppearanceDirectFrameView direct;
+ 
+     // Scope is null unless the runner has matched the sole operator's exact synthetic assignment.
+     // Arm outside traversal on the main looper. One traversal is requested by the overlay.
+@@ -193,13 +211,21 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         }
+         decor.getOverlay().add(marker);
+         overlayInstalled = true;
++        if (scope.directRegions != null) {
++            direct = AppearanceDirectFrameView.create(window, token, scope.directRegions, markerToken);
++            if (direct == null) {
++                close();
++                return false;
++            }
++            direct.attach();
++        }
+         decor.invalidate();
+         return true;
+     }
+ 
+     boolean prepareFrame() {
+         requireMain();
+-        if (invalid || closed || sample != null) return false;
++        if (invalid || closed || startedCapture || (sample != null && direct == null)) return false;
+         if (!stillOwnsWindow()) {
+             lose();
+             return false;
+@@ -208,8 +234,10 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+             close();
+             return false;
+         }
++        if (sample != null) return true;
+         // Ineligible earlier draws can leave an empty cached overlay display list.
+         marker.invalidateSelf();
++        if (direct != null) direct.invalidate();
+         return true;
+     }
+ 
+@@ -232,6 +260,7 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+                 || now < sampleStartedNs || now >= scope.deadlineNs || vsyncNs <= 0) {
+             return;
+         }
++        if (direct != null && (!directFits(raw) || !direct.acceptDraw(vsyncNs))) return;
+         RawBar status = rawBar(raw, WindowInsets.Type.statusBars());
+         RawBar navigation = rawBar(raw, WindowInsets.Type.navigationBars());
+         sample = new DrawSample(sampleStartedNs, SystemClock.elapsedRealtimeNanos(), vsyncNs,
+@@ -266,12 +295,22 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+                 && left >= 0 && top >= 0 && left + SIDE <= decor.getWidth() && top + SIDE <= decor.getHeight();
+     }
+ 
++    private boolean directFits(WindowInsets insets) {
++        if (direct == null) return true;
++        if (insets == null) return false;
++        Insets safe = insets.getInsetsIgnoringVisibility(
++                WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars() | WindowInsets.Type.displayCutout());
++        return direct.stillOwned(window, markerArea, safe.left, safe.top,
++                scope.width - safe.right, scope.height - safe.bottom);
++    }
++
+     private void checkFocus(boolean focused) {
+         if (!focused) lose();
+     }
+ 
+     private void checkRedraw() {
+-        if (painted) invalidate(DRAW_FRAME_NOT_CONFIRMED);
++        if (painted || (direct != null && ((sample != null && direct.hasPainted(sample.vsyncNs)) ||
++                (sample == null && direct.target())))) invalidate(DRAW_FRAME_NOT_CONFIRMED);
+     }
+ 
+     private void lose() {
+@@ -286,6 +325,7 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         if (closed || invalid) return;
+         readGate.cancel();
+         invalid = true;
++        if (direct != null) direct.cancel();
+         stage.invalidate(drawReason, SystemClock.elapsedRealtimeNanos());
+         // OnDraw cannot remove its own observer or mutate the overlay.
+         release(() -> main.post(this::close));
+@@ -298,14 +338,24 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+             lose();
+             return;
+         }
+-        if (dropped != 0 || !painted || !markerStillFits() || SystemClock.elapsedRealtimeNanos() >= scope.deadlineNs) {
++        boolean drawConfirmed = direct == null ? painted
++                : direct.hasPainted(vsyncNs) && directFits(decor.getRootWindowInsets());
++        if (dropped != 0 || !drawConfirmed || !markerStillFits() ||
++                SystemClock.elapsedRealtimeNanos() >= scope.deadlineNs) {
+             close();
+             return;
+         }
++        if (direct != null && !direct.target()) {
++            if (direct.confirmPrior(vsyncNs)) sample = null;
++            else close();
++            return;
++        }
+         startedCapture = true;
+         stage.note(CAPTURE_NOT_STARTED, SystemClock.elapsedRealtimeNanos());
+         try {
+-            Thread worker = new Thread(this::readDisplayOnce, "startup-display-observation");
++            var anchors = direct == null ? null : direct.anchors();
++            var overlay = new AppearanceDisplayMarkerControl.Overlay(markerArea, markerToken, painted);
++            Thread worker = new Thread(() -> readDisplayOnce(anchors, overlay), "startup-display-observation");
+             worker.setDaemon(true);
+             worker.start();
+         } catch (RuntimeException unavailable) {
+@@ -313,7 +363,8 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         }
+     }
+ 
+-    private void readDisplayOnce() {
++    private void readDisplayOnce(AppearanceDisplayMarkerControl.Anchors anchors,
++                                 AppearanceDisplayMarkerControl.Overlay overlay) {
+         Bitmap frame = null;
+         Raster observed = null;
+         try {
+@@ -326,14 +377,18 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+             frame = automation.takeScreenshot();
+             long finishedNs = SystemClock.elapsedRealtimeNanos();
+             if (readGate.reading() && finishedNs > startedNs && finishedNs <= scope.deadlineNs) {
+-                if (frame == null || frame.getWidth() != scope.width || frame.getHeight() != scope.height) {
++                if (anchors != null && frame != null) {
++                    observed = readDirectRaster(frame, startedNs, finishedNs, anchors, overlay);
++                } else if (frame == null) {
+                     stage.note(CAPTURE_RASTER_UNAVAILABLE, finishedNs);
+                 } else {
+                     Bitmap raster = frame;
+                     Rows rows = (dest, left, top, width) -> raster.getPixels(dest, 0, width, left, top, width, 1);
+-                    if (hasMarker(rows, markerArea, markerToken)) {
++                    if (frame.getWidth() != scope.width || frame.getHeight() != scope.height) {
++                        stage.note(CAPTURE_RASTER_UNAVAILABLE, finishedNs);
++                    } else if (hasMarker(rows, markerArea, markerToken)) {
+                         observed = new Raster(startedNs, finishedNs,
+-                                classify(rows, scope.status), classify(rows, scope.navigation));
++                                classify(rows, scope.status), classify(rows, scope.navigation), null, null);
+                     } else {
+                         stage.note(CAPTURE_MARKER_MISMATCH, SystemClock.elapsedRealtimeNanos());
+                     }
+@@ -348,16 +403,40 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         release(() -> main.post(() -> optional(() -> finish(captured))));
+     }
+ 
++    private Raster readDirectRaster(Bitmap frame, long startedNs, long finishedNs,
++                                    AppearanceDisplayMarkerControl.Anchors anchors,
++                                    AppearanceDisplayMarkerControl.Overlay overlay) {
++        int width = frame.getWidth();
++        int height = frame.getHeight();
++        Rows rows = (dest, left, top, count) -> frame.getPixels(dest, 0, count, left, top, count, 1);
++        AppearanceDisplayBarPixels.Observation bars;
++        try {
++            bars = AppearanceDisplayBarPixels.evaluate(rows, width, height, scope.width, scope.height,
++                    scope.barCalibration);
++        } catch (RuntimeException unavailable) {
++            bars = AppearanceDisplayBarPixels.evaluate(rows, width, height, scope.width, scope.height, null);
++        }
++        AppearanceDisplayMarkerControl.Observation control;
++        try {
++            control = AppearanceDisplayMarkerControl.evaluate(rows, width, height, scope.width, scope.height, anchors, overlay);
++        } catch (RuntimeException unavailable) {
++            control = AppearanceDisplayMarkerControl.evaluate(null, 0, 0, scope.width, scope.height, anchors, overlay);
++        }
++        return new Raster(startedNs, finishedNs, Visibility.UNKNOWN, Visibility.UNKNOWN, control, bars);
++    }
++
+     private void finish(Raster captured) {
+         if (closed || invalid) return;
+         Observation accepted = null;
+         if (captured != null) {
+             long now = SystemClock.elapsedRealtimeNanos();
+-            if (stillOwnsWindow() && markerStillFits() && sample.readFinishedNs <= captured.startedNs
++            if (stillOwnsWindow() && markerStillFits() && directFits(decor.getRootWindowInsets()) &&
++                    sample.readFinishedNs <= captured.startedNs
+                     && now <= scope.deadlineNs) {
+                 accepted = new Observation(sample, captured.startedNs, captured.finishedNs,
+                     new Bar(captured.status, compare(sample.status.visible, captured.status)),
+-                    new Bar(captured.navigation, compare(sample.navigation.visible, captured.navigation)));
++                    new Bar(captured.navigation, compare(sample.navigation.visible, captured.navigation)),
++                    captured.markerControl, captured.visualBars);
+             } else {
+                 stage.note(CAPTURE_CANCELLED_OR_LATE, now);
+             }
+@@ -396,6 +475,7 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+     private boolean dispose() {
+         readGate.cancel();
+         closed = true;
++        if (direct != null) direct.cancel();
+         boolean clean = release(() -> main.removeCallbacks(expiry));
+         if (redrawInstalled) clean &= release(() -> {
+             if (observer.isAlive()) observer.removeOnDrawListener(redraw);
+@@ -406,6 +486,7 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         if (metricsInstalled) clean &= release(() -> window.removeOnFrameMetricsAvailableListener(metrics));
+         if (attachInstalled) clean &= release(() -> decor.removeOnAttachStateChangeListener(attach));
+         if (overlayInstalled) clean &= release(() -> decor.getOverlay().remove(marker));
++        if (direct != null) clean &= release(direct::detach);
+         return clean;
+     }
+ 
+@@ -436,7 +517,7 @@ final class HostedAppearanceDisplaySample implements AutoCloseable {
+         }
+ 
+         private void paintMarker(Canvas canvas) {
+-            if (closed || invalid || sample == null) return;
++            if (closed || invalid || sample == null || (direct != null && !direct.target())) return;
+             if (painted || !markerStillFits() || !canvas.isHardwareAccelerated()) {
+                 invalidate(DRAW_FRAME_NOT_CONFIRMED);
+                 return;
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDarkDisplayProbe.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDarkDisplayProbe.kt
+index 5e7844a639a4b8194472b08d9f78d1a8c842c1a8..5f168c162ddf9babeda7eb22b679a58bc61680ad 100644
+--- a/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDarkDisplayProbe.kt
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDarkDisplayProbe.kt
+@@ -23,6 +23,8 @@ internal class AppearanceDarkDisplayProbe private constructor(
+     private val nonceSha256: String,
+     private val phaseStartNs: Long,
+     private val stage: AppearanceDisplayStage,
++    private val markerControl: Boolean,
++    private val barCalibration: AppearanceDisplayBarPixels.Calibration?,
+ ) {
+     private var scheduled = false
+     private var sample: HostedAppearanceDisplaySample? = null
+@@ -82,7 +84,7 @@ internal class AppearanceDarkDisplayProbe private constructor(
+                     // This is the single arm and runs before this frame's traversal.
+                     val scope = HostedAppearanceDisplaySample.Scope(
+                         permit.width, permit.height, permit.rotation, permit.markerX, permit.markerY,
+-                        deadline, null, null,
++                        deadline, null, null, permit.directRegions, barCalibration,
+                     )
+                     val armed = runCatching { HostedAppearanceDisplaySample.arm(window, automation, scope, stage) }.getOrNull()
+                     if (armed == null) {
+@@ -136,6 +138,7 @@ internal class AppearanceDarkDisplayProbe private constructor(
+     /** Finish at the existing phase boundary. An incomplete read never delays the test. */
+     fun finishAndReport() {
+         var proof: String? = null
++        var bars: String? = null
+         var diagnostic: String? = null
+         val finish = Runnable {
+             ignoreUnavailable {
+@@ -147,7 +150,14 @@ internal class AppearanceDarkDisplayProbe private constructor(
+                     armed?.close()
+                 }
+                 val phaseEndNs = SystemClock.elapsedRealtimeNanos()
+-                proof = completed?.let { formatAppearanceDisplayProof(checkNotNull(permit).nonce, phaseStartNs, phaseEndNs, it) }
++                proof = completed?.let {
++                    if (markerControl) formatAppearanceDisplayMarkerControl(nonceSha256, phaseStartNs, phaseEndNs, it)
++                    else formatAppearanceDisplayProof(checkNotNull(permit).nonce, phaseStartNs, phaseEndNs, it)
++                }
++                if (markerControl && proof != null && completed != null) {
++                    bars = formatAppearanceDisplayBars(nonceSha256, phaseStartNs, phaseEndNs, completed)
++                    if (bars == null) proof = null
++                }
+                 if (completed != null && proof == null) stage.note(Reason.RESULT_PROOF_UNAVAILABLE, phaseEndNs)
+                 val event = stage.seal()
+                 if (proof == null) diagnostic = event?.let {
+@@ -158,9 +168,14 @@ internal class AppearanceDarkDisplayProbe private constructor(
+         if (automation == null) finish.run() else instrumentation.runOnMainSync(finish)
+         val positive = proof
+         val negative = diagnostic
++        val visual = bars
+         when {
+             positive != null -> instrumentation.sendStatus(2, Bundle().apply {
+-                putString("hostedAppearanceDisplayProofV1", positive)
++                putString(
++                    if (markerControl) "hostedAppearanceDisplayMarkerControlV1" else "hostedAppearanceDisplayProofV1",
++                    positive,
++                )
++                if (visual != null) putString("hostedAppearanceDisplayBarsV1", visual)
+             })
+             negative != null -> instrumentation.sendStatus(2, Bundle().apply {
+                 putString("hostedAppearanceDisplayStageV1", negative)
+@@ -184,8 +199,14 @@ internal class AppearanceDarkDisplayProbe private constructor(
+     }
+ 
+     companion object {
+-        fun open(instrumentation: Instrumentation, rawPermit: String?): AppearanceDarkDisplayProbe? {
+-            val raw = rawPermit ?: return null
++        fun open(
++            instrumentation: Instrumentation, rawPermit: String?, rawControlPermit: String? = null,
++            rawCalibration: String? = null,
++        ): AppearanceDarkDisplayProbe? {
++            if (rawPermit != null && rawControlPermit != null) return null
++            val markerControl = rawControlPermit != null
++            if (rawCalibration != null && !markerControl) return null
++            val raw = rawControlPermit ?: rawPermit ?: return null
+             val nonce = raw.take(33).takeIf { it.length == 33 && it[32] == ':' }
+                 ?.take(32)?.takeIf(DISPLAY_PERMIT::matches) ?: return null
+             val nonceSha256 = MessageDigest.getInstance("SHA-256").digest(nonce.toByteArray(Charsets.US_ASCII))
+@@ -194,16 +215,19 @@ internal class AppearanceDarkDisplayProbe private constructor(
+             val stage = AppearanceDisplayStage()
+             fun unavailable(reason: Reason): AppearanceDarkDisplayProbe {
+                 stage.note(reason, SystemClock.elapsedRealtimeNanos())
+-                return AppearanceDarkDisplayProbe(instrumentation, null, null, nonceSha256, phaseStartNs, stage)
++                return AppearanceDarkDisplayProbe(instrumentation, null, null, nonceSha256, phaseStartNs, stage, markerControl, null)
+             }
+             if (Build.VERSION.SDK_INT != 34 || Build.FINGERPRINT != DISPLAY_FIXTURE_FINGERPRINT) {
+                 return unavailable(Reason.PERMIT_PROFILE_MISMATCH)
+             }
+-            val permit = AppearanceDisplayPermit.read(raw, phaseStartNs) ?: return unavailable(
+-                if (DISPLAY_FIELDS.matches(raw) &&
++            val permit = AppearanceDisplayPermit.read(raw, phaseStartNs, markerControl) ?: return unavailable(
++                if (appearancePermitFields(markerControl).matches(raw) &&
+                     (raw.substringAfterLast(':').toLongOrNull() ?: Long.MAX_VALUE) <= phaseStartNs
+                 ) Reason.PERMIT_EXPIRED else Reason.PERMIT_INVALID,
+             )
++            val calibration = rawCalibration?.let {
++                readAppearanceDisplayBarCalibration(it, nonceSha256, permit) ?: return unavailable(Reason.PERMIT_INVALID)
++            }
+             // Connecting to instrumentation services may block. Do it off main, before the existing wait starts.
+             val automation = try { instrumentation.uiAutomation } catch (_: RuntimeException) {
+                 return unavailable(Reason.OPEN_AUTOMATION_ERROR)
+@@ -211,7 +235,9 @@ internal class AppearanceDarkDisplayProbe private constructor(
+             val openedAt = SystemClock.elapsedRealtimeNanos()
+             if (openedAt >= permit.expiresElapsedNs) return unavailable(Reason.PERMIT_EXPIRED)
+             stage.note(Reason.ARM_NO_ELIGIBLE_WINDOW, openedAt)
+-            return AppearanceDarkDisplayProbe(instrumentation, automation, permit, nonceSha256, phaseStartNs, stage)
++            return AppearanceDarkDisplayProbe(
++                instrumentation, automation, permit, nonceSha256, phaseStartNs, stage, markerControl, calibration,
++            )
+         }
+     }
+ }
+@@ -229,6 +255,9 @@ private const val DISPLAY_FIXTURE_FINGERPRINT =
+ private val DISPLAY_PERMIT = Regex("[0-9a-f]{32}")
+ private val DISPLAY_NONCE_SHA = Regex("[0-9a-f]{64}")
+ private val DISPLAY_FIELDS = Regex("[0-9a-f]{32}(?::(?:0|[1-9][0-9]{0,3})){5}:[1-9][0-9]{0,18}")
++private val DISPLAY_CONTROL_FIELDS = Regex("[0-9a-f]{32}(?::(?:0|[1-9][0-9]{0,3})){9}:[1-9][0-9]{0,18}")
++
++private fun appearancePermitFields(control: Boolean) = if (control) DISPLAY_CONTROL_FIELDS else DISPLAY_FIELDS
+ 
+ internal class AppearanceDisplayPermit private constructor(
+     val nonce: String,
+@@ -238,25 +267,36 @@ internal class AppearanceDisplayPermit private constructor(
+     val markerX: Int,
+     val markerY: Int,
+     val expiresElapsedNs: Long,
++    val directRegions: AppearanceDirectFrameView.Regions?,
+ ) {
+-    fun markerFits(left: Int, top: Int, right: Int, bottom: Int): Boolean =
+-        markerX >= left && markerY >= top &&
++    fun markerFits(left: Int, top: Int, right: Int, bottom: Int): Boolean {
++        val direct = directRegions
++        if (direct != null) return direct.fits(
++            left, top, right, bottom,
++            AppearanceDisplayPixels.Area(markerX, markerY, AppearanceDisplayPixels.SIDE, AppearanceDisplayPixels.SIDE),
++        )
++        return markerX >= left && markerY >= top &&
+             markerX + AppearanceDisplayPixels.SIDE <= right && markerY + AppearanceDisplayPixels.SIDE <= bottom
++    }
+ 
+     companion object {
+-        fun read(raw: String, nowNs: Long): AppearanceDisplayPermit? {
+-            if (raw.length > 78 || !DISPLAY_FIELDS.matches(raw)) return null
++        fun read(raw: String, nowNs: Long, markerControl: Boolean = false): AppearanceDisplayPermit? {
++            if (raw.length > (if (markerControl) 98 else 78) || !appearancePermitFields(markerControl).matches(raw)) return null
+             val fields = raw.split(':')
+-            val expires = fields[6].toLongOrNull() ?: return null
++            val expires = fields.last().toLongOrNull() ?: return null
+             if (nowNs <= 0 || expires <= nowNs || expires - nowNs > DISPLAY_DISPATCH_LIMIT_NS) return null
++            val direct = if (markerControl) AppearanceDirectFrameView.Regions.of(
++                fields[6].toInt(), fields[7].toInt(), fields[8].toInt(), fields[9].toInt(),
++            ) else null
+             val permit = AppearanceDisplayPermit(
+                 fields[0], fields[1].toInt(), fields[2].toInt(), fields[3].toInt(),
+-                fields[4].toInt(), fields[5].toInt(), expires,
++                fields[4].toInt(), fields[5].toInt(), expires, direct,
+             )
+             return permit.takeIf {
+                 it.width in 1..4096 && it.height in 1..4096 && it.width * it.height <= 4_194_304 &&
+                     it.rotation in 0..3 &&
+-                    it.markerFits((it.width + 3) / 4, (it.height + 3) / 4, 3 * it.width / 4, 3 * it.height / 4)
++                    (if (markerControl) it.markerFits(0, 0, it.width, it.height)
++                     else it.markerFits((it.width + 3) / 4, (it.height + 3) / 4, 3 * it.width / 4, 3 * it.height / 4))
+             }
+         }
+     }
+@@ -282,16 +322,12 @@ internal fun formatAppearanceDisplayProof(
+     phaseEndNs: Long,
+     proof: HostedAppearanceDisplaySample.Observation,
+ ): String? {
++    if (!DISPLAY_PERMIT.matches(permit) || proof.markerControl() != null ||
++        !validAppearanceDisplayInterval(phaseStartNs, phaseEndNs, proof)
++    ) return null
+     val draw = proof.draw()
+     val captureStart = proof.captureStartedNs()
+     val captureEnd = proof.captureFinishedNs()
+-    if (!DISPLAY_PERMIT.matches(permit) || !draw.dark() || phaseStartNs <= 0 ||
+-        draw.requestStartedNs() <= 0 || draw.requestStartedNs() > draw.requestFinishedNs() ||
+-        draw.requestFinishedNs() > draw.startedNs() || phaseStartNs >= draw.startedNs() ||
+-        draw.startedNs() > draw.readFinishedNs() || draw.readFinishedNs() > captureStart ||
+-        captureStart >= captureEnd || captureEnd >= phaseEndNs || draw.vsyncNs() <= 0 ||
+-        captureEnd - draw.startedNs() > DISPLAY_PROBE_LIMIT_NS
+-    ) return null
+     return "permit=$permit phase=DARK_LIVE_WAIT display=0 marker=MATCHED " +
+         "phaseStartNs=$phaseStartNs requestStartNs=${draw.requestStartedNs()} " +
+         "requestEndNs=${draw.requestFinishedNs()} drawStartNs=${draw.startedNs()} " +
+@@ -299,3 +335,51 @@ internal fun formatAppearanceDisplayProof(
+         "captureStartNs=$captureStart captureEndNs=$captureEnd phaseEndNs=$phaseEndNs " +
+         "statusInsetsVisible=${draw.status().visible()} navigationInsetsVisible=${draw.navigation().visible()}"
+ }
++
++internal fun formatAppearanceDisplayMarkerControl(
++    nonceSha256: String,
++    phaseStartNs: Long,
++    phaseEndNs: Long,
++    proof: HostedAppearanceDisplaySample.Observation,
++): String? {
++    val observation = proof.markerControl() ?: return null
++    if (!DISPLAY_NONCE_SHA.matches(nonceSha256) || !validAppearanceDisplayInterval(phaseStartNs, phaseEndNs, proof)) return null
++    return "nonceSha256=$nonceSha256 phase=DARK_LIVE_WAIT " +
++        "geometry=${observation.geometry().name} frame=${observation.frame().name} overlay=${observation.overlay().name} " +
++        "phaseStartNs=$phaseStartNs atNs=${proof.captureFinishedNs()} phaseEndNs=$phaseEndNs"
++}
++
++internal fun formatAppearanceDisplayBars(
++    nonceSha256: String,
++    phaseStartNs: Long,
++    phaseEndNs: Long,
++    proof: HostedAppearanceDisplaySample.Observation,
++): String? {
++    val visual = proof.visualBars() ?: return null
++    if (!DISPLAY_NONCE_SHA.matches(nonceSha256) || !validAppearanceDisplayInterval(phaseStartNs, phaseEndNs, proof) ||
++        visual.raster() == AppearanceDisplayBarPixels.Raster.UNAVAILABLE
++    ) return null
++    val status = visual.status()
++    val navigation = visual.navigation()
++    val androidStatus = if (proof.draw().status().visible()) "VISIBLE" else "HIDDEN"
++    val androidNavigation = if (proof.draw().navigation().visible()) "VISIBLE" else "HIDDEN"
++    return "nonceSha256=$nonceSha256 phase=DARK_LIVE_WAIT raster=${visual.raster().name} " +
++        "status=${status.visibility().name} statusReadability=${status.readability().name} " +
++        "navigation=${navigation.visibility().name} navigationReadability=${navigation.readability().name} " +
++        "androidStatus=$androidStatus androidNavigation=$androidNavigation " +
++        "phaseStartNs=$phaseStartNs atNs=${proof.captureFinishedNs()} phaseEndNs=$phaseEndNs"
++}
++
++private fun validAppearanceDisplayInterval(
++    phaseStartNs: Long, phaseEndNs: Long, proof: HostedAppearanceDisplaySample.Observation,
++): Boolean {
++    val draw = proof.draw()
++    val captureStart = proof.captureStartedNs()
++    val captureEnd = proof.captureFinishedNs()
++    return draw.dark() && phaseStartNs > 0 &&
++        draw.requestStartedNs() > 0 && draw.requestStartedNs() <= draw.requestFinishedNs() &&
++        draw.requestFinishedNs() <= draw.startedNs() && phaseStartNs < draw.startedNs() &&
++        draw.startedNs() <= draw.readFinishedNs() && draw.readFinishedNs() <= captureStart &&
++        captureStart < captureEnd && captureEnd < phaseEndNs && draw.vsyncNs() > 0 &&
++        captureEnd - draw.startedNs() <= DISPLAY_PROBE_LIMIT_NS
++}
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDisplayBarCalibration.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDisplayBarCalibration.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ee58bb025b7517d10247b87ecffe98dcc393a95
+--- /dev/null
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/AppearanceDisplayBarCalibration.kt
+@@ -0,0 +1,47 @@
++package org.adaptivedpi.android
++
++private val ROI_NUMBER = Regex("0|[1-9][0-9]{0,3}")
++private val REFERENCE_DIGEST = Regex("[0-9a-f]{64}")
++
++/** Private payload issued and independently pinned by the operator for this explicit render scope. */
++internal fun readAppearanceDisplayBarCalibration(
++    raw: String,
++    nonceSha256: String,
++    permit: AppearanceDisplayPermit,
++): AppearanceDisplayBarPixels.Calibration? {
++    val direct = permit.directRegions ?: return null
++    if (raw.length > 660 || !REFERENCE_DIGEST.matches(nonceSha256)) return null
++    val fields = raw.split(';')
++    if (fields.size != 3 || fields[0] != nonceSha256) return null
++    val overlay = AppearanceDisplayPixels.Area(
++        permit.markerX, permit.markerY, AppearanceDisplayPixels.SIDE, AppearanceDisplayPixels.SIDE,
++    )
++    val status = if (fields[1] == "-") null else readBarReferences(fields[1]) ?: return null
++    val navigation = if (fields[2] == "-") null else readBarReferences(fields[2]) ?: return null
++    val top = status?.area()
++    val bottom = navigation?.area()
++    if (top == null && bottom == null) return null
++    if (top != null && (!top.fits(permit.width, permit.height / 2) || !direct.outsideMarkers(top, overlay))) return null
++    if (bottom != null && (!bottom.fits(permit.width, permit.height) || bottom.top() < permit.height / 2 ||
++        !direct.outsideMarkers(bottom, overlay))
++    ) return null
++    return AppearanceDisplayBarPixels.Calibration(status, navigation)
++}
++
++private fun readBarReferences(raw: String): AppearanceDisplayBarPixels.References? {
++    val fields = raw.split(':')
++    if (fields.size != 8 || fields.take(4).any { !ROI_NUMBER.matches(it) }) return null
++    val digests = fields.drop(4)
++    if (digests.any { it != "-" && !REFERENCE_DIGEST.matches(it) }) return null
++    val distinct = digests.filterNot { it == "-" }
++    if (distinct.isEmpty() || distinct.toSet().size != distinct.size) return null
++    val (left, top, width, height) = fields.take(4).map(String::toInt)
++    if (width <= 0 || height <= 0 || width.toLong() * height > 1_048_576L) return null
++    return AppearanceDisplayBarPixels.References(
++        AppearanceDisplayPixels.Area(left, top, width, height),
++        digests[0].takeUnless { it == "-" },
++        digests[1].takeUnless { it == "-" },
++        digests[2].takeUnless { it == "-" },
++        digests[3].takeUnless { it == "-" },
++    )
++}
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/HostedAppearanceInstrumentedTest.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/HostedAppearanceInstrumentedTest.kt
+index cfdfb08b79c2070868379277d97cc3de247d4a42..28f6dff825b914211f3c8fd7171a7163489f8dbe 100644
+--- a/app/src/androidTest/kotlin/org/adaptivedpi/android/HostedAppearanceInstrumentedTest.kt
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/HostedAppearanceInstrumentedTest.kt
+@@ -133,7 +133,12 @@ class HostedAppearanceInstrumentedTest {
+                 checkpoint = "live-bars"
+                 appearanceStep(rtl, AppearanceStep.DARK_LIVE_WAIT, false)
+                 val displayProbe = if (rtl) null else runCatching {
+-                    AppearanceDarkDisplayProbe.open(instrumentation, arguments.getString("hostedAppearanceDisplayPermit"))
++                    AppearanceDarkDisplayProbe.open(
++                        instrumentation,
++                        arguments.getString("hostedAppearanceDisplayPermit"),
++                        arguments.getString("hostedAppearanceDisplayMarkerControlPermit"),
++                        arguments.getString("hostedAppearanceDisplayBarsCalibration"),
++                    )
+                 }.getOrNull()
+                 val darkBars = try {
+                     awaitLiveNavigationMode(scenario, windowObservation, light = false, displayProbe = displayProbe)
