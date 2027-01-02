@@ -1,0 +1,304 @@
+--- a/scripts/test_runner.py
++++ b/scripts/test_runner.py
+@@ -813,6 +813,69 @@
+ }
+ 
+ 
++def diagnostic_readback(required, producer, verified, reported, *, interrupted=False):
++    """Compare bounded facts from independently verified stages of one attempt."""
++    def known(value):
++        if value is None or value in ("UNKNOWN", "UNAVAILABLE", "unknown", "unavailable"):
++            return False
++        if isinstance(value, dict):
++            return bool(value) and all(known(item) for item in value.values())
++        if isinstance(value, (list, tuple)):
++            return bool(value) and all(known(item) for item in value)
++        return bool(value) if isinstance(value, str) else True
++
++    def same(left, right):
++        return type(left) is type(right) and left == right
++
++    gaps, confirmed = {}, []
++    for field in required:
++        upstream = producer.get(field) if producer is not None else None
++        bound = verified.get(field) if verified is not None else None
++        output = reported.get(field)
++        if producer is not None and not known(upstream):
++            gaps[field] = "not-recorded-by-producer"
++        elif known(bound):
++            if known(upstream) and not same(upstream, bound):
++                gaps[field] = "changed-before-verification"
++            elif not same(bound, output):
++                gaps[field] = "missing-in-report" if not known(output) else "changed-in-report"
++            else:
++                confirmed.append(field)
++        elif known(upstream):
++            gaps[field] = "missing-before-verification"
++        else:
++            gaps[field] = "origin-of-gap-unknown"
++    return {"status": "incomplete" if gaps or interrupted else "complete", "interrupted": interrupted,
++            "confirmedFacts": confirmed, "gaps": gaps}
++
++
++def android_diagnostic_facts(progress):
++    """Select the first observed failure without replacing its terminal verdict."""
++    events = progress.get("events", [])
++    primary = progress.get("primaryFailure") or next(
++        (event for event in events if event["event"] == "failure"), {})
++    check, phase, failed_at = (primary.get(key) for key in ("check", "phase", "at"))
++    starts = [event for event in events if event["event"] == "start" and event.get("check") == check
++              and event["phase"] == phase and (failed_at is None
++                  or android_progress_time(event["at"]) <= android_progress_time(failed_at))]
++    failures = [event for event in events if event["event"] == "failure" and event.get("check") == check
++                and event["phase"] == phase and event["at"] == failed_at]
++    # An unlabelled timestamp or a previous operation is not this failure's timing.
++    start = starts[-1] if check and starts else {}
++    first = failures[0] if check and failures else {}
++    fact = primary.get("fact") or first.get("fact") or {}
++    return {"operation": check, "expected": fact.get("expected"), "observed": fact.get("observed"),
++            "startedAt": start.get("at"), "lastObservationAt": first.get("at") or failed_at,
++            "elapsedMs": first.get("elapsedMs"), "limitMs": start.get("limitMs"),
++            "scenarioObservation": progress.get("scenarioEvidence")}
++
++
++# The entry point currently has no verified per-operation context for these families.
++# Explicit gaps must remain visible until the owner adds the source evidence.
++CHECK_DIAGNOSTIC_FACTS = ("operation", "conditions", "expected", "observed",
++                          "startedAt", "lastObservationAt", "elapsedMs")
++
++
+ def describe_android_local(step, result):
+     progress = result["progress"] or {}
+     terminal = result["terminal"] or {}
+@@ -824,8 +887,8 @@
+     primary = progress.get("primaryFailure")
+     scenario_evidence = progress.get("scenarioEvidence")
+     startup_method_failed = bool((scenario_evidence or {}).get("appearanceTerminalBars"))
+-    has_comparison = bool((primary or {}).get("fact") or (scenario_evidence or {}).get("appearanceBars")
+-                          or startup_method_failed)
++    source_facts = android_diagnostic_facts(progress)
++    has_comparison = source_facts["observed"] in {"PASS", "FAIL"}
+     if startup_method_failed and "qualificationAppearanceFailure" not in scenario_evidence:
+         messages.append("Источник сохранил закрытое наблюдение метода StartupAppearance, этап не подтверждён")
+     if not result["success"] and not has_comparison:
+@@ -847,6 +910,16 @@
+     }
+     if scenario_evidence:
+         diagnosis["scenarioEvidence"] = scenario_evidence
++    output_facts = android_diagnostic_facts(diagnosis)
++    waiting = (source_facts["limitMs"] is not None
++               or (scenario_evidence or {}).get("qualificationAppearanceFailure") in ("ltr:live-bars", "rtl:live-bars"))
++    required = CHECK_DIAGNOSTIC_FACTS + (("limitMs",) if waiting else ())
++    if scenario_evidence:
++        required += ("scenarioObservation",)
++    diagnosis["diagnosticReadback"] = diagnostic_readback(
++        required, None, source_facts, output_facts,
++        interrupted=not terminal and any(android_event_observes_operation(event)
++                                         for event in progress.get("events", [])))
+     return diagnosis
+ 
+ 
+@@ -1165,7 +1238,7 @@
+                 "limitations": verified["limitations"], "primaryFailure": verified["diagnosis"]["primaryFailure"]}
+         item["diagnosis"] = {key: value for key, value in verified["diagnosis"].items()
+                              if key in {"checks", "secondaryFailures", "lastObservedPhase", "lastCompleted",
+-                                        "events", "messages", "scenarioEvidence"}}
++                                        "events", "messages", "scenarioEvidence", "diagnosticReadback"}}
+         if recovery is not None and recovery["assignmentId"] == identifier:
+             recovery_status = match_android_recovery_release(recovery, lock, assignment, item, phase_at)
+             item["recoveryRelease"] = recovery_status
+@@ -2427,11 +2500,18 @@
+ def verify_builder_receipt(path):
+     record, receipt_sha = read_builder_receipt(path)
+     if path.name == "lint-result.json":
+-        return verify_lint_builder_receipt(path, record, receipt_sha)
+-    if path.name in BUILDER_DURABLE_NAMES:
+-        return durable_builder_receipt(path, record, receipt_sha)
+-    report = legacy_builder_receipt(path, record)
+-    report["receiptSha256"] = receipt_sha
++        report = verify_lint_builder_receipt(path, record, receipt_sha)
++    elif path.name in BUILDER_DURABLE_NAMES:
++        report = durable_builder_receipt(path, record, receipt_sha)
++    else:
++        report = legacy_builder_receipt(path, record)
++        report["receiptSha256"] = receipt_sha
++    terminal = report["terminal"]
++    # Process exit is separate from semantic expectations and case observations.
++    facts = {"operation": report["phase"], "startedAt": terminal.get("startedAt"),
++             "lastObservationAt": terminal.get("finishedAt")}
++    report["diagnosticReadback"] = diagnostic_readback(
++        CHECK_DIAGNOSTIC_FACTS, None, facts, facts, interrupted=not bool(terminal.get("finishedAt")))
+     return report
+ 
+ 
+@@ -3289,7 +3369,7 @@
+         collect_exit = collection.get("exitCode")
+         collect_status = collection.get("status")
+         expected_cases, observed_cases = evidence.get("expected"), evidence.get("ran")
+-        checks.append({
++        entry = {
+             "id": row["id"], "expected": "passed", "observed": status, "applicable": row["applicable"],
+             "startedAt": report_time(row.get("startedAt")), "finishedAt": report_time(row.get("finishedAt")),
+             "checkElapsedMs": report_duration(row.get("elapsedMs")), "processLimitMs": None,
+@@ -3307,7 +3387,17 @@
+             "nonPassingCases": {case: value for case, value in cases.items()
+                                 if re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*", case)
+                                 and value in UNITTEST_OUTCOMES[1:]},
+-        })
++        }
++        # Suite timing and identified cases do not describe an assertion inside a case.
++        verified_facts = {"operation": row["id"], "startedAt": report_time(row.get("startedAt")),
++                          "lastObservationAt": report_time(row.get("finishedAt")),
++                          "elapsedMs": report_duration(row.get("elapsedMs"))}
++        observed_facts = {"operation": entry["id"], "startedAt": entry["startedAt"],
++                          "lastObservationAt": entry["finishedAt"], "elapsedMs": entry["checkElapsedMs"]}
++        entry["diagnosticReadback"] = diagnostic_readback(
++            CHECK_DIAGNOSTIC_FACTS, None, verified_facts, observed_facts,
++            interrupted=bool(entry["startedAt"] and not entry["finishedAt"]))
++        checks.append(entry)
+     return {
+         "checks": checks, "activeCheck": summary.get("activeCheck"), "observedAt": report_time(summary.get("observedAt")),
+         "runProblems": [key for key in RUN_ERRORS if summary.get(key)],
+--- a/scripts/tests/test_test_runner.py
++++ b/scripts/tests/test_test_runner.py
+@@ -58,6 +58,104 @@
+     with patch.object(Path, "lstat", inspect), patch.object(os, "readlink", lambda path: (
+             targets[Path(path)][0] if Path(path) in targets else readlink(path))):
+         yield add
++
++
++
++class DiagnosticReadbackTest(unittest.TestCase):
++    def test_loss_before_verification_in_report_and_at_source(self):
++        required = ("condition", "observed", "elapsed")
++        upstream = {"condition": "button-enabled", "observed": False, "elapsed": 0}
++        self.assertEqual(runner.diagnostic_readback(required, upstream, upstream, upstream)["status"], "complete")
++        for field in required:
++            partial = {key: value for key, value in upstream.items() if key != field}
++            for producer, verified, reported, expected in (
++                (partial, partial, partial, "not-recorded-by-producer"),
++                (upstream, partial, partial, "missing-before-verification"),
++                (upstream, upstream, partial, "missing-in-report"),
++                (None, partial, partial, "origin-of-gap-unknown"),
++            ):
++                with self.subTest(field=field, expected=expected):
++                    actual = runner.diagnostic_readback(required, producer, verified, reported)
++                    self.assertEqual(actual["gaps"], {field: expected})
++                    self.assertEqual(actual["status"], "incomplete")
++
++    def test_unknown_timeout_limit_and_identity_do_not_substitute_for_observation(self):
++        expected = ("conditions", "observed", "elapsedMs")
++        source = {"id": "test", "limitMs": 8000, "observed": "UNKNOWN"}
++        result = runner.diagnostic_readback(expected, None, source, source, interrupted=True)
++        self.assertEqual(result["status"], "incomplete")
++        self.assertTrue(result["interrupted"])
++        self.assertEqual(result["confirmedFacts"], [])
++        self.assertEqual(set(result["gaps"]), set(expected))
++
++    def test_android_report_preserves_first_observation_and_secondary_cleanup(self):
++        at = "2027-01-01T10:00:02Z"
++        initial = {"event": "start", "phase": "instrumentation", "check": "saf-process",
++                   "at": "2027-01-01T10:00:01.100Z", "limitMs": 8000}
++        term = {"test": "NOT_PASSED", "exit": 0, "cleanup": "UNKNOWN"}
++        cleanup = {"phase": "cleanup", "kind": "cleanup", "at": "2027-01-01T10:00:03Z"}
++        diagnoses = []
++        for comparison in ("FAIL", "UNKNOWN"):
++            event = {"event": "failure", "phase": "instrumentation", "check": "saf-process", "at": at,
++                     "elapsedMs": 900, "fact": {"assertion": "oracle-result", "expected": "PASS",
++                                               "observed": comparison}}
++            show = runner.describe_android_local({"requires": []}, {
++                "success": False, "terminal": term, "limitations": [],
++                "progress": {"events": [initial, event], "secondaryFailures": [cleanup]},
++            })
++            diagnoses.append(show)
++            self.assertEqual(show["events"][-1], event)
++            self.assertEqual(show["scenario"]["observed"], "NOT_PASSED")
++            self.assertEqual(show["processExit"]["observed"], 0)
++            self.assertEqual(show["release"]["observed"], "UNKNOWN")
++            self.assertEqual(show["secondaryFailures"], [cleanup])
++            self.assertIn("conditions", show["diagnosticReadback"]["gaps"])
++        self.assertIn("observed", diagnoses[0]["diagnosticReadback"]["confirmedFacts"])
++        self.assertIn("observed", diagnoses[1]["diagnosticReadback"]["gaps"])
++        self.assertFalse(any("не передал" in text for text in diagnoses[0]["messages"]))
++        self.assertTrue(any("не передал" in text for text in diagnoses[1]["messages"]))
++
++        def click_observation(node):
++            return runner.describe_android_local({"requires": []}, {
++                "success": False, "terminal": term, "limitations": [],
++                "progress": {"events": [initial], "scenarioEvidence": {
++                    "hostedDownloadsClick": {"phase": "save", "stage": "DOWNLOADS_ROOT",
++                                             "window": "SAME", "node": node}}},
++            })
++
++        unchanged, replaced = (click_observation(node) for node in ("SAME", "DIFFERENT"))
++        self.assertEqual(unchanged["scenario"], replaced["scenario"])
++        self.assertEqual(unchanged["processExit"], replaced["processExit"])
++        self.assertNotEqual(unchanged["scenarioEvidence"], replaced["scenarioEvidence"])
++        self.assertIn("scenarioObservation", replaced["diagnosticReadback"]["confirmedFacts"])
++
++
++    def test_host_selected_check_reports_gap_and_interruption(self):
++        report = runner.describe_local_run({"checks": [
++            {"id": "CHECK-1B-HOST", "selected": True, "applicable": True, "status": "not_started",
++             "startedAt": "2027-01-01T10:00:00Z"},
++            {"id": "CHECK-1B-RUNNER", "selected": False, "applicable": True, "status": "skipped"},
++        ], "activeCheck": "CHECK-1B-HOST"}, origin={"runId": "bound"})
++        self.assertEqual(len(report["checks"]), 1)
++        check, = report["checks"]
++        self.assertTrue(check["diagnosticReadback"]["interrupted"])
++        self.assertEqual(check["observed"], "not_started")
++        self.assertIsNone(check["processExit"])
++        self.assertIn("observed", check["diagnosticReadback"]["gaps"])
++
++    def test_gradle_phase_success_does_not_claim_method_readback(self):
++        source = {"phase": "jvm", "phaseSuccess": True, "qualificationPhaseComplete": True,
++                  "diagnosticCoverageComplete": True, "terminal": {"directExitCode": 0,
++                  "startedAt": "2027-01-01T10:00:00Z", "finishedAt": "2027-01-01T10:00:02Z"},
++                  "slot": {"released": True}}
++        with patch.object(runner, "read_builder_receipt", return_value=({}, "a" * 64)), \
++                patch.object(runner, "durable_builder_receipt", return_value=source):
++            report = runner.verify_builder_receipt(Path("gradle-receipt.json"))
++        self.assertTrue(report["qualificationPhaseComplete"])
++        self.assertTrue(report["diagnosticCoverageComplete"])
++        self.assertEqual(report["terminal"]["directExitCode"], 0)
++        self.assertTrue(report["slot"]["released"])
++        self.assertIn("observed", report["diagnosticReadback"]["gaps"])
+ 
+ 
+ class AndroidLocalEvidenceTest(unittest.TestCase):
+@@ -788,6 +886,10 @@
+         self.assertTrue(all_operator["operatorComplete"])
+         self.assertFalse(all_operator["success"])
+         self.assertEqual(3, sum(row["status"] == "outside-operator-evidence" for row in all_operator["steps"]))
++        first = next(row["attempts"][0] for row in all_operator["steps"] if row["attempts"])
++        self.assertEqual("PASS", first["terminal"]["test"])
++        self.assertEqual("incomplete", first["diagnosis"]["diagnosticReadback"]["status"])
++        self.assertIn("observed", first["diagnosis"]["diagnosticReadback"]["gaps"])
+ 
+         failed = attempt(steps[0], 50, passed=False)
+         failed_id = failed["assignment"]["id"]
+--- a/scripts/python-test-cases.json
++++ b/scripts/python-test-cases.json
+@@ -81,6 +81,11 @@
+     ],
+     "CHECK-1B-RUNNER": [
+       "AndroidLocalEvidenceTest.test_assignment_and_interrupted_progress_are_not_results",
++      "DiagnosticReadbackTest.test_android_report_preserves_first_observation_and_secondary_cleanup",
++      "DiagnosticReadbackTest.test_gradle_phase_success_does_not_claim_method_readback",
++      "DiagnosticReadbackTest.test_host_selected_check_reports_gap_and_interruption",
++      "DiagnosticReadbackTest.test_loss_before_verification_in_report_and_at_source",
++      "DiagnosticReadbackTest.test_unknown_timeout_limit_and_identity_do_not_substitute_for_observation",
+       "AndroidLocalEvidenceTest.test_cli_validates_schema_without_launching",
+       "AndroidLocalEvidenceTest.test_preserves_terminal_verdicts_and_gates_step_success",
+       "AndroidLocalEvidenceTest.test_rejects_mismatched_attempt_and_plan",
+--- a/scripts/test-checks.json
++++ b/scripts/test-checks.json
+@@ -30,7 +30,7 @@
+   },
+   "checks": [
+     {"id": "CHECK-1B-DNS-RESEARCH", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_dns_research.py", "expectedTests": 8},
+-    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 109},
++    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 114},
+     {"id": "CHECK-TEST-LAB-SOURCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_lab_source.py", "expectedTests": 22},
+     {"id": "CHECK-1B-INFRA", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": [".github/scripts/test-stage1b-evidence.py", "test_fixture_counter.py", ".github/scripts/test-app-jvm-evidence.py"], "expectedTests": 69},
+     {"id": "CHECK-1B-GRADLE-CI", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "bash"], "target": [".github/scripts/test-gradle-ci-cache.py", ".github/scripts/test-gradle-ci-method-evidence.py"], "expectedTests": 22},

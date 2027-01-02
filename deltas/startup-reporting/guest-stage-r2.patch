@@ -1,0 +1,189 @@
+diff --git a/scripts/python-test-cases.json b/scripts/python-test-cases.json
+index 371a4414e8349764dfedf853f22906daa3140c36..cb7924c3af3346627af1727a2783a31dc5e4654d 100644
+--- a/scripts/python-test-cases.json
++++ b/scripts/python-test-cases.json
+@@ -85,6 +85,8 @@
+       "AndroidLocalEvidenceTest.test_preserves_terminal_verdicts_and_gates_step_success",
+       "AndroidLocalEvidenceTest.test_operator_target_proof_reads_exact_pinned_public_bytes",
+       "AndroidLocalEvidenceTest.test_operator_target_requires_full_independent_receipt",
++      "AndroidLocalEvidenceTest.test_startup_guest_stage_needs_pinned_terminal_and_stays_observation",
++      "AndroidLocalEvidenceTest.test_startup_guest_stage_rejects_unscoped_or_unbounded_fields",
+       "AndroidLocalEvidenceTest.test_operator_target_retry_needs_released_predecessor",
+       "AndroidLocalEvidenceTest.test_rejects_mismatched_attempt_and_plan",
+       "AndroidLocalEvidenceTest.test_source_only_assignment_binds_tree_and_receipt_without_checkout",
+diff --git a/scripts/test-checks.json b/scripts/test-checks.json
+index cdce59f99d572d53b6a672781f1d4e38eb530ab8..81d8131060b79bf8e20449d7a1c4232bd42490ac 100644
+--- a/scripts/test-checks.json
++++ b/scripts/test-checks.json
+@@ -30,7 +30,7 @@
+   },
+   "checks": [
+     {"id": "CHECK-1B-DNS-RESEARCH", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_dns_research.py", "expectedTests": 8},
+-    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 112},
++    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 114},
+     {"id": "CHECK-TEST-LAB-SOURCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_lab_source.py", "expectedTests": 22},
+     {"id": "CHECK-1B-INFRA", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": [".github/scripts/test-stage1b-evidence.py", "test_fixture_counter.py", ".github/scripts/test-app-jvm-evidence.py"], "expectedTests": 69},
+     {"id": "CHECK-1B-GRADLE-CI", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "bash"], "target": [".github/scripts/test-gradle-ci-cache.py", ".github/scripts/test-gradle-ci-method-evidence.py"], "expectedTests": 22},
+diff --git a/scripts/test_runner.py b/scripts/test_runner.py
+index 9951d418db96b3d6a150d3eac86a687c46713aba..e17f1fa07d7246f6b8f5c2518e27a2324c831f0d 100644
+--- a/scripts/test_runner.py
++++ b/scripts/test_runner.py
+@@ -658,6 +658,29 @@ def verify_hosted_downloads_click(record):
+         raise ValueError("invalid Hosted Downloads click readback")
+ 
+ 
++STARTUP_DISPLAY_GUEST_REASONS = {
++    "PERMIT": {"INVALID", "PROFILE_MISMATCH", "EXPIRED"},
++    "OPEN": {"AUTOMATION_UNAVAILABLE", "AUTOMATION_ERROR"},
++    "ARM": {"NO_ELIGIBLE_WINDOW", "NO_FRAME_CALLBACK", "REJECTED"},
++    "DRAW": {"NO_ELIGIBLE_DRAW", "WINDOW_LOST", "FRAME_NOT_CONFIRMED"},
++    "CAPTURE": {"NOT_STARTED", "CANCELLED_OR_LATE", "API_ERROR", "RASTER_UNAVAILABLE", "MARKER_MISMATCH"},
++    "RESULT": {"PROOF_UNAVAILABLE"},
++}
++
++
++def verify_startup_display_guest_stage(value):
++    record = android_record(value, {"alignment", "phase", "guestStage", "guestReason", "presented"},
++                            "StartupAppearance guest stage")
++    stage, reason = record["guestStage"], record["guestReason"]
++    presented = android_record(record["presented"], {"statusVisible", "navigationVisible"},
++                               "StartupAppearance guest stage presented visibility")
++    if (record["alignment"] != "unavailable" or record["phase"] != "DARK_LIVE_WAIT"
++            or not isinstance(stage, str) or stage not in STARTUP_DISPLAY_GUEST_REASONS
++            or not isinstance(reason, str) or reason not in STARTUP_DISPLAY_GUEST_REASONS[stage] | {"UNKNOWN"}
++            or any(value is not None for value in presented.values())):
++        raise ValueError("invalid StartupAppearance guest stage")
++
++
+ def verify_android_scenario_evidence(evidence, step):
+     if not isinstance(evidence, dict) or not evidence:
+         raise ValueError("invalid Android scenario evidence")
+@@ -683,7 +706,10 @@ def verify_android_scenario_evidence(evidence, step):
+             raise ValueError("inconsistent Scope fixture release")
+         processes = {"scope-instrumentation"}
+     elif step == "startup_appearance":
+-        allowed = {"qualificationAppearanceFailure", "appearanceBars", "appearanceTerminalBars", "qualificationExits"}
++        allowed = {"qualificationAppearanceFailure", "appearanceBars", "appearanceTerminalBars",
++                   "qualificationExits", "appearanceDisplayGuestStage"}
++        if "appearanceDisplayGuestStage" in evidence:
++            verify_startup_display_guest_stage(evidence["appearanceDisplayGuestStage"])
+         failure = evidence.get("qualificationAppearanceFailure")
+         if "qualificationAppearanceFailure" in evidence and (not isinstance(failure, str)
+                                                               or failure not in APPEARANCE_FAILURE_STEPS):
+@@ -961,6 +987,17 @@ def verify_android_local(plan, binding, receipt, *, require_target=False, target
+     phase = progress["phase"]
+     terminal = receipt["terminal"]
+     scenario_evidence = progress.get("scenarioEvidence", {})
++    if "appearanceDisplayGuestStage" in scenario_evidence:
++        if binding["case"] != "pr10-startup-appearance":
++            raise ValueError("Android guest stage belongs to a different profile")
++        # A pinned operator export must describe an instrumented test outcome.
++        executed = isinstance(terminal, dict) and terminal.get("test") in ("PASS", "NOT_PASSED")
++        if target_verification != {"status": "confirmed"} or not executed:
++            scenario_evidence = {key: value for key, value in scenario_evidence.items()
++                                 if key != "appearanceDisplayGuestStage"}
++            progress = {key: value for key, value in progress.items() if key != "scenarioEvidence"}
++            if scenario_evidence:
++                progress["scenarioEvidence"] = scenario_evidence
+     profiles = {"basicTunShutdown": "pr10-basic", "hostedDownloadsClick": "pr10-hosted-export"}
+     for kind in profiles.keys() & scenario_evidence.keys():
+         if (binding["case"] != profiles[kind] or not receipt["verified"]
+diff --git a/scripts/tests/test_test_runner.py b/scripts/tests/test_test_runner.py
+index 157ef2acc8b9594ab41a261a6b67103a867016ab..bcb94dbed7dbb3029047c14a5de23f0b7177371e 100644
+--- a/scripts/tests/test_test_runner.py
++++ b/scripts/tests/test_test_runner.py
+@@ -126,6 +126,94 @@ class AndroidLocalEvidenceTest(unittest.TestCase):
+         with self.assertRaisesRegex(ValueError, "primary failure"):
+             runner.verify_android_local(self.plan, self.binding, {**self.receipt, "progress": stopping})
+ 
++    def test_startup_guest_stage_needs_pinned_terminal_and_stays_observation(self):
++        assignment = {**self.binding, "step": "startup_appearance", "case": "pr10-startup-appearance",
++                      "target": {"slot": "A", "profileSha256": "8" * 64}}
++        terminal = {**self.terminal, "test": "NOT_PASSED"}
++        receipt = self.finished(terminal, binding=assignment)
++        legacy = runner.verify_android_local(self.plan, assignment, receipt,
++                                             target_proof=(assignment, receipt, receipt["manifestSha256"]))
++        stage = {"alignment": "unavailable", "phase": "DARK_LIVE_WAIT", "guestStage": "CAPTURE",
++                 "guestReason": "MARKER_MISMATCH", "presented": {"statusVisible": None, "navigationVisible": None}}
++        receipt = {**receipt, "progress": {**receipt["progress"],
++                                          "scenarioEvidence": {"appearanceDisplayGuestStage": stage}}}
++        with tempfile.TemporaryDirectory() as work:
++            folder = Path(work)
++            paths = [folder / "assignment.json", folder / "receipt.json"]
++            for path, value in zip(paths, (assignment, receipt)):
++                runner.save(path, {"schemaVersion": 1, **value})
++            pins = [item for path in paths for item in (path, runner.hashlib.sha256(path.read_bytes()).hexdigest())]
++            proof = runner.read_android_target_proofs([(*pins, receipt["manifestSha256"])])[assignment["id"]]
++            result = runner.verify_android_local(self.plan, assignment, receipt, target_proof=proof)
++            self.assertEqual(result["targetVerification"], {"status": "confirmed"})
++            self.assertEqual(result["diagnosis"]["scenarioEvidence"], {"appearanceDisplayGuestStage": stage})
++            self.assertEqual({key: value for key, value in result["diagnosis"].items() if key != "scenarioEvidence"},
++                             legacy["diagnosis"])
++            for key in ("terminal", "success", "coverage", "limitations"):
++                self.assertEqual(result[key], legacy[key])
++            qualification = {"kind": "android-qualification", "planSha256": self.plan["planSha256"],
++                             "input": {key: assignment[key] for key in runner.ANDROID_QUALIFICATION_INPUT},
++                             "attempts": [{"assignment": assignment, "receipt": receipt, "retryOf": None}]}
++            report = runner.verify_android_qualification(self.plan, qualification,
++                                                         target_proofs={assignment["id"]: proof})
++            row = next(step for step in report["steps"] if step["id"] == "startup_appearance")
++            self.assertEqual(row["attempts"][0]["diagnosis"]["scenarioEvidence"], result["diagnosis"]["scenarioEvidence"])
++            self.assertFalse(report["success"])
++            passed = {**receipt, "terminal": self.terminal}
++            passed_proof = (assignment, passed, passed["manifestSha256"])
++            observed_pass = runner.verify_android_local(self.plan, assignment, passed, target_proof=passed_proof)
++            self.assertTrue(observed_pass["success"])
++            self.assertEqual(observed_pass["terminal"], self.terminal)
++            self.assertEqual(observed_pass["diagnosis"]["scenarioEvidence"], result["diagnosis"]["scenarioEvidence"])
++            for outcome in ("NOT_RUN", "PARTIAL"):
++                with self.subTest(outcome=outcome):
++                    unexecuted = {**receipt, "terminal": {**terminal, "test": outcome}}
++                    pinned = (assignment, unexecuted, unexecuted["manifestSha256"])
++                    unexecuted_result = runner.verify_android_local(self.plan, assignment, unexecuted,
++                                                                   target_proof=pinned)
++                    self.assertEqual(unexecuted_result["targetVerification"], {"status": "confirmed"})
++                    self.assertEqual(unexecuted_result["terminal"], unexecuted["terminal"])
++                    self.assertNotIn("scenarioEvidence", unexecuted_result["diagnosis"])
++                    self.assertNotIn("scenarioEvidence", unexecuted_result["progress"])
++            changed = {**receipt, "progress": {**receipt["progress"], "scenarioEvidence": {
++                "appearanceDisplayGuestStage": {**stage, "guestReason": "API_ERROR"}}}}
++            for incoming, authority in ((receipt, None), (changed, proof)):
++                with self.subTest(authority=bool(authority)):
++                    unconfirmed = runner.verify_android_local(self.plan, assignment, incoming, target_proof=authority)
++                    self.assertNotIn("scenarioEvidence", unconfirmed["diagnosis"])
++                    self.assertNotIn("scenarioEvidence", unconfirmed["progress"])
++                    self.assertEqual(unconfirmed["terminal"], terminal)
++                    self.assertFalse(unconfirmed["success"])
++            incomplete = {**self.receipt, "binding": assignment, "progress": {
++                **self.progress, "scenarioEvidence": {"appearanceDisplayGuestStage": stage}}}
++            result = runner.verify_android_local(self.plan, assignment, incomplete, target_proof=proof)
++            self.assertNotIn("scenarioEvidence", result["diagnosis"])
++            self.assertEqual(result["executionStatus"], "observed")
++
++    def test_startup_guest_stage_rejects_unscoped_or_unbounded_fields(self):
++        stage = {"alignment": "unavailable", "phase": "DARK_LIVE_WAIT", "guestStage": "DRAW",
++                 "guestReason": "FRAME_NOT_CONFIRMED", "presented": {"statusVisible": None, "navigationVisible": None}}
++        field = "appearanceDisplayGuestStage"
++        runner.verify_android_scenario_evidence({field: stage}, "startup_appearance")
++        for changed in (
++            {**stage, "guestReason": "EXPIRED"},
++            {**stage, "guestStage": []},
++            {**stage, "alignment": "matched"},
++            {**stage, "phase": "LIGHT_LIVE_WAIT"},
++            {**stage, "presented": {**stage["presented"], "navigationVisible": False}},
++            {**stage, "nonceSha256": "f" * 64},
++            {**stage, "phaseStartNs": 1},
++        ):
++            with self.subTest(changed=changed), self.assertRaises(ValueError):
++                runner.verify_android_scenario_evidence({field: changed}, "startup_appearance")
++        with self.assertRaises(ValueError):
++            runner.verify_android_scenario_evidence({field: stage}, "hosted_export")
++        assignment = {**self.binding, "step": "startup_appearance", "case": "other-startup"}
++        receipt = self.finished(self.terminal, binding=assignment, progress={
++            **self.progress, "phase": "end", "scenarioEvidence": {field: stage}})
++        with self.assertRaisesRegex(ValueError, "different profile"):
++            runner.verify_android_local(self.plan, assignment, receipt)
++
+     def test_operator_target_requires_full_independent_receipt(self):
+         target = {"slot": "B", "profileSha256": "8" * 64}
+         assignment = {**self.binding, "target": target}

@@ -1,0 +1,294 @@
+diff --git a/app/src/androidTest/java/org/adaptivedpi/android/HostedSafProcessInstrumentedTest.java b/app/src/androidTest/java/org/adaptivedpi/android/HostedSafProcessInstrumentedTest.java
+index 5cc02e3071e7734429e59775c8096b07a2526425..27b1ada174be7dc96dcd24ca1514d0bb431d82a3 100644
+--- a/app/src/androidTest/java/org/adaptivedpi/android/HostedSafProcessInstrumentedTest.java
++++ b/app/src/androidTest/java/org/adaptivedpi/android/HostedSafProcessInstrumentedTest.java
+@@ -33,6 +33,8 @@ public final class HostedSafProcessInstrumentedTest {
+     private static final String SUGGESTED = "adaptive-dpi-transport.txt";
+     private static final String DIAGNOSTICS_CONTENT = "diagnostics-content";
+     private static final String DIAGNOSTICS_NAVIGATION = "diagnostics-navigation";
++    private static final String DIAGNOSTICS_LABEL = "Diagnostics";
++    private static final String ROLE_DESCRIPTION = "AccessibilityNodeInfo.roleDescription";
+     private static final String RETRY_SAVING = "Retry saving";
+     private static final String TRANSPORT_EXPORT = "diagnostics-transport-export";
+     private static final String TRANSPORT_SAVE = "diagnostics-transport-save";
+@@ -75,7 +77,7 @@ public final class HostedSafProcessInstrumentedTest {
+             require(birth > 0, "The original process was not identifiable");
+             checkpoint(Step.TARGET_LAUNCH, true);
+             checkpoint(Step.DIAGNOSTICS_CLICK, false);
+-            ui.clickLabel(APP_WINDOW, "Diagnostics");
++            ui.clickLabel(APP_WINDOW, DIAGNOSTICS_LABEL);
+             checkpoint(Step.DIAGNOSTICS_CLICK, true);
+             checkpoint(Step.PICKER_REQUEST, false);
+             openTransportPicker(ui, false);
+@@ -217,36 +219,48 @@ public final class HostedSafProcessInstrumentedTest {
+         int forward = AccessibilityNodeInfo.ACTION_SCROLL_FORWARD;
+         long[] nextScroll = {0};
+         PickerActionState[] navigationOutcome = {null};
++        Boolean[] interactiveWindows = {null};
+         PickerActionState[] last = {PickerActionState.DIAGNOSTICS_UNOBSERVED};
+         AccessibilityNodeInfo export;
+         try {
+             export = HostedSystemUi.await("The transport export action is not visible", () -> {
+-                AccessibilityNodeInfo diagnostics = returnToDiagnostics
+-                        ? ui.findInActiveWindow(APP_WINDOW,
+-                                node -> DIAGNOSTICS_CONTENT.equals(node.getViewIdResourceName()))
+-                        : ui.find(APP_WINDOW, node -> DIAGNOSTICS_CONTENT.equals(node.getViewIdResourceName()));
++                HostedSystemUi.AppWindow current = null;
++                if (returnToDiagnostics) {
++                    last[0] = PickerActionState.DIAGNOSTICS_WINDOW_LIST_UNAVAILABLE;
++                    if (interactiveWindows[0] == null) {
++                        try {
++                            ui.enableInteractiveWindows();
++                            interactiveWindows[0] = true;
++                        } catch (RuntimeException unavailable) {
++                            interactiveWindows[0] = false;
++                        }
++                    }
++                    if (!interactiveWindows[0]) return null;
++                    current = ui.activeApplicationWindow(APP_WINDOW);
++                    if (current.state != HostedSystemUi.WindowState.TARGET) {
++                        last[0] = navigationWindowState(current.state);
++                        return null;
++                    }
++                }
++                AccessibilityNodeInfo diagnostics = current == null
++                        ? ui.find(APP_WINDOW, node -> DIAGNOSTICS_CONTENT.equals(node.getViewIdResourceName()))
++                        : current.find(APP_WINDOW, node -> DIAGNOSTICS_CONTENT.equals(node.getViewIdResourceName()));
+                 if (diagnostics == null) {
+                     if (!returnToDiagnostics) {
+                         last[0] = PickerActionState.DIAGNOSTICS_UNOBSERVED;
+                     } else if (navigationOutcome[0] != null) {
+                         last[0] = navigationOutcome[0];
+                     } else {
+-                        AccessibilityNodeInfo navigation = ui.findInActiveWindow(APP_WINDOW,
+-                                node -> DIAGNOSTICS_NAVIGATION.equals(node.getViewIdResourceName()));
+-                        PickerActionState state = diagnosticsNavigationState(navigation);
+-                        last[0] = state;
+-                        if (state == PickerActionState.DIAGNOSTICS_NAVIGATION_ACTIONABLE) {
+-                            navigationOutcome[0] = ui.clickInActiveWindow(navigation, APP_WINDOW)
+-                                    ? PickerActionState.DIAGNOSTICS_NAVIGATION_REQUESTED
+-                                    : PickerActionState.DIAGNOSTICS_NAVIGATION_REJECTED;
++                        NavigationChoice choice = diagnosticsNavigationState(current);
++                        last[0] = choice.state;
++                        if (choice.state == PickerActionState.DIAGNOSTICS_NAVIGATION_ACTIONABLE) {
++                            navigationOutcome[0] = activateDiagnostics(ui, current);
+                             last[0] = navigationOutcome[0];
+                         }
+                     }
+                     return null;
+                 }
+-                AccessibilityNodeInfo action = HostedSystemUi.findInWindow(diagnostics, APP_WINDOW,
+-                        node -> node.getWindowId() == diagnostics.getWindowId()
+-                                && TRANSPORT_EXPORT.equals(node.getViewIdResourceName()));
++                AccessibilityNodeInfo action = transportExportAction(diagnostics);
+                 if (action != null) {
+                     last[0] = PickerActionState.EXPORT_UNAVAILABLE;
+                     return action.isEnabled() && action.isClickable() ? action : null;
+@@ -267,27 +281,95 @@ public final class HostedSafProcessInstrumentedTest {
+             throw failure;
+         }
+         if (returnToDiagnostics) {
+-            require(ui.findInActiveWindow(APP_WINDOW, item -> RETRY_SAVING.equals(text(item.getText()))) == null,
++            HostedSystemUi.AppWindow current = ui.activeApplicationWindow(APP_WINDOW);
++            require(current.owns(export), "Diagnostics stopped being the active window before export");
++            AccessibilityNodeInfo freshPage = current.find(APP_WINDOW,
++                    node -> DIAGNOSTICS_CONTENT.equals(node.getViewIdResourceName()));
++            AccessibilityNodeInfo freshExport = freshPage == null ? null : transportExportAction(freshPage);
++            require(freshExport != null, "The fresh transport export action disappeared before export");
++            require(current.find(APP_WINDOW, item -> RETRY_SAVING.equals(text(item.getText()))) == null,
+                     "The old in-memory transport snapshot offered a retry after returning to Diagnostics");
++            require(current.click(freshExport, APP_WINDOW),
++                    "The fresh transport export action did not run in the active application window");
++        } else {
++            ui.click(export, APP_WINDOW);
+         }
+-        ui.click(export, APP_WINDOW);
+         AccessibilityNodeInfo save = ui.node(APP_WINDOW, "The transport preview save action is not visible",
+                 node -> TRANSPORT_SAVE.equals(node.getViewIdResourceName()) && node.isEnabled() && node.isClickable());
+         ui.click(save, APP_WINDOW);
+     }
+ 
+-    private static PickerActionState diagnosticsNavigationState(AccessibilityNodeInfo navigation) {
++    private static AccessibilityNodeInfo transportExportAction(AccessibilityNodeInfo diagnostics) {
++        return HostedSystemUi.findInWindow(diagnostics, APP_WINDOW,
++                node -> node.getWindowId() == diagnostics.getWindowId()
++                        && TRANSPORT_EXPORT.equals(node.getViewIdResourceName()));
++    }
++
++    private static PickerActionState activateDiagnostics(HostedSystemUi ui, HostedSystemUi.AppWindow initial) {
++        HostedSystemUi.AppWindow current = ui.activeApplicationWindow(APP_WINDOW);
++        if (current.state != HostedSystemUi.WindowState.TARGET) {
++            return navigationWindowState(current.state);
++        }
++        if (!initial.matches(current)) {
++            return PickerActionState.DIAGNOSTICS_NAVIGATION_REJECTED;
++        }
++        NavigationChoice choice = diagnosticsNavigationState(current);
++        if (choice.state != PickerActionState.DIAGNOSTICS_NAVIGATION_ACTIONABLE) return choice.state;
++        return current.click(choice.node, APP_WINDOW) ? PickerActionState.DIAGNOSTICS_NAVIGATION_REQUESTED
++                : PickerActionState.DIAGNOSTICS_NAVIGATION_REJECTED;
++    }
++
++    private static boolean isDiagnosticsTab(AccessibilityNodeInfo node) {
++        return DIAGNOSTICS_NAVIGATION.equals(node.getViewIdResourceName())
++                || ("tab".equalsIgnoreCase(text(node.getExtras().getCharSequence(ROLE_DESCRIPTION)))
++                && (DIAGNOSTICS_LABEL.equals(text(node.getText()))
++                || DIAGNOSTICS_LABEL.equals(text(node.getContentDescription()))));
++    }
++
++    private static PickerActionState navigationWindowState(HostedSystemUi.WindowState state) {
++        switch (state) {
++            case WINDOW_LIST_UNAVAILABLE: return PickerActionState.DIAGNOSTICS_WINDOW_LIST_UNAVAILABLE;
++            case ACTIVE_APPLICATION_AMBIGUOUS: return PickerActionState.DIAGNOSTICS_WINDOW_AMBIGUOUS;
++            case NO_ACTIVE_APPLICATION: return PickerActionState.DIAGNOSTICS_WINDOW_UNFOCUSED;
++            case ACTIVE_ROOT_UNAVAILABLE: return PickerActionState.DIAGNOSTICS_WINDOW_ROOT_UNAVAILABLE;
++            case OTHER_ACTIVE_APPLICATION: return PickerActionState.DIAGNOSTICS_WINDOW_OTHER_APP;
++            default: throw new IllegalArgumentException("Expected a closed window failure");
++        }
++    }
++
++    private static NavigationChoice diagnosticsNavigationState(HostedSystemUi.AppWindow current) {
++        AccessibilityNodeInfo[] first = {null};
++        AccessibilityNodeInfo another = current.find(APP_WINDOW, node -> {
++            if (!isDiagnosticsTab(node)) return false;
++            if (first[0] != null) return true;
++            first[0] = node;
++            return false;
++        });
++        if (another != null) return new NavigationChoice(null, PickerActionState.DIAGNOSTICS_NAVIGATION_AMBIGUOUS);
++        AccessibilityNodeInfo navigation = first[0];
+         if (navigation == null || !navigation.isEnabled() || !navigation.isClickable()) {
+-            return PickerActionState.DIAGNOSTICS_NAVIGATION_UNAVAILABLE;
++            return new NavigationChoice(null, PickerActionState.DIAGNOSTICS_NAVIGATION_UNAVAILABLE);
++        }
++        return new NavigationChoice(navigation, navigation.isSelected() ? PickerActionState.DIAGNOSTICS_NAVIGATION_SELECTED
++                : PickerActionState.DIAGNOSTICS_NAVIGATION_ACTIONABLE);
++    }
++
++    private static final class NavigationChoice {
++        final AccessibilityNodeInfo node;
++        final PickerActionState state;
++
++        private NavigationChoice(AccessibilityNodeInfo node, PickerActionState state) {
++            this.node = node;
++            this.state = state;
+         }
+-        return navigation.isSelected() ? PickerActionState.DIAGNOSTICS_NAVIGATION_SELECTED
+-                : PickerActionState.DIAGNOSTICS_NAVIGATION_ACTIONABLE;
+     }
+ 
+     private enum PickerActionState {
+         DIAGNOSTICS_UNOBSERVED, EXPORT_UNAVAILABLE, NO_FORWARD_SCROLL, SCROLLED, SCROLL_REJECTED,
+         DIAGNOSTICS_NAVIGATION_UNAVAILABLE, DIAGNOSTICS_NAVIGATION_SELECTED, DIAGNOSTICS_NAVIGATION_ACTIONABLE,
+-        DIAGNOSTICS_NAVIGATION_REQUESTED, DIAGNOSTICS_NAVIGATION_REJECTED
++        DIAGNOSTICS_NAVIGATION_REQUESTED, DIAGNOSTICS_NAVIGATION_REJECTED, DIAGNOSTICS_NAVIGATION_AMBIGUOUS,
++        DIAGNOSTICS_WINDOW_LIST_UNAVAILABLE, DIAGNOSTICS_WINDOW_AMBIGUOUS, DIAGNOSTICS_WINDOW_UNFOCUSED,
++        DIAGNOSTICS_WINDOW_ROOT_UNAVAILABLE, DIAGNOSTICS_WINDOW_OTHER_APP
+     }
+ 
+     private static final class PickerActionEvidence extends Exception {
+diff --git a/app/src/androidTest/java/org/adaptivedpi/android/HostedSystemUi.java b/app/src/androidTest/java/org/adaptivedpi/android/HostedSystemUi.java
+index 2a07a49528244d15a9f2f32c9df8ff1bd240b65b..978d2e91d0db2b8881030555e406f3317b17f434 100644
+--- a/app/src/androidTest/java/org/adaptivedpi/android/HostedSystemUi.java
++++ b/app/src/androidTest/java/org/adaptivedpi/android/HostedSystemUi.java
+@@ -5,7 +5,9 @@ import android.accessibilityservice.AccessibilityServiceInfo;
+ import android.app.UiAutomation;
+ import android.os.SystemClock;
+ import android.view.accessibility.AccessibilityNodeInfo;
++import android.view.accessibility.AccessibilityWindowInfo;
+ import java.util.ArrayDeque;
++import java.util.List;
+ import java.util.Collections;
+ import java.util.Set;
+ import java.util.function.Predicate;
+@@ -52,25 +54,75 @@ final class HostedSystemUi {
+         return findInWindow(root, packages, matches);
+     }
+ 
+-    AccessibilityNodeInfo findInActiveWindow(Set<String> packages, Predicate<AccessibilityNodeInfo> matches) {
+-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+-        String rootName = packageName(root);
+-        if (rootName == null || !packages.contains(rootName) || root.getWindowId() < 0) {
+-            return null;
++    void enableInteractiveWindows() {
++        AccessibilityServiceInfo info = automation.getServiceInfo();
++        info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
++        automation.setServiceInfo(info);
++    }
++
++    AppWindow activeApplicationWindow(Set<String> packages) {
++        try {
++            List<AccessibilityWindowInfo> windows = automation.getWindows();
++            if (windows == null || windows.isEmpty()) {
++                return new AppWindow(null, WindowState.WINDOW_LIST_UNAVAILABLE);
++            }
++            AccessibilityWindowInfo active = null;
++            for (AccessibilityWindowInfo window : windows) {
++                if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION
++                        || !window.isActive() || !window.isFocused()) {
++                    continue;
++                }
++                if (active != null) {
++                    return new AppWindow(null, WindowState.ACTIVE_APPLICATION_AMBIGUOUS);
++                }
++                active = window;
++            }
++            if (active == null) {
++                return new AppWindow(null, WindowState.NO_ACTIVE_APPLICATION);
++            }
++            AccessibilityNodeInfo root = active.getRoot();
++            String name = packageName(root);
++            if (name == null || active.getId() < 0 || root.getWindowId() != active.getId()) {
++                return new AppWindow(null, WindowState.ACTIVE_ROOT_UNAVAILABLE);
++            }
++            return packages.contains(name) ? new AppWindow(root, WindowState.TARGET)
++                    : new AppWindow(null, WindowState.OTHER_ACTIVE_APPLICATION);
++        } catch (RuntimeException unavailable) {
++            return new AppWindow(null, WindowState.WINDOW_LIST_UNAVAILABLE);
+         }
+-        int windowId = root.getWindowId();
+-        return findInWindow(root, packages, node -> node.getWindowId() == windowId && matches.test(node));
+     }
+ 
+-    boolean clickInActiveWindow(AccessibilityNodeInfo item, Set<String> packages) {
+-        String itemPackage = packageName(item);
+-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+-        if (itemPackage == null || !packages.contains(itemPackage) || !itemPackage.equals(packageName(root))
+-                || item.getWindowId() < 0 || item.getWindowId() != root.getWindowId()
+-                || !item.isVisibleToUser() || !item.isEnabled() || !item.isClickable() || item.isSelected()) {
+-            return false;
++    enum WindowState {
++        TARGET, WINDOW_LIST_UNAVAILABLE, ACTIVE_APPLICATION_AMBIGUOUS, NO_ACTIVE_APPLICATION,
++        ACTIVE_ROOT_UNAVAILABLE, OTHER_ACTIVE_APPLICATION
++    }
++
++    static final class AppWindow {
++        private final AccessibilityNodeInfo root;
++        final WindowState state;
++
++        private AppWindow(AccessibilityNodeInfo root, WindowState state) {
++            this.root = root;
++            this.state = state;
++        }
++
++        boolean owns(AccessibilityNodeInfo node) {
++            return root != null && node != null && node.getWindowId() == root.getWindowId();
++        }
++
++        boolean matches(AppWindow other) {
++            return owns(other.root);
++        }
++
++        AccessibilityNodeInfo find(Set<String> packages, Predicate<AccessibilityNodeInfo> matches) {
++            return root == null ? null : findInWindow(root, packages, node -> owns(node) && matches.test(node));
++        }
++
++        boolean click(AccessibilityNodeInfo item, Set<String> packages) {
++            return owns(item) && packages.contains(packageName(item))
++                    && item.isVisibleToUser() && item.isEnabled() && item.isClickable() && !item.isSelected()
++                    && item.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+         }
+-        return item.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+     }
+ 
+     static AccessibilityNodeInfo findInWindow(AccessibilityNodeInfo root, Set<String> packages,

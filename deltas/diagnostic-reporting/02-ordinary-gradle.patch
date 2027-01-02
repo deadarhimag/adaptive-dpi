@@ -1,0 +1,126 @@
+--- a/.github/scripts/gradle-ci-method-evidence.py
++++ b/.github/scripts/gradle-ci-method-evidence.py
+@@ -7,6 +7,7 @@
+ import os
+ from pathlib import Path
+ import re
++from runpy import run_path
+ import tempfile
+ import uuid
+ 
+@@ -147,6 +148,43 @@
+     return {"stages": list(stages.values()), "firstFailure": first_failure, "traceIncomplete": incomplete}
+ 
+ 
++def diagnostic_coverage(timeline, modules, workflow_outcome=None):
++    """Check the verified method facts separately from lifecycle and XML verdict."""
++    readback = run_path(str(SCRIPTS.parents[1] / "scripts/test_runner.py"))
++    compare = readback["diagnostic_readback"]
++    required = readback["CHECK_DIAGNOSTIC_FACTS"]
++    phases = timeline["stages"]
++    observed_phases = {stage["phase"]: stage for stage in phases}
++    expected_phases = ("unit-tests", "cleanup")
++    if workflow_outcome == "success" or observed_phases.get("unit-tests", {}).get("outcome") == "exit-0":
++        expected_phases = PHASES
++    missing_stages = [phase for phase in expected_phases if phase not in observed_phases]
++    timeline_status = "unavailable"
++    if phases:
++        timeline_status = ("open" if any(stage["terminalAt"] is None for stage in phases) else
++                           "partial" if timeline["traceIncomplete"] or missing_stages else "closed")
++    counts, observed = {}, 0
++    for module in modules.values():
++        for method in module["methods"]:
++            for operation in method["operations"]:
++                facts = {
++                    "operation": operation["id"], "expected": operation["expected"],
++                    "observed": operation["observed"], "startedAt": operation["startedAt"],
++                    "lastObservationAt": operation["finishedAt"], "elapsedMs": operation["elapsedMs"],
++                    "limitMs": operation["limitMs"],
++                }
++                fields = required + (("limitMs",) if operation["limitMs"] is not None else ())
++                checked = compare(fields, None, facts, facts, interrupted=operation["finishedAt"] is None)
++                observed += 1
++                for field in checked["gaps"]:
++                    counts[field] = counts.get(field, 0) + 1
++    lifecycle = bool(modules) and all(module["coverage"]["complete"] for module in modules.values())
++    status = ("unavailable" if not observed else
++              "incomplete" if counts or not lifecycle or timeline_status != "closed" else "complete")
++    return {"status": status, "timeline": timeline_status, "timelineMalformedOrMissing": timeline["traceIncomplete"],
++            "missingStages": missing_stages, "observedOperations": observed, "methodLifecycleComplete": lifecycle, "operationGaps": counts}
++
++
+ def project(root, identity):
+     outcome = os.environ.get("ADPI_CI_GRADLE_STEP_OUTCOME")
+     timeline = read_timeline(root / "phases.tsv")
+@@ -162,6 +200,8 @@
+                                     else "unavailable", "modules": modules}
+     except EXPECTED_ERRORS:
+         report["methodEvidence"]["reason"] = "invalid-method-evidence"
++    report["diagnosticReadback"] = diagnostic_coverage(
++        timeline, report["methodEvidence"].get("modules", {}), report["workflowStepOutcome"])
+     return report
+ 
+ 
+@@ -181,6 +221,8 @@
+                 file.write(f'- **{stage["phase"]}** · `{stage["outcome"]}`\n')
+             for name, module in report["methodEvidence"].get("modules", {}).items():
+                 file.write(f'- **{name}** · {len(module["methods"])} instances, {module["rejected"]} rejected\n')
++            diagnostic = report["diagnosticReadback"]
++            file.write(f'\nDiagnostic readback: {diagnostic["status"]}; Gradle timeline: {diagnostic["timeline"]}.\n')
+             file.write("\nThe safe JSON contains observed checkpoints. JUnit XML supplies the test verdict.\n")
+ 
+ 
+--- a/.github/scripts/test-gradle-ci-method-evidence.py
++++ b/.github/scripts/test-gradle-ci-method-evidence.py
+@@ -72,6 +72,9 @@
+             for name in FILES:
+                 (scripts / name).write_text((SCRIPTS / name).read_text(encoding="utf-8"),
+                                             encoding="utf-8", newline="\n")
++            reader = root / "scripts/test_runner.py"
++            reader.parent.mkdir()
++            reader.write_bytes((SCRIPTS.parents[1] / "scripts/test_runner.py").read_bytes())
+             runner = root / "runner"
+             runner.mkdir()
+             env = dict(os.environ, GITHUB_ACTIONS="true", GITHUB_RUN_ID="11", GITHUB_RUN_ATTEMPT="1",
+@@ -208,6 +211,10 @@
+                 self.assertEqual({"matches": True}, event["operations"][1]["expected"])
+                 self.assertEqual(observed, event["operations"][1]["observed"])
+                 self.assertEqual(failure, event["operations"][1]["failureType"])
++                coverage = report["diagnosticReadback"]
++                self.assertEqual("incomplete", coverage["status"])
++                self.assertEqual(2 if mode == "runtime" else 1, coverage["operationGaps"]["observed"])
++                self.assertEqual("closed", coverage["timeline"])
+ 
+     def test_cleanup_failure_stays_secondary(self):
+         result, report = self.execute("cleanup-failure")
+@@ -228,6 +235,30 @@
+         self.assertTrue(event["incompleteTail"])
+         self.assertEqual([1, 2], event["openOperations"])
+         self.assertIsNone(event["operations"][1]["elapsedMs"])
++        self.assertEqual("open", report["diagnosticReadback"]["timeline"])
++        self.assertIn("elapsedMs", report["diagnosticReadback"]["operationGaps"])
++        missing = runpy.run_path(str(SCRIPTS / "gradle-ci-method-evidence.py"))["diagnostic_coverage"](
++            {"stages": [], "traceIncomplete": True}, {})
++        self.assertEqual(("unavailable", "unavailable"), (missing["status"], missing["timeline"]))
++        coverage = runpy.run_path(str(SCRIPTS / "gradle-ci-method-evidence.py"))["diagnostic_coverage"]
++        at = "2027-01-01T10:00:00Z"
++        unit_start = ("unit-tests", "start", at, "-", "-", "-")
++        unit_pass = ("unit-tests", "terminal", at, "1", "exit-0", "-")
++        unit_failure = ("unit-tests", "first-failure", at, "-", "1", "test-app")
++        unit_fail = ("unit-tests", "terminal", at, "1", "exit-1", "-")
++        lint_start = ("lint-apk", "start", at, "-", "-", "-")
++        lint_pass = ("lint-apk", "terminal", at, "1", "exit-0", "-")
++        for events, absent in (
++            ((unit_start, unit_pass), ["lint-apk", "cleanup"]),
++            ((unit_start, unit_failure, unit_fail), ["cleanup"]),
++            ((unit_start, unit_pass, lint_start, lint_pass), ["cleanup"]),
++        ):
++            with self.subTest(events=events):
++                diagnostic = coverage(self.timeline(*events), {}, "cancelled")
++                self.assertEqual("partial", diagnostic["timeline"])
++                self.assertEqual(absent, diagnostic["missingStages"])
++                self.assertFalse(diagnostic["timelineMalformedOrMissing"])
++
+ 
+     def test_success_and_cleanup_keep_the_original_two_calls(self):
+         result, report = self.execute("pass")

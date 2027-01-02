@@ -1,0 +1,434 @@
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/BasicVpnRouteReadiness.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/BasicVpnRouteReadiness.kt
+new file mode 100644
+index 0000000000000000000000000000000000000000..fbc2572b4770464a3042aa5a9e04f8109bd5aa23
+--- /dev/null
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/BasicVpnRouteReadiness.kt
+@@ -0,0 +1,140 @@
++package org.adaptivedpi.android
++
++import android.app.Instrumentation
++import android.net.ConnectivityManager
++import android.net.Network
++import android.net.NetworkCapabilities
++import android.net.RouteInfo
++import android.os.Build
++import android.os.Looper
++import android.os.Process
++import java.net.Inet4Address
++import java.util.UUID
++import org.adaptivedpi.android.vpn.TransportTestHooks
++import org.adaptivedpi.android.vpn.TransportSnapshot
++import org.adaptivedpi.android.vpn.VpnController
++
++internal enum class BasicVpnReadinessReason {
++    BASELINE_UNAVAILABLE, CALLER_UID_MISMATCH, PROCESS_BOUND, OPERATION_NOT_RUNNING,
++    TUN_IDENTITY_UNAVAILABLE, DEFAULT_UNAVAILABLE, STALE_NETWORK, DEFAULT_NOT_VPN,
++    CAPABILITIES_UNAVAILABLE, OWNER_UNCONFIRMED, FOREIGN_OWNER, LINK_UNAVAILABLE,
++    TUN_INTERFACE_MISMATCH, ROUTE_MISMATCH, DEFAULT_CHANGED, READBACK_UNAVAILABLE, DEADLINE_EXPIRED,
++}
++
++internal class BasicVpnReadinessEvidence(reason: BasicVpnReadinessReason) :
++    Exception("reason=${reason.name}", null, false, false)
++
++internal class BasicVpnRouteDeadline(startNs: Long, timeoutMillis: Int) {
++    private val expiresNs = startNs + timeoutMillis * 1_000_000L
++
++    fun remainingMillis(nowNs: Long): Long {
++        val remainingNs = expiresNs - nowNs
++        return if (remainingNs <= 0) 0 else (remainingNs + 999_999) / 1_000_000
++    }
++}
++
++internal data class BasicVpnCapabilities(val vpn: Boolean, val ownerUid: Int?)
++internal data class BasicVpnLink(val interfaceName: String?, val routesMatch: Boolean)
++internal data class BasicVpnTunIdentity(val interfaceName: String, val generation: Any)
++
++internal interface BasicVpnRouteSource<N> {
++    fun callerUid(): Int
++    fun processBound(): Boolean
++    fun operationRunning(): Boolean
++    fun tunIdentity(): BasicVpnTunIdentity?
++    fun defaultNetwork(): N?
++    fun capabilities(network: N): BasicVpnCapabilities?
++    fun link(network: N): BasicVpnLink?
++}
++
++internal class BasicVpnRouteReadiness<N>(
++    private val source: BasicVpnRouteSource<N>,
++    private val expectedUid: Int,
++    private val excludedNetworks: Set<N>,
++) {
++    data class Ready<N>(val network: N, val tun: BasicVpnTunIdentity)
++    data class Sample<N>(val ready: Ready<N>? = null, val reason: BasicVpnReadinessReason? = null)
++
++    fun sample(expected: Ready<N>? = null): Sample<N> = try {
++        read(expected)
++    } catch (_: RuntimeException) {
++        unavailable(BasicVpnReadinessReason.READBACK_UNAVAILABLE)
++    } catch (_: LinkageError) {
++        unavailable(BasicVpnReadinessReason.TUN_IDENTITY_UNAVAILABLE)
++    }
++
++    private fun unavailable(reason: BasicVpnReadinessReason) = Sample<N>(reason = reason)
++
++    private fun read(expected: Ready<N>?): Sample<N> {
++        if (source.callerUid() != expectedUid) return unavailable(BasicVpnReadinessReason.CALLER_UID_MISMATCH)
++        if (source.processBound()) return unavailable(BasicVpnReadinessReason.PROCESS_BOUND)
++        if (!source.operationRunning()) return unavailable(BasicVpnReadinessReason.OPERATION_NOT_RUNNING)
++        val tun = source.tunIdentity() ?: return unavailable(BasicVpnReadinessReason.TUN_IDENTITY_UNAVAILABLE)
++        if (expected != null && tun != expected.tun) return unavailable(BasicVpnReadinessReason.TUN_IDENTITY_UNAVAILABLE)
++        val network = source.defaultNetwork() ?: return unavailable(BasicVpnReadinessReason.DEFAULT_UNAVAILABLE)
++        if (expected != null && network != expected.network) return unavailable(BasicVpnReadinessReason.DEFAULT_CHANGED)
++        val capabilities = source.capabilities(network) ?: return unavailable(BasicVpnReadinessReason.CAPABILITIES_UNAVAILABLE)
++        if (!capabilities.vpn) return unavailable(BasicVpnReadinessReason.DEFAULT_NOT_VPN)
++        val owner = capabilities.ownerUid ?: return unavailable(BasicVpnReadinessReason.OWNER_UNCONFIRMED)
++        if (owner != expectedUid) return unavailable(BasicVpnReadinessReason.FOREIGN_OWNER)
++        if (network in excludedNetworks) return unavailable(BasicVpnReadinessReason.STALE_NETWORK)
++        val link = source.link(network) ?: return unavailable(BasicVpnReadinessReason.LINK_UNAVAILABLE)
++        if (link.interfaceName != tun.interfaceName) return unavailable(BasicVpnReadinessReason.TUN_INTERFACE_MISMATCH)
++        if (!link.routesMatch) return unavailable(BasicVpnReadinessReason.ROUTE_MISMATCH)
++        if (source.tunIdentity() != tun) return unavailable(BasicVpnReadinessReason.TUN_IDENTITY_UNAVAILABLE)
++        if (source.defaultNetwork() != network) return unavailable(BasicVpnReadinessReason.DEFAULT_CHANGED)
++        if (source.processBound()) return unavailable(BasicVpnReadinessReason.PROCESS_BOUND)
++        if (!source.operationRunning()) return unavailable(BasicVpnReadinessReason.OPERATION_NOT_RUNNING)
++        return Sample(ready = Ready(network, tun))
++    }
++}
++
++internal class AndroidBasicVpnRouteSource(
++    private val instrumentation: Instrumentation,
++    private val connectivity: ConnectivityManager,
++    private val operation: UUID,
++    private val fixture: Inet4Address,
++) : BasicVpnRouteSource<Network> {
++    override fun callerUid(): Int = Process.myUid()
++    override fun processBound(): Boolean = connectivity.boundNetworkForProcess != null
++    override fun operationRunning(): Boolean = runningSnapshot() != null
++
++    fun runningSnapshot(): TransportSnapshot? {
++        var current: TransportSnapshot? = null
++        val read = Runnable {
++            if (VpnController.currentSessionId != operation) return@Runnable
++            current = VpnController.transport.value?.takeIf {
++                !it.applicationMode && !it.finalized && basicTunSnapshotMatches(it, operation, VpnController.state.value)
++            }
++        }
++        if (Looper.myLooper() == Looper.getMainLooper()) read.run() else instrumentation.runOnMainSync(read)
++        return current
++    }
++
++    override fun tunIdentity(): BasicVpnTunIdentity? =
++        TransportTestHooks.fixtureTunIdentity(operation)?.let { BasicVpnTunIdentity(it.interfaceName, it.generation) }
++    override fun defaultNetwork(): Network? = connectivity.activeNetwork
++
++    override fun capabilities(network: Network): BasicVpnCapabilities? {
++        val capabilities = connectivity.getNetworkCapabilities(network) ?: return null
++        return BasicVpnCapabilities(
++            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN),
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) capabilities.ownerUid.takeIf { it >= 0 } else null,
++        )
++    }
++
++    override fun link(network: Network): BasicVpnLink? {
++        val link = connectivity.getLinkProperties(network) ?: return null
++        val name = link.interfaceName
++        val routes = link.routes.filter { Build.VERSION.SDK_INT < 33 || it.type == RouteInfo.RTN_UNICAST }
++        val installed = routes.any {
++            it.destination.address == fixture && it.destination.prefixLength == 32 && it.getInterface() == name
++        }
++        val onlyFixture = routes.all {
++            val address = it.destination.address
++            address is Inet4Address && it.destination.prefixLength == 32 &&
++                (address == fixture || address.address.contentEquals(byteArrayOf(192.toByte(), 0, 2, 1)))
++        }
++        return BasicVpnLink(name, installed && onlyFixture)
++    }
++}
+diff --git a/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt b/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt
+index 1df0a4b369127397f2d5b3bcdae61a3b0e617bb8..dd67d753f37d1032cd11ea7e9c4c13c3919ed971 100644
+--- a/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt
++++ b/app/src/androidTest/kotlin/org/adaptivedpi/android/TunTransportInstrumentedTest.kt
+@@ -3,6 +3,7 @@ package org.adaptivedpi.android
+ import android.app.Activity
+ import android.net.ConnectivityManager
+ import android.net.LinkProperties
++import android.net.Network
+ import android.net.NetworkCapabilities
+ import android.net.RouteInfo
+ import android.net.VpnService
+@@ -133,6 +134,7 @@ class TunTransportInstrumentedTest {
+             exchangeAll(ip) { protocol, sent, received ->
+                 Log.i(TAG, "Стенд доступен до VPN: $protocol $sent/$received байт")
+             }
++            var previousDefault: Network? = null
+             repeat(2) { index ->
+                 val session = "Сеанс ${index + 1}"
+                 var ownsSession = false
+@@ -145,6 +147,11 @@ class TunTransportInstrumentedTest {
+                 var tcpEchoAt: Long? = null
+                 var testStopAt: Long? = null
+                 try {
++                    val beforeStart = try {
++                        visibleBasicNetworks(connectivity, previousDefault)
++                    } catch (_: RuntimeException) {
++                        throw basicReadinessFailure(index + 1, BasicVpnReadinessReason.BASELINE_UNAVAILABLE)
++                    }
+                     scenario.onActivity { activity ->
+                         requireIdle()
+                         reportPhase("$session: запрашиваю запуск транспорта")
+@@ -163,19 +170,34 @@ class TunTransportInstrumentedTest {
+                         )
+                         assertEquals("$session: ожидался EngineRunning. ${vpnDetails()}", VpnState.EngineRunning, started)
+                     }
++                    val activeOperation = checkNotNull(operation)
+                     reportPhase("$session: движок запущен, проверяю маршрут TUN")
+-                    observeBasicTunAwait(BasicTunAwait.ROUTE_INSTALL, index + 1) {
+-                        assertOnlyFixtureRoute(connectivity, ip)
++                    val readinessDeadline = BasicVpnRouteDeadline(SystemClock.elapsedRealtimeNanos(), TIMEOUT)
++                    val routeSource = AndroidBasicVpnRouteSource(instrumentation, connectivity, activeOperation, ip)
++                    val readiness = BasicVpnRouteReadiness(
++                        routeSource,
++                        instrumentation.targetContext.applicationInfo.uid,
++                        beforeStart,
++                    )
++                    val ready = observeBasicTunAwait(BasicTunAwait.ROUTE_INSTALL, index + 1) {
++                        awaitBasicVpnRoute(readiness, readinessDeadline, index + 1)
+                     }
+-                    val activeOperation = checkNotNull(operation)
+-                    var before = snapshot()
+-                    assertTrue("$session: исходный снимок запущенной операции",
+-                        basicTunSnapshotMatches(before, activeOperation, VpnController.state.value))
++                    previousDefault = ready.network
++                    var before = basicRunningBaseline(index + 1, routeSource::runningSnapshot)
+                     tcpWitness = BasicTcpWitness(activeOperation, connectivity, ip,
+                         instrumentation.targetContext.applicationInfo.uid)
+                     var tcpSource = BasicTunTcpSource.UNAVAILABLE
+-                    tcpAttemptAt = SystemClock.elapsedRealtimeNanos()
+-                    exchangeAll(ip, tcpWitness = tcpWitness, onVerifiedTcp = { client ->
++                    exchangeAll(ip, tcpWitness = tcpWitness, beforeTcpConnect = {
++                        val readback = readiness.sample(ready)
++                        val readbackAt = SystemClock.elapsedRealtimeNanos()
++                        val reason = when {
++                            readinessDeadline.remainingMillis(readbackAt) == 0L -> BasicVpnReadinessReason.DEADLINE_EXPIRED
++                            readback.ready == null -> checkNotNull(readback.reason)
++                            else -> null
++                        }
++                        if (reason != null) throw basicReadinessFailure(index + 1, reason)
++                        tcpAttemptAt = readbackAt
++                    }, onVerifiedTcp = { client ->
+                         tcpEchoAt = SystemClock.elapsedRealtimeNanos()
+                         tcpSource = runCatching { basicTunTcpSource(client.localAddress) }
+                             .getOrDefault(BasicTunTcpSource.UNAVAILABLE)
+@@ -215,7 +237,7 @@ class TunTransportInstrumentedTest {
+                     reportPhase("$session: TCP и UDP подтверждены открытыми перед Stop")
+                 } catch (error: Throwable) {
+                     failure = error
+-                    runCatching { tcpWitness?.attach(error) }
++                    if (tcpAttemptAt != null) runCatching { tcpWitness?.attach(error) }
+                     Log.w(TAG, "$session: ${error.javaClass.simpleName}. ${vpnDetails()}")
+                     throw error
+                 } finally {
+@@ -350,6 +372,7 @@ class TunTransportInstrumentedTest {
+         trace: TcpTrace? = null,
+         onVerifiedTcp: ((Socket) -> Unit)? = null,
+         tcpWitness: BasicTcpWitness? = null,
++        beforeTcpConnect: (() -> Unit)? = null,
+         verified: (String, Int, Int) -> Unit,
+     ) {
+         val tcp = if (originOrdinal != null) org.adaptivedpi.android.vpn.RepeatedOriginHooks.bytes("TCP", false, originOrdinal) else if (tcpReadAttempt == null) {
+@@ -361,7 +384,7 @@ class TunTransportInstrumentedTest {
+         try {
+             Socket(Proxy.NO_PROXY).use { client ->
+                 runCatching { tcpWitness?.begin(tcp) }
+-                val response = exchangeTcp(client, ip, tcp, onTcpFailure, trace, tcpWitness) {
++                val response = exchangeTcp(client, ip, tcp, onTcpFailure, trace, tcpWitness, beforeTcpConnect) {
+                     if (originOrdinal != null) runCatching { RepeatedOriginHooks.connected(client, "TCP", originOrdinal) }
+                     runCatching { tcpWitness?.connected(client) }
+                 }
+@@ -421,6 +444,7 @@ class TunTransportInstrumentedTest {
+         onFailure: ((String, IOException) -> Unit)? = null,
+         trace: TcpTrace? = null,
+         tcpWitness: BasicTcpWitness? = null,
++        beforeConnect: (() -> Unit)? = null,
+         afterConnect: () -> Unit = {},
+     ): ByteArray {
+         client.soTimeout = TIMEOUT
+@@ -429,6 +453,7 @@ class TunTransportInstrumentedTest {
+         try {
+             trace?.record("connect", "start", 0)
+             runCatching { tcpWitness?.connectStarting() }
++            beforeConnect?.invoke()
+             try {
+                 client.connect(InetSocketAddress(ip, trace?.port ?: 39_052), TIMEOUT)
+             } catch (error: IOException) {
+@@ -517,6 +542,51 @@ class TunTransportInstrumentedTest {
+         }
+     }
+ 
++    @Suppress("DEPRECATION")
++    private fun visibleBasicNetworks(connectivity: ConnectivityManager, previous: Network?): Set<Network> =
++        connectivity.allNetworks.toSet().let { if (previous == null) it else it + previous }
++
++    private fun awaitBasicVpnRoute(
++        readiness: BasicVpnRouteReadiness<Network>, deadline: BasicVpnRouteDeadline, session: Int,
++    ): BasicVpnRouteReadiness.Ready<Network> = runBlocking {
++        var reason = BasicVpnReadinessReason.DEFAULT_UNAVAILABLE
++        val startingBudget = deadline.remainingMillis(SystemClock.elapsedRealtimeNanos())
++        if (startingBudget == 0L) throw basicReadinessFailure(session, BasicVpnReadinessReason.DEADLINE_EXPIRED)
++        try {
++            withTimeout(startingBudget) {
++                while (true) {
++                    val result = readiness.sample()
++                    val remaining = deadline.remainingMillis(SystemClock.elapsedRealtimeNanos())
++                    result.reason?.let { reason = it }
++                    if (remaining == 0L) {
++                        throw basicReadinessFailure(session, result.reason ?: BasicVpnReadinessReason.DEADLINE_EXPIRED)
++                    }
++                    result.ready?.let { return@withTimeout it }
++                    delay(minOf(100, remaining))
++                }
++                error("Недостижимый код")
++            }
++        } catch (error: TimeoutCancellationException) {
++            error.addSuppressed(BasicVpnReadinessEvidence(reason))
++            throw error
++        }
++    }
++
++    private fun basicRunningBaseline(session: Int, running: () -> TransportSnapshot?): TransportSnapshot {
++        val snapshot = try {
++            running()
++        } catch (_: RuntimeException) {
++            throw basicReadinessFailure(session, BasicVpnReadinessReason.READBACK_UNAVAILABLE)
++        }
++        return snapshot ?: throw basicReadinessFailure(session, BasicVpnReadinessReason.OPERATION_NOT_RUNNING)
++    }
++
++    private fun basicReadinessFailure(session: Int, reason: BasicVpnReadinessReason): AssertionError =
++        AssertionError("Android не подтвердил готовность VPN по умолчанию для Basic").apply {
++            addSuppressed(BasicTunAwaitEvidence(BasicTunAwait.ROUTE_INSTALL, session))
++            addSuppressed(BasicVpnReadinessEvidence(reason))
++        }
++
+     @Suppress("DEPRECATION")
+     private fun findVpnRoute(connectivity: ConnectivityManager, ip: InetAddress): LinkProperties? =
+         connectivity.allNetworks.asSequence().filter {
+diff --git a/vpn/src/debug/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt b/vpn/src/debug/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt
+index 62c5cab0ea6bd8eaa55847b5e2a626036465371d..8b3e588ddb45cd2d228f5603c374c3f9ccafeb58 100644
+--- a/vpn/src/debug/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt
++++ b/vpn/src/debug/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt
+@@ -58,6 +58,26 @@ object TransportTestHooks {
+     external fun finishTunScope(token: Long): LongArray?
+     external fun cancelTunScope(token: Long)
+ 
++    private class FixtureTunWorker(val operation: UUID, val token: Long)
++    class FixtureTunIdentity internal constructor(val interfaceName: String, val generation: Any)
++    private val fixtureTunWorker = AtomicReference<FixtureTunWorker>()
++    private external fun readFixtureTunInterface(token: Long): String?
++
++    internal fun fixtureTunWorkerStarted(operation: UUID, token: Long) {
++        fixtureTunWorker.set(FixtureTunWorker(operation, token))
++    }
++
++    internal fun fixtureTunWorkerEnded(operation: UUID, token: Long) {
++        val worker = fixtureTunWorker.get() ?: return
++        if (worker.operation == operation && worker.token == token) fixtureTunWorker.compareAndSet(worker, null)
++    }
++
++    fun fixtureTunIdentity(operation: UUID): FixtureTunIdentity? {
++        val worker = fixtureTunWorker.get()?.takeIf { it.operation == operation } ?: return null
++        val name = readFixtureTunInterface(worker.token)
++        return name?.takeIf { fixtureTunWorker.get() === worker }?.let { FixtureTunIdentity(it, worker) }
++    }
++
+     data class UdpReceiveFailure(
+         val category: String,
+         val code: String,
+diff --git a/vpn/src/main/hev/bridge.c b/vpn/src/main/hev/bridge.c
+index 044702df6fb0b406959c61ae2f3ef0504778c969..9107088050342e2cd7502660ac0f7ec2e05b1c38 100644
+--- a/vpn/src/main/hev/bridge.c
++++ b/vpn/src/main/hev/bridge.c
+@@ -27,8 +27,27 @@ static bool running;
+ static size_t final_sent, final_received;
+ 
+ #ifdef ADAPTIVE_TEST_HOOKS
++#include <linux/if_tun.h>
++#include <net/if.h>
++#include <sys/ioctl.h>
+ #include "tun-scope.h"
+ 
++static int active_tun_fd = -1;
++
++JNIEXPORT jstring JNICALL
++Java_org_adaptivedpi_android_vpn_TransportTestHooks_readFixtureTunInterface(
++    JNIEnv *env, jobject instance, jlong token)
++{
++    struct ifreq info = {0};
++    pthread_mutex_lock(&lock);
++    bool found = token && owner == token && running && ready && !stopping && active_tun_fd >= 0 &&
++                 ioctl(active_tun_fd, TUNGETIFF, &info) == 0 &&
++                 (info.ifr_flags & (IFF_TUN | IFF_TAP)) == IFF_TUN;
++    pthread_mutex_unlock(&lock);
++    return found && info.ifr_name[0] && memchr(info.ifr_name, '\0', sizeof(info.ifr_name))
++           ? (*env)->NewStringUTF(env, info.ifr_name) : NULL;
++}
++
+ static _Atomic bool scope_active;
+ static jlong scope_owner;
+ static unsigned char scope_address[4];
+@@ -440,8 +459,12 @@ Java_org_adaptivedpi_android_vpn_HevBridge_run(JNIEnv *env, jobject instance, jl
+ {
+     pthread_mutex_lock(&lock);
+     bool accepted = owner == token && !running && !stopping;
+-    if (accepted)
++    if (accepted) {
+         running = true;
++#ifdef ADAPTIVE_TEST_HOOKS
++        active_tun_fd = fd;
++#endif
++    }
+     pthread_mutex_unlock(&lock);
+     if (!accepted)
+         return 0;
+@@ -454,6 +477,9 @@ Java_org_adaptivedpi_android_vpn_HevBridge_run(JNIEnv *env, jobject instance, jl
+     adaptive_long_dial_owner(token, 0);
+ #endif
+     pthread_mutex_lock(&lock);
++#ifdef ADAPTIVE_TEST_HOOKS
++    active_tun_fd = -1;
++#endif
+     running = false;
+     pthread_mutex_unlock(&lock);
+     return result;
+diff --git a/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/ExperimentalTransport.kt b/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/ExperimentalTransport.kt
+index f474c0dc85d088a1cf376b3d9fa392beed9b378c..36630f07d04913ab7ad88a68a8783c0b47ec01a6 100644
+--- a/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/ExperimentalTransport.kt
++++ b/vpn/src/main/kotlin/org/adaptivedpi/android/vpn/ExperimentalTransport.kt
+@@ -144,12 +144,14 @@ internal class ExperimentalTransport(
+                 try {
+                     val config = config().toByteArray(Charsets.UTF_8)
+                     try {
++                        if (target != null) TransportTestHooks.fixtureTunWorkerStarted(diagnostics.id, token)
+                         val result = HevBridge.run(token, config, tunnel.fd)
+                         failure = result < 0 || !stopping.get()
+                         if (result >= 0 && failure) failures.record(TransportFailure(
+                             NATIVE_RUN, TransportCategory.INTERNAL, TransportCode.UNEXPECTED_EXIT, result = result,
+                         ))
+                     } finally {
++                        if (target != null) TransportTestHooks.fixtureTunWorkerEnded(diagnostics.id, token)
+                         config.fill(0)
+                     }
+                 } catch (error: Exception) {
+diff --git a/vpn/src/release/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt b/vpn/src/release/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt
+index a300f6695e370d723721626b4a152106ae2668c5..23f86694cd347682bec219d74194ce027fb14bf1 100644
+--- a/vpn/src/release/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt
++++ b/vpn/src/release/kotlin/org/adaptivedpi/android/vpn/TransportTestHooks.kt
+@@ -44,6 +44,8 @@ internal object TransportTestHooks {
+ 
+     inline fun fixtureRouteStarted(service: VpnService, network: Network) = Unit
+     inline fun fixtureRouteEnded(service: VpnService) = Unit
++    inline fun fixtureTunWorkerStarted(operation: UUID, token: Long) = Unit
++    inline fun fixtureTunWorkerEnded(operation: UUID, token: Long) = Unit
+     inline fun recordFixtureStartupDefault(context: Context, owner: String) = Unit
+     inline fun takeFixtureStartupDefault(owner: String): Network? = null
+ 

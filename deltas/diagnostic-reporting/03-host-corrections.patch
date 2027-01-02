@@ -1,0 +1,250 @@
+diff --git a/scripts/python-test-cases.json b/scripts/python-test-cases.json
+index 7ae1b3576f316d06029b0aefa4651ebbeedea6c9..a5debf4b0f4bc0ef4240fc80c8ecb98f68146840 100644
+--- a/scripts/python-test-cases.json
++++ b/scripts/python-test-cases.json
+@@ -81,10 +81,12 @@
+     ],
+     "CHECK-1B-RUNNER": [
+       "AndroidLocalEvidenceTest.test_assignment_and_interrupted_progress_are_not_results",
++      "DiagnosticReadbackTest.test_android_failure_uses_only_its_open_operation_start",
+       "DiagnosticReadbackTest.test_android_report_preserves_first_observation_and_secondary_cleanup",
+       "DiagnosticReadbackTest.test_gradle_phase_success_does_not_claim_method_readback",
+       "DiagnosticReadbackTest.test_host_selected_check_reports_gap_and_interruption",
+       "DiagnosticReadbackTest.test_loss_before_verification_in_report_and_at_source",
++      "DiagnosticReadbackTest.test_nested_diagnostic_fact_retains_json_types",
+       "DiagnosticReadbackTest.test_unknown_timeout_limit_and_identity_do_not_substitute_for_observation",
+       "AndroidLocalEvidenceTest.test_cli_validates_schema_without_launching",
+       "AndroidLocalEvidenceTest.test_preserves_terminal_verdicts_and_gates_step_success",
+@@ -162,6 +164,7 @@
+       "RunnerTest.test_new_owned_checks_gate_inputs_and_require_separate_permission",
+       "RunnerTest.test_partial_result_keeps_primary_log",
+       "RunnerTest.test_portable_archive_failure_does_not_replace_exit_or_ci_reason",
++      "RunnerTest.test_portable_fixture_error_preserves_suite_without_method_timing",
+       "RunnerTest.test_portable_method_evidence_distinguishes_failure_and_error_before_final_outcome",
+       "RunnerTest.test_portable_timeout_preserves_separate_cleanup_observation",
+       "RunnerTest.test_portable_validator_uses_named_catalog_and_primary_exit",
+diff --git a/scripts/test-checks.json b/scripts/test-checks.json
+index 81d8131060b79bf8e20449d7a1c4232bd42490ac..437621082679ce2a12cb3e915faa022a5f91f1b1 100644
+--- a/scripts/test-checks.json
++++ b/scripts/test-checks.json
+@@ -30,7 +30,7 @@
+   },
+   "checks": [
+     {"id": "CHECK-1B-DNS-RESEARCH", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_dns_research.py", "expectedTests": 8},
+-    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 114},
++    {"id": "CHECK-1B-RUNNER", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": "test_test_runner.py", "expectedTests": 117},
+     {"id": "CHECK-TEST-LAB-SOURCE", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "git"], "target": "test_lab_source.py", "expectedTests": 22},
+     {"id": "CHECK-1B-INFRA", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python"], "target": [".github/scripts/test-stage1b-evidence.py", "test_fixture_counter.py", ".github/scripts/test-app-jvm-evidence.py"], "expectedTests": 69},
+     {"id": "CHECK-1B-GRADLE-CI", "kind": "unittest", "systems": ["Windows", "Linux"], "needs": ["python", "bash"], "target": [".github/scripts/test-gradle-ci-cache.py", ".github/scripts/test-gradle-ci-method-evidence.py"], "expectedTests": 22},
+diff --git a/scripts/test_runner.py b/scripts/test_runner.py
+index a5c4ae339532fbca0f25738d7648cc9c4a03bfc4..8ce7d94a76ea01792af812b6f57a2268ed521fa7 100644
+--- a/scripts/test_runner.py
++++ b/scripts/test_runner.py
+@@ -825,7 +825,13 @@ def diagnostic_readback(required, producer, verified, reported, *, interrupted=F
+         return bool(value) if isinstance(value, str) else True
+ 
+     def same(left, right):
+-        return type(left) is type(right) and left == right
++        if type(left) is not type(right):
++            return False
++        if isinstance(left, dict):
++            return left.keys() == right.keys() and all(same(value, right[key]) for key, value in left.items())
++        if isinstance(left, (list, tuple)):
++            return len(left) == len(right) and all(same(a, b) for a, b in zip(left, right))
++        return left == right
+ 
+     gaps, confirmed = {}, []
+     for field in required:
+@@ -855,14 +861,19 @@ def android_diagnostic_facts(progress):
+     primary = progress.get("primaryFailure") or next(
+         (event for event in events if event["event"] == "failure"), {})
+     check, phase, failed_at = (primary.get(key) for key in ("check", "phase", "at"))
+-    starts = [event for event in events if event["event"] == "start" and event.get("check") == check
+-              and event["phase"] == phase and (failed_at is None
+-                  or android_progress_time(event["at"]) <= android_progress_time(failed_at))]
+-    failures = [event for event in events if event["event"] == "failure" and event.get("check") == check
+-                and event["phase"] == phase and event["at"] == failed_at]
+-    # An unlabelled timestamp or a previous operation is not this failure's timing.
+-    start = starts[-1] if check and starts else {}
+-    first = failures[0] if check and failures else {}
++    starts, first = [], {}
++    for event in events:
++        if not check or event.get("check") != check or event["phase"] != phase:
++            continue
++        if event["event"] == "failure" and event["at"] == failed_at:
++            first = event
++            break
++        if event["event"] == "start":
++            starts.append(event)
++        elif event["event"] in {"done", "failure", "skip"}:
++            starts.clear()
++    # The failure must follow one still-open start in the same journal.
++    start = starts[0] if first and len(starts) == 1 else {}
+     fact = primary.get("fact") or first.get("fact") or {}
+     return {"operation": check, "expected": fact.get("expected"), "observed": fact.get("observed"),
+             "startedAt": start.get("at"), "lastObservationAt": first.get("at") or failed_at,
+@@ -1662,29 +1673,51 @@ class EvidenceResult(unittest.TextTestResult):
+         super().__init__(stream, descriptions, verbosity)
+         self.passed = []
+         self.events = events
++        self.active_test = None
+         self.began = None
++        self.started_at = None
+         self.observed = None
++        self.first_failure = None
+ 
+     def startTest(self, test):
+         if self.events:
+-            self.events.record(test, "start", expected="passed", limitMs=None)
++            self.active_test = test
++            self.started_at = now()
+             self.began = monotonic()
+             self.observed = None
++            self.first_failure = None
++            self.events.record(test, "start", at=self.started_at, expected="passed", limitMs=None)
+         super().startTest(test)
+ 
+     def observe(self, test, outcome, *, error=None):
+-        if self.events:
++        test = getattr(test, "test_case", test)
++        if self.events and test is self.active_test:
+             if outcome in ("failure", "error"):
+-                self.events.record(test, "failure", observed=outcome, **self.events.failure(error))
++                failure = self.events.failure(error)
++                if self.first_failure is None:
++                    self.first_failure = failure
++                elapsed = round((monotonic() - self.began) * 1000)
++                at = now()
++                self.events.record(test, "failure", at=at, observed=outcome, elapsedMs=elapsed,
++                                   diagnosticReadback=self.method_readback(test, at, elapsed, failure), **failure)
+             if self.observed not in ("failure", "error") and (outcome != "passed" or self.observed is None):
+                 self.observed = outcome
+ 
+     def stopTest(self, test):
+         if self.events and self.observed is not None:
+-            self.events.record(test, "finish", observed=self.observed,
+-                               elapsedMs=round((monotonic() - self.began) * 1000))
++            at = now()
++            elapsed = round((monotonic() - self.began) * 1000)
++            self.events.record(test, "finish", at=at, observed=self.observed, elapsedMs=elapsed,
++                               diagnosticReadback=self.method_readback(test, at, elapsed, self.first_failure or {}))
++        self.active_test = None
+         super().stopTest(test)
+ 
++    def method_readback(self, test, at, elapsed, failure):
++        facts = {"operation": test.id().split(".", 1)[1], "expected": failure.get("expectedRelation"),
++                 "observed": failure.get("observedRelation"), "startedAt": self.started_at,
++                 "lastObservationAt": at, "elapsedMs": elapsed}
++        return diagnostic_readback(CHECK_DIAGNOSTIC_FACTS, facts, facts, facts)
++
+     def addSuccess(self, test):
+         self.passed.append(test.id())
+         self.observe(test, "passed")
+@@ -2510,8 +2543,10 @@ def verify_builder_receipt(path):
+     # Process exit is separate from semantic expectations and case observations.
+     facts = {"operation": report["phase"], "startedAt": terminal.get("startedAt"),
+              "lastObservationAt": terminal.get("finishedAt")}
++    interrupted = (bool(terminal.get("startedAt")) and not terminal.get("finishedAt")
++                   and terminal.get("directExitCode") is None)
+     report["diagnosticReadback"] = diagnostic_readback(
+-        CHECK_DIAGNOSTIC_FACTS, None, facts, facts, interrupted=not bool(terminal.get("finishedAt")))
++        CHECK_DIAGNOSTIC_FACTS, None, facts, facts, interrupted=interrupted)
+     return report
+ 
+ 
+diff --git a/scripts/tests/test_test_runner.py b/scripts/tests/test_test_runner.py
+index 783571b2d001b8a7c308ad95b05371d14235b03f..eabbb13269d265b66284c0e37b17f6e5369e77f5 100644
+--- a/scripts/tests/test_test_runner.py
++++ b/scripts/tests/test_test_runner.py
+@@ -79,6 +79,38 @@ class DiagnosticReadbackTest(unittest.TestCase):
+                     self.assertEqual(actual["gaps"], {field: expected})
+                     self.assertEqual(actual["status"], "incomplete")
+ 
++    def test_nested_diagnostic_fact_retains_json_types(self):
++        required = ("observed",)
++        source = {"observed": {"sameWindow": [False]}}
++        changed = {"observed": {"sameWindow": [0]}}
++        for verified, reported, expected in (
++            (changed, changed, "changed-before-verification"),
++            (source, changed, "changed-in-report"),
++        ):
++            with self.subTest(expected=expected):
++                report = runner.diagnostic_readback(required, source, verified, reported)
++                self.assertEqual(report["gaps"], {"observed": expected})
++
++    def test_android_failure_uses_only_its_open_operation_start(self):
++        earlier = "2027-01-01T10:00:01Z"
++        now = "2027-01-01T10:00:02Z"
++        check = {"phase": "instrumentation", "check": "saf-process"}
++        start = {**check, "event": "start", "at": earlier, "limitMs": 8000}
++        failure = {**check, "event": "failure", "at": now, "elapsedMs": 900}
++        finished = {**check, "event": "done", "at": now}
++        with self.subTest("same timestamp, start follows failure"):
++            result = runner.android_diagnostic_facts({"events": [failure, {**start, "at": now}]})
++            self.assertIsNone(result["startedAt"])
++            self.assertIsNone(result["limitMs"])
++        with self.subTest("prior attempt already finished"):
++            result = runner.android_diagnostic_facts({"events": [start, finished, failure]})
++            self.assertIsNone(result["startedAt"])
++            self.assertIsNone(result["limitMs"])
++        with self.subTest("same timestamp, start belongs to this failure"):
++            result = runner.android_diagnostic_facts({"events": [{**start, "at": now}, failure]})
++            self.assertEqual(result["startedAt"], now)
++            self.assertEqual(result["limitMs"], 8000)
++
+     def test_unknown_timeout_limit_and_identity_do_not_substitute_for_observation(self):
+         expected = ("conditions", "observed", "elapsedMs")
+         source = {"id": "test", "limitMs": 8000, "observed": "UNKNOWN"}
+@@ -999,6 +1031,8 @@ class RunnerTest(unittest.TestCase):
+             self.assertFalse(ok["qualificationPhaseComplete"])
+             self.assertEqual(source, ok["sourceReceiptSha256"])
+             self.assertIsNone(ok["terminal"]["finishedAt"])
++            self.assertFalse(ok["diagnosticReadback"]["interrupted"])
++            self.assertIn("lastObservationAt", ok["diagnosticReadback"]["gaps"])
+             no_exit = {**base, "build": {"exitCode": None, "terminalSummary": ["BUILD SUCCESSFUL in 1s"]}}
+             runner.save(apk, no_exit)
+             partial = runner.verify_builder_receipt(apk)
+@@ -1553,11 +1587,43 @@ class RunnerTest(unittest.TestCase):
+             self.assertEqual(["AssertionError", "RuntimeError"], [first["failureType"], second["failureType"]])
+             self.assertTrue(first["sourceLine"] > 0 and second["sourceLine"] > 0)
+             self.assertNotIn("assertion", second)
++            self.assertIn("observed", first["diagnosticReadback"]["confirmedFacts"])
++            self.assertEqual("not-recorded-by-producer", second["diagnosticReadback"]["gaps"]["observed"])
++            self.assertIn("conditions", first["diagnosticReadback"]["gaps"])
++            self.assertEqual("incomplete", records[2]["diagnosticReadback"]["status"])
++            self.assertGreaterEqual(first["elapsedMs"], 0)
+             self.assertEqual({("example", "CHECK-1B-HOST")}, {(row["attempt"], row["check"]) for row in records})
+             self.assertEqual(cases[-1], records[-1]["case"])
+             self.assertIsNone(records[-1]["limitMs"])
+             self.assertNotIn("elapsedMs", records[-1])
+ 
++    def test_portable_fixture_error_preserves_suite_without_method_timing(self):
++        class FixtureFails(unittest.TestCase):
++            @classmethod
++            def setUpClass(cls):
++                raise RuntimeError("fixture failed before a method started")
++
++            def test_not_reached(self):
++                self.fail("method should never start")
++
++        with tempfile.TemporaryDirectory() as work:
++            root = Path(work)
++            archive = root / "archive"
++            archive.mkdir()
++            test = FixtureFails("test_not_reached")
++            runner.save(archive / "invocation.json", {
++                "attempt": "example", "check": "CHECK-1B-HOST", "cases": [test.id().split(".", 1)[1]],
++                "source": "scripts/tests/test_test_runner.py",
++            })
++            (root / "portable-evidence-directory").write_text(str(archive), encoding="utf-8")
++            with patch.object(sys, "stderr", new_callable=io.StringIO):
++                self.assertEqual(runner.run_unittest(unittest.TestSuite([test]), root), 1)
++            outcome = runner.read(root / "unittest.json")
++            self.assertEqual(outcome["ran"], 0)
++            self.assertEqual(len(outcome["errors"]), 1)
++            self.assertTrue(outcome["errors"][0].startswith("setUpClass "))
++            self.assertFalse((archive / "methods.jsonl").exists())
++
+     def test_portable_validator_uses_named_catalog_and_primary_exit(self):
+         document = runner.read(runner.CATALOG)
+         check, = runner.selected_checks(document, ["CHECK-1B-HOST"])
